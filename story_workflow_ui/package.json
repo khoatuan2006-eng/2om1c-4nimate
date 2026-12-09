@@ -32,7 +32,11 @@
     "video:edit:build": "vite build --config visual-editor/vite.config.mjs",
     "video:edit:start": "node visual-editor/runtime-server.mjs",
     "video:edit:test": "node --test --test-concurrency=4 visual-editor/*.test.mjs",
-    "video:edit:e2e": "npm.cmd run video:edit:build && playwright test -c visual-editor/playwright.config.mjs"
+    "video:edit:e2e": "npm.cmd run video:edit:build && playwright test -c visual-editor/playwright.config.mjs",
+    "agent:run": "node visual-editor/agent-runtime/orchestrator.mjs",
+    "agent:eval": "node visual-editor/evals/run-eval.mjs",
+    "agent:metrics": "node visual-editor/pipeline/metrics.mjs",
+    "agent:doctor": "node visual-editor/agent-runtime/doctor.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

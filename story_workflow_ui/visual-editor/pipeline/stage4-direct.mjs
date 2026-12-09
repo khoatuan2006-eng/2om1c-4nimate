@@ -1,0 +1,714 @@
+// Stage 4 — Per-Scene Visual Direction.
+//   node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --prepare [--title="…"] [--speed=1.5]
+//   node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --storyboard[=S03]      scaffold Chặng 3.5 Silent Storyboard
+//   node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --check-storyboard[=S03] validate Chặng 3.5 Silent Storyboard
+//   node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --init=S03           scaffold scenes/S03.json
+//   node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> [--scene=S03]         compose + Auto-Guard (no network)
+//   node ... --brief=S03                                                                            scenes/S03.brief.md for ONE director agent
+//   node ... --tier1 [--scene=S03] [--frames=15,60,120]                                            fast preview board (Studio, no SQLite write)
+//   node ... --apply --scene=S03 [--project=<id>] [--force-resync]                                 POST /api/scene-plans/apply
+//   node ... --apply-all [--project=<id>]                                                           apply all guarded scenes sequentially
+// A scene file holds ONLY the direction (cuts, camera, acting, fx). Quotes, cast and timing are merged in from
+// story-beats.json, casting-lock.json and timing-lock.json, so a visual edit never touches text, casting or TTS.
+import { existsSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { StudioClient, episodePaths, fail, loadEpisodeConfig, loadSeriesBible, readJson, rel, runCli, stableStringify, writeBytes, writeJson, writeText } from './common.mjs';
+import { requireApprovedBeats, extractDialogue } from './stage1-beats.mjs';
+import { countMentions } from './stage2-casting.mjs';
+import { main as runStage3 } from './stage3-timing.mjs';
+import { contactSheet } from './board.mjs';
+import { ruleChecks } from './rule-guards.mjs';
+import { appendMetric, extractRuleCodes } from './metrics.mjs';
+import { storyboardPath, scaffoldStoryboard, validateStoryboard, renderStoryboardBriefSection } from './storyboard.mjs';
+import { validatePlan, expandBeatCuts, DEFAULT_STAGE, propsOverFeet, propOverFeetMessage } from '../scene-plan.mjs';
+import { loadSemanticRegistry, locationStageFor, poseBlacklistFor, propMetaFor } from '../semantic-catalog.mjs';
+
+export const MAX_CUT_FRAMES = 195, LONG_CUT_FRAMES = 105, MAX_AUTHORING_OPS = 200, OPS_WARN = 160;
+export const STILL_RATIO_MIN = 0.3, STILL_MIN_CUTS = 4;
+export const MIN_CUT_SEC = 2.5, MAX_CUT_SEC = 5.5, MIN_INTENT_CHARS = 8, INTENT_PLACEHOLDER = '<điền ý đồ góc máy & cảm xúc>';
+const SHOT_CYCLE = ['wide', 'medium', 'close', 'medium'];
+const foldText = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+
+/** Match locked props likely needed in this scene from quote keywords, asset names, and series-bible propKeywords. */
+export function matchSceneProps(sceneText, castingLock, seriesBible = {}) {
+  const hay = foldText(sceneText), hits = [];
+  const bibleKeywords = seriesBible?.propKeywords ?? {};
+  for (const [k, p] of Object.entries(castingLock?.props ?? {})) {
+    const keys = [k, p.assetName, ...(p.keywords ?? []), ...(bibleKeywords[k] ?? [])].filter(Boolean).map(foldText);
+    if (keys.some(tok => tok.length >= 3 && hay.includes(tok))) hits.push([k, p]);
+  }
+  return hits;
+}
+
+/** Resolve speakerHint to either a cast alias or a speakerBindings prop speaker. */
+export function resolveSpeakerAlias(speakerHint, castingLock) {
+  if (!speakerHint) return null;
+  const target = foldText(speakerHint);
+  for (const [alias, entry] of Object.entries(castingLock?.cast ?? {})) {
+    if ([alias, entry.name, ...(entry.names ?? [])].filter(Boolean).some(n => foldText(n) === target)) return { type: 'cast', who: alias };
+  }
+  for (const [name, b] of Object.entries(castingLock?.speakerBindings ?? {})) {
+    if (foldText(name) === target) return { type: 'binding', prop: b.prop, title: name, location: b.location };
+  }
+  return null;
+}
+
+/** Cuts a beat of `frames` frames should be split into so every cut lands in 2.5s-5.5s (and never above 6.5s). */
+export function recommendCuts(frames, fps = 30) {
+  const sec = frames / fps;
+  const min = Math.max(1, Math.ceil(sec / MAX_CUT_SEC - 1e-9));
+  const max = Math.max(min, Math.floor(sec / MIN_CUT_SEC + 1e-9));
+  return { min, max, seconds: +sec.toFixed(1) };
+}
+const DIRECTION_ONLY_KEYS = ['version', 'scene', 'planId', 'title', 'location', 'captionStyle', 'persistStage', 'flatCamera', 'lockedStage', 'camera', 'transitions', 'bgm', 'ambience', 'ambientGrade', 'cast', 'beats'];
+const FORBIDDEN_BEAT_KEYS = ['id', 'quote', 'frames'];
+const LOOP_KEYS = ['repeat', 'repeats', 'loop', 'loops', 'autoLoop'];
+const stripNotes = value => {
+  if (Array.isArray(value)) return value.map(stripNotes);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, stripNotes(v)]));
+  return value;
+};
+
+const stripQuotes = t => String(t ?? '').replace(/^[“"]|[”"]$/g, '').trim();
+
+/**
+ * Scaffold a direction file. With timingLock + castingLock it fills real cut slots (2.5s-5.5s each), detected cast,
+ * auto audio and starter speech slots while keeping `_intent` placeholders for the artistic director.
+ */
+export function scaffoldDirection({ storyBeats, sceneId, planId, castAliases = [], castingLock, timingLock, seriesBible, fps = 30 }) {
+  const scene = storyBeats.scenes.find(s => s.id === sceneId);
+  if (!scene) fail(`Không có cảnh "${sceneId}" trong story-beats.json (có: ${storyBeats.scenes.map(s => s.id).join(', ')})`);
+  const sceneText = scene.beats.map(b => b.quote).join('\n');
+  const resolvedCast = castAliases.length ? castAliases : Object.keys(castingLock?.cast ?? {}).filter(a => {
+    const e = castingLock.cast[a];
+    return countMentions(sceneText, [e.name, ...(e.names ?? []), a].filter(Boolean)) > 0;
+  });
+  const locKeys = Object.keys(castingLock?.locations ?? {});
+  const defaultLoc = locKeys.length === 1 ? locKeys[0] : '<khóa bối cảnh trong casting-lock hoặc tên asset>';
+  const beats = scene.beats.map((b, bi) => {
+    const entry = timingLock?.beats?.[b.id];
+    const n = entry?.frames ? recommendCuts(entry.frames, fps).min : 1;
+    const cuts = Array.from({ length: n }, (_, i) => ({ _intent: INTENT_PLACEHOLDER, ...(entry?.frames ? { _durationSec: +(entry.frames / fps / n).toFixed(1) } : {}), ratio: +(1 / n).toFixed(3), shot: SHOT_CYCLE[(bi + i) % SHOT_CYCLE.length], camera: 'drift', actors: [] }));
+    const quotedSegs = extractDialogue(b.quote ?? '').filter(s => s.quoted);
+    let beatSpeech, speechNote;
+    if (castingLock && quotedSegs.length === 1) {
+      const sp = resolveSpeakerAlias(b.speakerHint, castingLock);
+      if (sp?.type === 'cast') beatSpeech = { who: sp.who, fromQuote: true };
+      else if (sp?.type === 'binding') beatSpeech = { prop: sp.prop, title: sp.title, color: '#dc2626', text: stripQuotes(quotedSegs[0].text) };
+    } else if (castingLock && quotedSegs.length >= 2) {
+      const sp = resolveSpeakerAlias(b.speakerHint, castingLock);
+      const fallbackWho = (sp?.type === 'cast' ? sp.who : resolvedCast[0]) ?? '<alias>';
+      quotedSegs.forEach((seg, qi) => {
+        const ci = Math.min(qi, cuts.length - 1), qText = stripQuotes(seg.text);
+        if (!cuts[ci].speech) cuts[ci].speech = { who: fallbackWho, text: qText };
+        else if (cuts[ci].speech.chunks) cuts[ci].speech.chunks.push(qText);
+        else { cuts[ci].speech = { ...cuts[ci].speech, chunks: [cuts[ci].speech.text, qText] }; delete cuts[ci].speech.text; }
+      });
+      speechNote = 'Kiểm lại đúng người nói (hoặc prop/speakerBindings) cho từng câu thoại trong cuts[]';
+    }
+    return { ref: b.id, _quote: b.quote.slice(0, 90), ...(entry?.frames ? { _durationSec: +(entry.frames / fps).toFixed(1) } : {}), ...(beatSpeech ? { speech: beatSpeech } : {}), ...(speechNote ? { _speechNote: speechNote } : {}), cuts };
+  });
+  const voiceSfxOnly = seriesBible?.audioPolicy?.mode === 'voice-sfx-only';
+  return { version: 1, scene: sceneId, planId, title: scene.title, location: defaultLoc, persistStage: true, flatCamera: true, lockedStage: true, captionStyle: 'classic', ...(castingLock && !voiceSfxOnly ? { bgm: 'auto', ambience: 'auto' } : {}), cast: resolvedCast, beats };
+}
+
+const resolveAsset = (ref, table) => typeof ref === 'string' && table?.[ref]?.asset ? table[ref].asset : ref;
+const assetNameOf = (ref, castingLock) => castingLock.locations?.[ref]?.assetName ?? (typeof ref === 'string' ? ref : undefined);
+
+/** Merge a direction file with the three locks into a full scene plan (the format scene-plan.mjs already compiles). */
+export function composePlan({ direction, storyBeats, castingLock, timingLock, paths, config }) {
+  const errors = [];
+  const extra = Object.keys(direction).filter(k => !DIRECTION_ONLY_KEYS.includes(k) && !k.startsWith('_'));
+  if (extra.length) errors.push(`file đạo diễn có trường lạ: ${extra.join(', ')} (chỉ nhận ${DIRECTION_ONLY_KEYS.join(', ')})`);
+  const scene = storyBeats.scenes.find(s => s.id === direction.scene);
+  if (!scene) return { errors: [...errors, `cảnh "${direction.scene}" không có trong story-beats.json`] };
+  const cast = {};
+  for (const alias of direction.cast ?? []) {
+    const entry = castingLock.cast?.[alias];
+    if (!entry) { errors.push(`cast "${alias}" chưa có trong casting-lock.json (chạy stage2 hoặc sửa alias)`); continue; }
+    cast[alias] = { asset: entry.asset, ...(entry.faceStyle ? { faceStyle: entry.faceStyle } : {}), ...(entry.name ? { name: entry.name } : {}), ...(entry.color ? { color: entry.color } : {}) };
+  }
+  const beatsByRef = new Map(scene.beats.map(b => [b.id, b])), directed = new Set();
+  const beats = [];
+  for (const raw of direction.beats ?? []) {
+    const d = stripNotes(raw), story = beatsByRef.get(d.ref);
+    if (!story) { errors.push(`beat ref "${d.ref}" không thuộc cảnh ${direction.scene}`); continue; }
+    for (const key of FORBIDDEN_BEAT_KEYS) if (key in d) errors.push(`beat ${d.ref}: không được tự đặt "${key}" (lấy từ story-beats/timing-lock)`);
+    if (directed.has(d.ref)) errors.push(`beat ${d.ref} khai báo hai lần`); directed.add(d.ref);
+    const { ref, ...rest } = d;
+    const normLocation = l => l === undefined ? undefined : typeof l === 'string' ? { asset: resolveAsset(l, castingLock.locations) } : { ...l, asset: resolveAsset(l.asset, castingLock.locations) };
+    const fixProps = props => props?.map(p => ({ ...p, prop: resolveAsset(p.prop, castingLock.props) }));
+    const fixCut = c => ({ ...c, ...(c.location !== undefined ? { location: normLocation(c.location) } : {}), ...(c.props ? { props: fixProps(c.props) } : {}) });
+    beats.push({ id: ref, quote: story.quote, ...fixCut(rest), ...(rest.cuts ? { cuts: rest.cuts.map(fixCut) } : {}) });
+  }
+  for (const b of scene.beats) if (!directed.has(b.id)) errors.push(`beat ${b.id} (${b.quote.slice(0, 40)}…) chưa được đạo diễn`);
+  const order = new Map(scene.beats.map((b, i) => [b.id, i]));
+  if (beats.some((b, i) => i && order.get(b.id) < order.get(beats[i - 1].id))) errors.push('thứ tự beat trong file đạo diễn phải theo đúng thứ tự truyện');
+  const hintBgm = timingLock.scenes?.[direction.scene], audioOf = (value, key) => value === 'auto' ? hintBgm?.[key] : value;
+  const plan = {
+    version: 1, id: direction.planId ?? `${storyBeats.episode}-${direction.scene}`, title: direction.title ?? scene.title,
+    location: { asset: resolveAsset(direction.location, castingLock.locations) },
+    ...(direction.captionStyle ? { captionStyle: direction.captionStyle } : {}),
+    ...(direction.persistStage !== undefined ? { persistStage: direction.persistStage } : {}),
+    ...(direction.flatCamera !== undefined ? { flatCamera: direction.flatCamera } : {}),
+    ...(direction.lockedStage !== undefined ? { lockedStage: direction.lockedStage } : {}),
+    ...(direction.camera !== undefined ? { camera: direction.camera } : {}),
+    ...(direction.transitions ? { transitions: direction.transitions } : {}),
+    ...(direction.ambientGrade !== undefined ? { ambientGrade: direction.ambientGrade } : {}),
+    timing: { mode: 'timing-lock', lockFile: paths.timingLock, fps: timingLock.fps ?? 30, padFrames: timingLock.padFrames ?? 10, voiceId: timingLock.voiceId, ...(timingLock.speed ? { speed: timingLock.speed } : {}) },
+    ...(audioOf(direction.bgm, 'bgm') ? { bgm: audioOf(direction.bgm, 'bgm') } : {}),
+    ...(audioOf(direction.ambience, 'ambience') ? { ambience: audioOf(direction.ambience, 'ambience') } : {}),
+    cast, beats,
+  };
+  // `timing.voiceId` is informational only for timing-lock; the resolver reads the lock, but the schema allows the key.
+  return { plan, errors, sceneStory: scene };
+}
+
+const MOVEMENT_FIELDS = ['eyeCut', 'focusRack', 'cameraShake', 'shake', 'lines', 'particles', 'swarm', 'impact', 'lightning'];
+function hasMovement(cut, beat, plan) {
+  const cam = cut.camera ?? beat.camera ?? plan.camera, camType = typeof cam === 'string' ? cam : cam?.type;
+  if (camType && camType !== 'off') return true;
+  if (MOVEMENT_FIELDS.some(f => cut[f] !== undefined && cut[f] !== false)) return true;
+  if ((cut.actors ?? []).some(a => (a.motion && a.motion !== 'none') || a.faceSteps?.length)) return true;
+  return (cut.props ?? []).some(p => p.motion && p.motion !== 'none');
+}
+/** A cut that visibly moves on screen: camera move, camera shake, a moving prop, SFX lettering or speed lines. */
+export function cutHasScreenMotion(cut, beat = {}, plan = {}) {
+  const cam = cut.camera ?? beat.camera ?? plan.camera, camType = typeof cam === 'string' ? cam : cam?.type;
+  if (camType && camType !== 'off') return true;
+  const on = v => v !== undefined && v !== null && v !== false && !(Array.isArray(v) && !v.length);
+  if (on(cut.cameraShake) || on(cut.sfxText) || on(cut.lines)) return true;
+  return (cut.props ?? []).some(p => p.motion && p.motion !== 'none');
+}
+
+/** Scene-level "frozen frame" check: too few cuts carry any on-screen motion. flat: [{beat, cut}]. */
+export function stillSceneWarning(flat, plan = {}, { minRatio = STILL_RATIO_MIN, minCuts = STILL_MIN_CUTS } = {}) {
+  if (flat.length < minCuts) return null;
+  const moving = flat.filter(({ beat, cut }) => cutHasScreenMotion(cut, beat, plan)).length, ratio = moving / flat.length;
+  if (ratio >= minRatio) return null;
+  return `[still] chỉ ${moving}/${flat.length} cut (${Math.round(ratio * 100)}%) có camera/cameraShake/prop.motion/sfxText/lines (< ${Math.round(minRatio * 100)}%) — cảnh dễ "đứng hình"; thêm camera move, rung máy, chữ SFX hoặc speed lines ở các cut nhấn`;
+}
+
+/**
+ * Plan-time estimate of compiled stage positions (feet line, height, z) to catch free-standing props painted over
+ * the feet of actors standing level with/in front of them. Mirrors scene-plan.mjs placement for full framing;
+ * reverse/OTS cuts and unlocked close shots are reframed by the compiler and skipped. Returns warning strings.
+ */
+export function propOverFeetWarnings({ plan, flat, castingLock, registry }) {
+  const warnings = [], seen = new Set(), locked = plan.lockedStage === true;
+  const propNameOf = asset => Object.values(castingLock?.props ?? {}).find(e => e.asset === asset)?.assetName ?? asset;
+  const locNameOf = asset => assetNameOf(Object.keys(castingLock?.locations ?? {}).find(k => castingLock.locations[k].asset === asset) ?? asset, castingLock ?? {});
+  let segLoc, stageActors = new Map(), stageProps = new Map();
+  for (const { beat, cut, label } of flat) {
+    const loc = (cut.location ?? beat.location)?.asset ?? plan.location?.asset;
+    if (loc !== segLoc) { segLoc = loc; stageActors = new Map(); stageProps = new Map(); }
+    for (const w of [].concat(cut.leave ?? [])) stageActors.delete(w);
+    for (const id of [].concat(cut.leaveProps ?? [])) stageProps.delete(id);
+    const reframed = cut.angle === 'reverse' || cut.angle === 'ots';
+    const carry = plan.persistStage && !cut.solo && !reframed;
+    const actors = new Map(carry ? stageActors : []);
+    for (const a of cut.actors ?? []) {
+      const prev = stageActors.get(a.who) ?? {};
+      const merged = { ...prev, ...a, at: a.at === undefined || a.at === 'keep' ? prev.at : a.at };
+      actors.set(a.who, merged);
+      if (!reframed) stageActors.set(a.who, merged);
+    }
+    const props = new Map(carry ? stageProps : []);
+    for (const p of cut.props ?? []) { const k = p.id ?? `${p.prop}:${p.item ?? 0}`; props.set(k, p); if (!reframed) stageProps.set(k, p); }
+    if (reframed || (!locked && cut.shot === 'close')) continue;
+    const locStage = locationStageFor(locNameOf(loc), registry) ?? {};
+    const S = { ...DEFAULT_STAGE, ...locStage, shots: { ...DEFAULT_STAGE.shots, ...locStage.shots }, slots: { ...DEFAULT_STAGE.slots, ...locStage.slots }, depth: { ...DEFAULT_STAGE.depth, ...locStage.depth } };
+    const baseH = locked ? (S.actorHeight ?? Math.round(S.shots.medium / 1.15)) : S.shots[cut.shot ?? 'medium'];
+    const placedActors = [];
+    for (const a of actors.values()) {
+      if (a.framing && a.framing !== 'full') continue;
+      const x = typeof a.at === 'number' ? a.at : S.slots[a.at ?? 'center'];
+      if (!Number.isFinite(x)) continue;
+      const depth = a.depth ?? 'near';
+      placedActors.push({ who: a.who, x, y: S.groundY + (a.yOffset ?? 0), h: a.height ?? Math.round(baseH * (S.depth[depth] ?? 1) * (a.scale ?? 1)), z: 100 + (depth === 'far' ? 0 : depth === 'mid' ? 10 : 20) });
+    }
+    for (const [id, p] of props) {
+      if (p.attach) continue;
+      const meta = propMetaFor(propNameOf(p.prop), registry);
+      const x = typeof p.at === 'number' ? p.at : S.slots[p.at ?? 'center'];
+      const z = p.z ?? meta?.defaultZ ?? (placedActors.some(a => Math.abs(a.x - x) < 210) ? 92 : 150);
+      for (const hit of propsOverFeet([{ id, x, y: p.y ?? meta?.defaultY ?? S.groundY, h: p.height ?? meta?.defaultHeight ?? 280, z }], placedActors)) {
+        const key = hit.prop + '>' + hit.who;
+        if (!seen.has(key)) { seen.add(key); warnings.push(propOverFeetMessage(label, hit)); }
+      }
+    }
+  }
+  return warnings;
+}
+const SIGNATURE_IGNORE = ['ratio', 'frames', 'index', 'speech', 'panel', 'speaker', 'sfxText', 'highlightColor'];
+const cutSignature = cut => stableStringify(Object.fromEntries(Object.entries(cut).filter(([k]) => !SIGNATURE_IGNORE.includes(k))));
+const containsLoopKey = value => {
+  if (Array.isArray(value)) return value.some(containsLoopKey);
+  if (value && typeof value === 'object') return Object.entries(value).some(([k, v]) => LOOP_KEYS.includes(k) || containsLoopKey(v));
+  return false;
+};
+
+/** Pure estimate of how many authoring ops the compiler will emit (Studio caps one batch at 200). */
+export function estimateAuthoringOps(plan, timedBeats = plan.beats) {
+  let ops = 0, segmentKey = null, stage = new Set(), stageProps = new Set();
+  const planLoc = plan.location?.asset;
+  for (const beat of timedBeats) {
+    for (const cut of expandBeatCuts(beat)) {
+      const loc = (cut.location ?? beat.location)?.asset ?? planLoc;
+      if (loc !== segmentKey) { segmentKey = loc; ops++; stage = new Set(); stageProps = new Set(); }
+      const explicit = new Set((cut.actors ?? []).map(a => a.who));
+      for (const w of [].concat(cut.leave ?? [])) stage.delete(w);
+      for (const id of [].concat(cut.leaveProps ?? [])) stageProps.delete(id);
+      const carried = plan.persistStage && !cut.solo && cut.angle !== 'reverse' ? [...stage].filter(w => !explicit.has(w)) : [];
+      ops += carried.length;
+      for (const a of cut.actors ?? []) {
+        ops += 1 + (a.faceSteps?.length ?? 0);
+        if (a.enter === 'pop-in' || a.enter === 'fade-in') ops++;
+        if (a.exit) ops++;
+        if (cut.shake) ops += 1 + (a.faceSteps?.length ?? 0);
+        stage.add(a.who);
+      }
+      if (cut.eyeCut?.face !== undefined) ops++;
+      const explicitProps = (cut.props ?? []);
+      for (const p of explicitProps) { ops += 1 + ((p.enter && p.enter !== 'drop-in') || p.exit ? 1 : 0); stageProps.add(p.id ?? `${p.prop}:${p.item ?? 0}`); }
+      if (plan.persistStage && !cut.solo && cut.angle !== 'reverse') ops += [...stageProps].filter(k => !explicitProps.some(p => (p.id ?? `${p.prop}:${p.item ?? 0}`) === k)).length;
+      ops += (cut.fx?.length ?? 0);
+    }
+  }
+  return ops;
+}
+
+/**
+ * Auto-Guard. Returns {errors[], warnings[], stats}. Errors block `--apply`.
+ * plan: composed plan; timingLock supplies each beat's total frames (pauses included).
+ */
+export function guardScene({ plan, timingLock, castingLock, seriesBible, registry = loadSemanticRegistry() }) {
+  const errors = [], warnings = [];
+  // Auto-loop keys are reported first and by name: the schema would also reject them, but only as "unknown field".
+  for (const beat of plan.beats ?? []) for (const [ci, cut] of (beat.cuts ?? [beat]).entries()) if (containsLoopKey(cut)) errors.push(`beat ${beat.id}${beat.cuts ? `[${ci}]` : ''}: cấm repeats/loop tự lặp cut; hãy đạo diễn từng cut khác nhau`);
+  try { validatePlan(plan); } catch (e) { return { errors: [...errors, e.message], warnings, stats: {} }; }
+  const timedBeats = [];
+  for (const beat of plan.beats) {
+    const entry = timingLock.beats?.[beat.id];
+    if (!entry) { errors.push(`beat ${beat.id}: thiếu trong timing-lock (chạy stage3)`); continue; }
+    timedBeats.push({ ...beat, frames: entry.frames });
+  }
+  const flat = [];
+  for (const beat of timedBeats) for (const cut of expandBeatCuts(beat)) flat.push({ beat, cut, label: `beat ${beat.id}${beat.cuts ? `[${cut.index}]` : ''}` });
+  let longest = { frames: 0, label: '' }, wideStreak = 0;
+  flat.forEach(({ beat, cut, label }, i) => {
+    if (i > 0 && cutSignature(cut) === cutSignature(flat[i - 1].cut)) errors.push(`${label}: trùng hệt cấu hình của cut liền trước (${flat[i - 1].label}) — đổi shot/camera/diễn xuất hoặc gộp thành một cut`);
+    if (cut.frames > MAX_CUT_FRAMES) errors.push(`${label}: dài ${cut.frames}f (${(cut.frames / 30).toFixed(1)}s) > ${MAX_CUT_FRAMES}f — chia thêm cut trong beat.cuts[]`);
+    else if (cut.frames > LONG_CUT_FRAMES && !hasMovement(cut, beat, plan)) warnings.push(`${label}: dài ${(cut.frames / 30).toFixed(1)}s (> 3.5s) mà không có camera/chuyển động/faceSteps — dễ thành slideshow`);
+    const isStaticWide = (cut.shot ?? 'medium') === 'wide' && !cut.angle && !cut.eyeCut && !cut.focusRack;
+    wideStreak = isStaticWide ? wideStreak + 1 : 0;
+    if (wideStreak >= 3) warnings.push(`${label}: ${wideStreak} cut liên tiếp đều dùng shot="wide" tĩnh — đổi sang medium/close/ots/reverse/eyeCut để tránh khung hình đứng đều`);
+    if (cut.frames > longest.frames) longest = { frames: cut.frames, label };
+  });
+  const ops = estimateAuthoringOps(plan, timedBeats);
+  if (ops > MAX_AUTHORING_OPS) errors.push(`ước tính ${ops} authoring ops > ${MAX_AUTHORING_OPS}/cảnh — chia cảnh thành hai file`);
+  else if (ops > OPS_WARN) warnings.push(`ước tính ${ops} authoring ops (giới hạn ${MAX_AUTHORING_OPS}) — sắp chạm trần`);
+  const movingCam = c => (typeof c.camera === 'string' ? c.camera : c.camera?.type) && (typeof c.camera === 'string' ? c.camera : c.camera?.type) !== 'off';
+  if (plan.persistStage && plan.flatCamera !== true && plan.lockedStage !== true && (plan.beats ?? []).some(b => (b.cuts ?? [b]).some(movingCam))) warnings.push('[D3] persistStage có camera chuyển động nhưng chưa bật "flatCamera": true — khi zoom, nền/đạo cụ/nhân vật sẽ trượt lệch nhau (parallax)');
+  // speech vs. the verbatim quote
+  for (const beat of timedBeats) {
+    const quotedSegs = extractDialogue(beat.quote ?? '').filter(seg => seg.quoted);
+    const quoted = quotedSegs.length > 0;
+    const hasCutSpeech = Boolean(beat.cuts?.some(c => c.speech !== undefined));
+    const speeches = [beat.speech, ...(beat.cuts ?? []).map(c => c.speech)].filter(v => v !== undefined);
+    if (!quoted && speeches.some(sp => sp && typeof sp === 'object' && sp.fromQuote === true)) errors.push(`beat ${beat.id}: là lời dẫn (không có câu trong ngoặc kép) nhưng gắn speech.fromQuote — bỏ speech hoặc dùng speech.text`);
+    if (quotedSegs.length >= 2 && beat.speech && typeof beat.speech === 'object' && beat.speech.fromQuote === true && !hasCutSpeech) errors.push(`beat ${beat.id}: có ${quotedSegs.length} câu thoại "..." (có thể thuộc 2 người nói khác nhau) nhưng dùng chung 1 beat.speech.fromQuote — hãy chuyển speech vào từng cut với {"who":"…","text":"…"} (hoặc {"prop":"<propId>","title":"…","color":"#dc2626","text":"…"}) để đúng người nói`);
+    if (quoted && !speeches.length) warnings.push(`beat ${beat.id}: có câu thoại trong ngoặc kép nhưng chưa khai báo speech (ví dụ {"who":"…","fromQuote":true})`);
+  }
+  // poseBlacklist + stage geometry + spatial continuity
+  const MOVE_MOTIONS = new Set(['dash-left', 'dash-right', 'run-left', 'run-right', 'slide-in-left', 'slide-in-right', 'step-in', 'leap-out-left', 'leap-out-right', 'drop-in', 'walk-in-left', 'walk-in-right']);
+  const lastActorPos = new Map();
+  for (const { beat, cut, label } of flat) {
+    const locAsset = (cut.location ?? beat.location)?.asset ?? plan.location.asset;
+    const locName = assetNameOf(Object.keys(castingLock.locations ?? {}).find(k => castingLock.locations[k].asset === locAsset) ?? locAsset, castingLock);
+    const stageEntry = locationStageFor(locName, registry) ?? {};
+    const [minX, maxX] = Array.isArray(stageEntry.walkableX) && stageEntry.walkableX.length === 2 ? stageEntry.walkableX : [180, 1740];
+    const slots = { ...DEFAULT_STAGE.slots, ...stageEntry.slots };
+    const isAngleCut = cut.angle === 'reverse' || cut.angle === 'ots';
+    for (const a of cut.actors ?? []) {
+      const castEntry = castingLock.cast?.[a.who], assetName = castEntry?.assetName;
+      const faces = [a.face, ...(a.faceSteps ?? []).map(f => f.face)].filter(f => f !== undefined);
+      if (castEntry?.omitFace && faces.length) errors.push(`${label}: ${a.who} có omitFace (mặt nạ/không đè mặt) nhưng cut vẫn gán face "${faces[0]}" — bỏ face và faceSteps.face`);
+      const outside = (value, palette) => typeof value === 'string' && palette && Object.keys(palette).length > 0 && !Object.entries(palette).some(([k, v]) => k === value.trim() || String(v).toLowerCase() === value.trim().toLowerCase());
+      for (const pose of [a.pose, ...(a.faceSteps ?? []).map(f => f.pose)]) if (outside(pose, castEntry?.posePalette)) warnings.push(`${label}: pose "${pose}" của ${a.who} nằm ngoài posePalette — Reviewer cần xem kỹ`);
+      if (!castEntry?.omitFace) for (const face of faces) if (outside(face, castEntry?.facePalette)) warnings.push(`${label}: face "${face}" của ${a.who} nằm ngoài facePalette — Reviewer cần xem kỹ`);
+      const poses = [a.pose, ...(a.faceSteps ?? []).map(s => s.pose)].filter(p => typeof p === 'string');
+      for (const pose of poses) if (poseBlacklistFor(assetName, registry).includes(pose.trim())) errors.push(`${label}: pose "${pose}" của ${a.who} (${assetName}) nằm trong poseBlacklist`);
+      if (a.at === undefined || a.at === 'keep') continue;
+      const x = typeof a.at === 'number' ? a.at : slots[a.at];
+      if (!Number.isFinite(x)) continue;
+      if (x < minX || x > maxX) errors.push(`${label}: ${a.who} đứng x=${x} ngoài walkableX [${minX}, ${maxX}] của "${locName}"`);
+      for (const z of stageEntry.forbiddenZones ?? []) if (x >= z.xMin && x <= z.xMax) errors.push(`${label}: ${a.who} đứng x=${x} trong vùng cấm "${z.label ?? 'vật cản'}" [${z.xMin}..${z.xMax}]`);
+      const prev = lastActorPos.get(a.who), motionType = typeof a.motion === 'string' ? a.motion : a.motion?.type;
+      if (prev && prev.loc === locAsset && !isAngleCut && !a.enter && !MOVE_MOTIONS.has(motionType)) {
+        const delta = Math.abs(x - prev.x);
+        if (delta >= 450 || (delta >= 220 && (cut.shot ?? 'medium') !== 'close')) {
+          errors.push(`${label}: ${a.who} nhảy vị trí đột ngột (x=${prev.x} → x=${x}) trên cùng bối cảnh "${locName}" — giữ nguyên "at" (hoặc "keep") để ổn định trục không gian, chỉ đổi vị trí khi có motion di chuyển (step-in/dash-*/run-*/slide-in-*) hoặc đổi bối cảnh`);
+        }
+      }
+      lastActorPos.set(a.who, { loc: locAsset, x, label });
+    }
+    for (const w of [].concat(cut.leave ?? [])) lastActorPos.delete(w);
+    for (const w of [].concat(cut.eyeCut?.who ?? [])) if (!(cut.actors ?? []).some(a => a.who === w) && !plan.persistStage) warnings.push(`${label}: eyeCut.who "${w}" không đứng trong cut`);
+    if (plan.persistStage && (cut.props?.length > 0) && !(cut.actors?.length) && !cut.solo && !(plan.lockedStage && cut.focusProp) && !(cut.leave?.length)) {
+      errors.push(`${label}: cut đặc tả đạo cụ (actors: []) khi persistStage=true nhưng thiếu "solo": true — nhân vật cut trước sẽ bị kéo sang đứng đè sau đạo cụ; hãy thêm "solo": true`);
+    }
+  }
+  { const r = ruleChecks(plan, flat, DEFAULT_STAGE.groundY, { seriesBible }); errors.push(...r.errors); warnings.push(...r.warnings); }
+  warnings.push(...propOverFeetWarnings({ plan, flat, castingLock, registry }));
+  { const still = stillSceneWarning(flat, plan); if (still) warnings.push(still); }
+  return { errors, warnings, stats: { cuts: flat.length, beats: timedBeats.length, longestCutFrames: longest.frames, longestCut: longest.label, authoringOps: ops } };
+}
+
+/**
+ * Raw-direction checks, run BEFORE stripNotes drops `_` keys: every cut needs a real, distinct `_intent`.
+ * Separate from guardScene so plan-only callers (older tests, tools) are unaffected.
+ */
+export function guardDirection(direction) {
+  const errors = []; let previous = null;
+  for (const beat of direction.beats ?? []) {
+    const units = beat.cuts?.length ? beat.cuts : [beat];
+    units.forEach((unit, i) => {
+      const label = `beat ${beat.ref}${beat.cuts?.length ? `[${i}]` : ''}`, intent = typeof unit._intent === 'string' ? unit._intent.trim() : '';
+      if (!intent) errors.push(`${label}: thiếu "_intent" (ý đồ góc máy & cảm xúc của cut)`);
+      else if (/<[^>]*>/.test(intent)) errors.push(`${label}: "_intent" còn là placeholder — viết ý đồ thật`);
+      else if (intent.length < MIN_INTENT_CHARS) errors.push(`${label}: "_intent" quá ngắn (< ${MIN_INTENT_CHARS} ký tự)`);
+      else if (previous !== null && intent.toLowerCase() === previous) errors.push(`${label}: "_intent" trùng hệt cut liền trước — mỗi cut cần một ý đồ riêng`);
+      previous = intent ? intent.toLowerCase() : null;
+    });
+  }
+  return { errors };
+}
+
+const cell = text => String(text ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+const paletteLine = (palette = {}) => Object.entries(palette).map(([k, v]) => k === v ? k : `${k} (${v})`).join(' · ') || '—';
+
+/** One-scene director brief: beats + real timing + recommended cuts, trimmed asset menu, rules and a JSON template. */
+export function renderBrief({ sceneId, episode, series, storyBeats, castingLock, timingLock, registry, direction, seriesBible, storyboard, reviewReport, fps = 30 }) {
+  const scene = storyBeats.scenes.find(s => s.id === sceneId);
+  if (!scene) fail(`Không có cảnh "${sceneId}" trong story-beats.json (có: ${storyBeats.scenes.map(s => s.id).join(', ')})`);
+  const text = scene.beats.map(b => b.quote).join('\n');
+  const aliases = Object.keys(castingLock.cast ?? {});
+  const named = aliases.filter(a => { const e = castingLock.cast[a]; return countMentions(text, [e.name, ...(e.names ?? []), a].filter(Boolean)) > 0; });
+  const cast = [...new Set([...(direction?.cast ?? []), ...named])].filter(a => castingLock.cast?.[a]);
+  const shownCast = cast.length ? cast : aliases;
+  const total = scene.beats.reduce((n, b) => n + (timingLock.beats?.[b.id]?.frames ?? 0), 0);
+  const L = [`# Hồ sơ đạo diễn — ${sceneId}${scene.title ? ` · ${scene.title}` : ''}`, '',
+  `Series \`${series}\` / \`${episode}\` · ${scene.beats.length} beat · tổng ${(total / fps).toFixed(1)}s (${total}f @${fps}fps). Giao cho **một** agent đạo diễn **duy nhất cảnh này**; chỉ sửa \`scenes/${sceneId}.json\`.`, ''];
+  if (reviewReport?.defects?.length) {
+    L.push('## 0. Phản hồi từ Reviewer Độc lập (cần vá trước khi apply lại)', '',
+      `Phiên bản đánh giá: \`documentRevision=${reviewReport.documentRevision ?? '—'}\` · verdict: **${reviewReport.verdict ?? 'revise'}**`, '');
+    for (const d of reviewReport.defects) {
+      L.push(`- **[${d.severity}][${d.ruleId}] \`${d.cutId}\`**: ${d.observed} → *Gợi ý sửa:* ${d.fixHint}`);
+    }
+    L.push('');
+  }
+  L.push('## 1. Beat (nguyên văn không được sửa)', '',
+    '| ref | Thời lượng | Audio | Cut khuyến nghị | Nguyên văn `quote` | Thoại "…" · speakerHint |', '|---|---:|---:|---:|---|---|');
+  const missing = [];
+  for (const b of scene.beats) {
+    const t = timingLock.beats?.[b.id];
+    if (!t) { missing.push(b.id); L.push(`| ${b.id} | — | — | — | ${cell(b.quote)} | — |`); continue; }
+    const rec = recommendCuts(t.frames, fps), quoted = (b.dialogue ?? []).filter(d => d.quoted).map(d => d.text);
+    L.push(`| ${b.id} | ${(t.frames / fps).toFixed(1)}s (${t.frames}f) | ${t.durationSec}s · ${t.audioFrames}f | ${rec.min === rec.max ? rec.min : `${rec.min}..${rec.max}`} | ${cell(b.quote)} | ${quoted.length ? cell(quoted.join(' ')) : '(lời dẫn)'}${b.speakerHint ? ` · **${cell(b.speakerHint)}**` : ''}${quoted.length >= 2 ? ` · ⚠ **${quoted.length} câu thoại — đặt speech riêng trên từng cut (\`who\` + \`text\`), KHÔNG dùng \`beat.speech.fromQuote\`**` : ''} |`);
+  }
+  if (missing.length) L.push('', `> ⚠ Thiếu trong timing-lock: ${missing.join(', ')} — chạy stage3 trước khi đạo diễn.`);
+  L.push('', `Mỗi cut phải dài ${MIN_CUT_SEC}s–${MAX_CUT_SEC}s, tuyệt đối không quá ${MAX_CUT_FRAMES / fps}s (${MAX_CUT_FRAMES}f). Số cut = cột "Cut khuyến nghị".`);
+  if (storyboard) L.push(...renderStoryboardBriefSection(storyboard));
+  L.push('', '## 2. Thực đơn tài nguyên của cảnh', '', '### Nhân vật', '');
+  for (const alias of shownCast) {
+    const e = castingLock.cast[alias], bl = poseBlacklistFor(e.assetName, registry);
+    L.push(`- **\`${alias}\`** ${e.name ?? ''} — asset \`${e.assetName ?? e.asset}\`${e.faceStyle ? ` · kiểu mặt ${e.faceStyle}` : ''}`);
+    L.push(`  - pose: ${paletteLine(e.posePalette)}`);
+    L.push(e.omitFace ? '  - face: **KHÔNG gán `face`** (omitFace: mặt nạ/không đè mặt lên đầu) — không dùng `face`/`faceSteps.face` cho nhân vật này' : `  - face: ${paletteLine(e.facePalette)}`);
+    if (bl.length) L.push(`  - ⛔ poseBlacklist: ${bl.join(', ')}`);
+  }
+  const wanted = typeof direction?.location === 'string' && castingLock.locations?.[direction.location] ? [direction.location] : Object.keys(castingLock.locations ?? {});
+  L.push('', '### Bối cảnh', '');
+  for (const key of wanted) {
+    const loc = castingLock.locations[key], stage = locationStageFor(loc.assetName, registry) ?? {};
+    const x = Array.isArray(stage.walkableX) ? `walkableX [${stage.walkableX.join(', ')}]` : 'walkableX mặc định [180, 1740]';
+    const zones = (stage.forbiddenZones ?? []).map(z => `${z.label ?? 'cấm'} [${z.xMin}..${z.xMax}]`);
+    L.push(`- **\`${key}\`** ${loc.assetName ?? loc.asset} · ${x}${stage.groundY !== undefined ? ` · groundY ${stage.groundY}` : ''}${zones.length ? ` · vùng cấm: ${zones.join(', ')}` : ''}`);
+  }
+  const props = Object.entries(castingLock.props ?? {});
+  if (props.length) L.push('', '### Đạo cụ', '', ...props.map(([k, p]) => {
+    const pm = propMetaFor(p.assetName, registry);
+    return `- \`${k}\` ${p.assetName ?? p.asset}${pm ? ` · mặc định height ${pm.defaultHeight}, y ${pm.defaultY}${pm.note ? ` — ${pm.note}` : ''}` : ''}`;
+  }));
+  const bindings = Object.entries(castingLock.speakerBindings ?? {});
+  if (bindings.length) L.push('', '### Nhân vật ngoài cast (speakerBindings)', '', ...bindings.map(([who, b]) => `- **${who}**: dùng \`speech: {"prop":"${b.prop}","title":"${who}","color":"#dc2626","text":"…"}\` trong \`${b.location ?? 'cảnh liên quan'}\``));
+  const sceneProps = matchSceneProps(text, castingLock, seriesBible);
+  L.push('', '## 2b. Đạo cụ gợi ý cho cảnh & Cổng yêu cầu ảnh GPT', '',
+    sceneProps.length ? `- **Đạo cụ liên quan trực tiếp (tận dụng đúng chất điện ảnh — cắt cận xóa phông \`dof: "strong"\` hoặc đặt gọn trên bàn, KHÔNG bỏ quên):** ${sceneProps.map(([k, p]) => `\`${k}\` (${p.assetName})`).join(', ')}` : '- Không phát hiện đạo cụ đặc thù bắt buộc trong lời kể; tập trung bố cục & diễn xuất.',
+    '- **Cổng yêu cầu ảnh GPT (chỉ 3 loại tài nguyên tĩnh — TUYỆT ĐỐI CẤM vẽ hành động AI):**\n' +
+    '  1. **Sửa đè lên chính sprite PSD gốc** để thêm trang phục/phụ kiện (vd: đội nón lá / khoác áo tơi, giữ nguyên 100% tỷ lệ & nét chibi gốc).\n' +
+    '  2. **Đạo cụ PNG nền trong suốt** (dây chuyền, ví cóc, bát xúc xắc…).\n' +
+    '  3. **Nền bối cảnh tĩnh 1920×1080 KHÔNG có người**.\n' +
+    '  **TUYỆT ĐỐI CẤM nhờ AI vẽ tranh hành động 16:9 có nhân vật hay tự bịa pose hành động từ đầu** (tránh cảm giác phim AI); nếu thiếu tài nguyên tĩnh hợp lệ thì **DỪNG trước khi `--apply`**, xuất Phiếu yêu cầu cho GPT tạo trước và cập nhật `casting-lock.json`.');
+  const charRulesAll = Object.entries(seriesBible?.characterRules ?? {});
+  const matchedCharRules = charRulesAll.filter(([k]) => shownCast.some(a => a.toLowerCase().includes(k.toLowerCase())));
+  const shownCharRules = matchedCharRules.length ? matchedCharRules : charRulesAll;
+  const hasBible = Boolean(seriesBible?.audioPolicy || seriesBible?.forbiddenSfx?.length || shownCharRules.length || seriesBible?.rules?.length);
+  if (hasBible) {
+    L.push('', `## 2c. Luật riêng của series (${series})`, '');
+    if (seriesBible.audioPolicy?.note) L.push(`- **Âm thanh (${seriesBible.audioPolicy.mode ?? 'policy'}):** ${seriesBible.audioPolicy.note}`);
+    if (seriesBible.forbiddenSfx?.length) {
+      const sfxList = seriesBible.forbiddenSfx.map(s => `\`${s}\`${seriesBible.forbiddenSfxNotes?.[s] ? ` (${seriesBible.forbiddenSfxNotes[s]})` : ''}`).join(', ');
+      L.push(`- **SFX bị cấm:** ${sfxList}`);
+    }
+    for (const [k, rule] of shownCharRules) L.push(`- **Nhân vật \`${k}\`:** ${rule}`);
+    for (const r of seriesBible.rules ?? []) L.push(`- ${r}`);
+  }
+  const first = shownCast[0], fe = first ? castingLock.cast[first] : undefined, pose = Object.keys(fe?.posePalette ?? {})[0] ?? '<pose>', faces = fe?.omitFace ? [] : Object.keys(fe?.facePalette ?? {}), face = faces[0];
+  const sample = {
+    version: 1, scene: sceneId, planId: `${episode.toUpperCase()}-${sceneId}`, title: scene.title, location: wanted[0] ?? '<khóa bối cảnh>', persistStage: true, flatCamera: true, lockedStage: true, cast: shownCast.slice(0, 3),
+    beats: [{
+      ref: scene.beats[0]?.id ?? 'b1', cuts: [
+        { _intent: 'Cảnh rộng thiết lập không khí, camera trôi chậm', ratio: 0.5, shot: 'wide', camera: 'drift', actors: [{ who: first ?? 'alias', pose, ...(face ? { face } : {}), at: 'left' }] },
+        { _intent: 'Cận mặt nhấn cảm xúc ở câu thoại then chốt', ratio: 0.5, shot: 'close', camera: 'push-in', actors: [{ who: first ?? 'alias', pose, ...(face ? { face } : {}), at: 'center', ...(face ? { faceSteps: [{ atRatio: 0.6, face: faces[1] ?? face }] } : {}) }] }]
+    }]
+  };
+  L.push('', '## 3. Quy tắc', '',
+    `- \`scenes/${sceneId}.json\` là **JSON thuần**: không code, không vòng lặp, không \`repeat/repeats/loop\`; không tự gõ \`quote\`/\`frames\`/\`id\` (lấy từ story-beats và timing-lock). Khi sửa hãy ghi mới hoàn toàn file sạch, không để trùng khóa.`,
+    '- **Mỗi cut bắt buộc có `_intent`** ở đầu: ≥ 8 ký tự, ý đồ góc máy & cảm xúc thật, không để `<điền…>`, không trùng cut liền trước. Khóa `_` chỉ là ghi chú, bị bỏ khi ghép.',
+    '- Chỉ chọn `pose`/`face` trong thực đơn ở mục 2 (ngoài thực đơn = cảnh báo cho Reviewer; trong `poseBlacklist`, hoặc có `face` ở nhân vật `omitFace` = lỗi chặn).',
+    '- Không hai cut liền nhau trùng cấu hình; không giữ ≥ 3 cut liên tiếp dùng `shot: "wide"` tĩnh; cut > 3.5s phải có camera/chuyển động/`faceSteps`.',
+    '- Với `persistStage: true`, mọi prop sẽ đi theo sang cut sau đến khi đổi `location` hoặc khai `"leaveProps": ["<id>"]` — luôn gắn `"id"` cho prop xuất hiện tạm thời (`daiBaoTu`, `ryoCash`, v.v.); cut đặc tả chỉ có đạo cụ (`actors: []`) **bắt buộc** đặt `"solo": true` để không bị kéo nhân vật đứng đè phía sau.',
+    '- `ambientGrade` / `eyeCut` / `focusRack` / `faceSteps` chỉ dùng đúng cao trào, không rải đều.',
+    '- Beat có 1 câu `"…"` khai `speech` (`{"who":"alias","fromQuote":true}`); beat có ≥ 2 câu `"…"` **bắt buộc** gắn `speech: {"who":"…","text":"…"}` trên từng cut ứng với đúng người nói (không đặt `beat.speech.fromQuote` ở cấp beat); beat thuần lời dẫn **không** gắn `speech.fromQuote`.',
+    '- **Khóa trục vị trí**: Trên cùng 1 bối cảnh, giữ nguyên `at` của nhân vật xuyên suốt các cut (cắt `wide → medium → close` là máy quay tiến lại gần, KHÔNG nhảy `left ↔ center ↔ right`); chỉ đổi chỗ khi có `motion` di chuyển.',
+    '- **Diễn hành động thuần 2D trên sprite PSD gốc (CẤM vẽ tranh hành động AI)**: Mọi hành động (nhảy lao đi, đáp đất, bước đi, lùi, vọt tới) đều dựng trực tiếp trên sprite PSD gốc bằng `motion` (`leap-out-left/right`, `drop-in`, `walk-in-left/right`, `dash-left/right`, `run-left/right`, `recoil`) kết hợp `trail`, `lines`, `cameraShake`, `sfx`.',
+    `- Chạy \`node visual-editor/pipeline/stage4-direct.mjs --series=${series} --episode=${episode} --scene=${sceneId}\` đến khi hết lỗi, rồi \`--tier1\`.`, '',
+    '## 3b. Gia vị điện ảnh có sẵn (đừng để cảnh khô/tĩnh)', '',
+    '- `mood`: `flashback` (hồi ức sepia ấm), `flashback-cold`, `tension`, `danger`, `action` · `lighting`: `sunset`, `night`, `alarm`, `spotlight`, `point`',
+    '- `lines`: `focus`, `speed`, `speed-horiz` · `filmBurn`: `warm`, `cyan`, `crimson` · `cameraShake`: `true` hoặc `{"intensity":12,"frames":8}`',
+    '- `cutTransition`: `glitch-slam`, `diagonal-wipe`, `energy-burst`, `shutter` (hoặc `{"type":"shutter","sfx":"whoosh"}`)',
+    '- `bgm` *(bỏ trống nếu chỉ dùng thoại + SFX)*: `story`, `tension`, `action`, `trailer`, `naruto-sorrow`, `naruto-resolve`, `naruto-danger`, `naruto-main`, `naruto-sinister`, `naruto-village`',
+    '- `ambience` *(bỏ trống nếu không dùng nền)*: `ambience-sewer`, `ambience-forest`, `ambience-night`, `ambience-cave`, `ambience-fire`, `ambience-water`, `ambience-room`, `ambience-warm`, `ambience-mystic`, `ambience-rain`, `ambience-crow`, `ambience-tavern`, `ambience-village`, `ambience-wind`, `ambience-ocean`',
+    '- `sfx` *(kho 75 hiệu ứng thật, chi tiết tại `audio-library/manifest.json`)*:',
+    '  - *Naruto & Nhẫn thuật*: `jutsu-seal`, `jutsu-cast`, `sharingan`, `kamui`, `smoke-poof`, `summon-jutsu`, `sage-mode`, `headband-tighten`, `rasenshuriken`, `jutsu-wind`, `jutsu-fire`, `jutsu-lightning`, `jutsu-earth`, `jutsu-water`, `jutsu-impact`, `spell-whoosh`, `chakra-aura`, `kurama-growl`',
+    '  - *Chiến đấu & Kịch tính*: `kunai-throw`, `kunai-hit`, `kunai-draw`, `weapon-clash`, `melee-hit`, `katana-slash`, `impact`, `fire-boom`, `tension-hit`, `taiko-don`, `beast-roar`, `thunder-crack`, `heartbeat`, `flashback`, `whoosh`, `sparkle`',
+    '  - *Đời sống & Foley hằng ngày*: `ramen-slurp`, `tea-pour`, `cup-put`, `drink-gulp`, `chopsticks`, `fusuma-open`, `door-knock`, `window-open`, `chair-sit`, `tatami-sit`, `desk-hit`, `paper-tear`, `writing-pen`, `shop-chime`, `wallet-open`, `coins-clink`, `scroll-flip`, `cloth-rustle`, `glasses-push`, `clapping`, `head-pat`, `furin-bell`, `clock-tick`, `walk-wood`, `walk-gravel`, `walk-geta`, `bush-rustle`, `wood-door`, `metal-latch`, `wood-creak`, `door`, `splash`, `water-splash`, `breath`, `chime`, `stomach-growl`, `paper-slap`, `body-thud`, `bowl-clink`, `footsteps`',
+    '- **Phối âm theo đoạn [E6]**: Nếu có dùng nhạc, `"bgm": [{"preset":"naruto-sorrow"},{"at":"b4.1","preset":"naruto-resolve"}]` — đổi nhạc chỉ ở chỗ truyện đổi cảm xúc (2–5 đoạn/cảnh); `ambience` viết cùng kiểu, đổi theo bối cảnh. Nếu người dùng muốn bản sạch chỉ thoại + SFX, bỏ hẳn `bgm` & `ambience`. Mỗi `sfx` phải gắn với một hành động thấy được; để mặc định âm lượng; không dùng âm thanh meme.',
+    '- `actor`: `motion` (`step-in`, `recoil`, `dash-left/right`, `run-left/right`, `slide-in-left/right`, `leap-out-left/right`, `drop-in`, `walk-in-left/right`, `bob`), `speaking` (`true|"calm"|"excited"`), `emote` (`shock`, `question`, `anger`, `sweat`, `spark`, `silence`), `trail` (`cyan`, `gold`, `red`, `white`)', '',
+    `## 4. Mẫu \`scenes/${sceneId}.json\``, '', '```json', JSON.stringify(sample, null, 2), '```', '');
+  return L.join('\n');
+}
+
+export function listSceneFiles(paths) {
+  if (!existsSync(paths.scenesDir)) return [];
+  return readdirSync(paths.scenesDir).filter(f => /^[\w-]+\.json$/.test(f)).sort();
+}
+
+function loadContext(paths, flags) {
+  const storyBeats = requireApprovedBeats(paths, { allowUnapproved: Boolean(flags['allow-unapproved']) });
+  return { storyBeats, castingLock: readJson(paths.castingLock), timingLock: readJson(paths.timingLock), config: loadEpisodeConfig(paths), seriesBible: loadSeriesBible(paths) };
+}
+
+/** Frames for a Tier-1 board: the middle of every cut (max 8, evenly thinned). */
+export function tier1Frames(plan, timingLock, max = 8) {
+  let cursor = 0; const mids = [];
+  for (const beat of plan.beats) {
+    const frames = timingLock.beats[beat.id].frames;
+    for (const cut of expandBeatCuts({ ...beat, frames })) { mids.push(cursor + Math.floor(cut.frames / 2)); cursor += cut.frames; }
+  }
+  if (mids.length <= max) return mids;
+  return Array.from({ length: max }, (_, i) => mids[Math.round(i * (mids.length - 1) / (max - 1))]);
+}
+
+export async function main({ flags }, { client, prepareAudio, log = console.log } = {}) {
+  const paths = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
+  if (flags.storyboard) {
+    const storyBeats = requireApprovedBeats(paths, { allowUnapproved: Boolean(flags['allow-unapproved']) });
+    const targets = typeof flags.storyboard === 'string'
+      ? [storyBeats.scenes.find(s => s.id === flags.storyboard) ?? fail(`Không có cảnh "${flags.storyboard}" trong story-beats.json`)]
+      : storyBeats.scenes;
+    const written = [];
+    for (const scene of targets) {
+      const file = storyboardPath(paths, scene.id);
+      if (existsSync(file) && !flags.force) {
+        if (typeof flags.storyboard === 'string') fail(`${file} đã tồn tại (thêm --force để ghi đè)`);
+        continue;
+      }
+      writeJson(file, scaffoldStoryboard({ storyBeats, sceneId: scene.id }));
+      written.push(file);
+    }
+    log(`✓ Đã tạo ${written.length} file storyboard (Chặng 3.5)${written.length ? `: ${written.map(f => rel(paths.episodeDir, f)).join(', ')}` : ' (tất cả đã tồn tại)'}`);
+    return { written };
+  }
+  if (flags['check-storyboard']) {
+    const storyBeats = requireApprovedBeats(paths, { allowUnapproved: Boolean(flags['allow-unapproved']) });
+    const targets = typeof flags['check-storyboard'] === 'string'
+      ? [storyBeats.scenes.find(s => s.id === flags['check-storyboard']) ?? fail(`Không có cảnh "${flags['check-storyboard']}" trong story-beats.json`)]
+      : storyBeats.scenes;
+    const results = [];
+    for (const scene of targets) {
+      const file = storyboardPath(paths, scene.id);
+      const sb = readJson(file, null);
+      const res = sb ? validateStoryboard(sb, scene) : { ok: false, errors: [`[B8] thiếu ${rel(paths.episodeDir, file)}`], warnings: [] };
+      results.push({ scene: scene.id, file, ...res });
+      log(`${res.ok ? '✓' : '✗'} storyboard ${scene.id}: ${res.errors.length} lỗi`);
+      for (const e of res.errors) log(`  ✗ ${e}`);
+    }
+    if (results.some(r => !r.ok)) process.exitCode = 1;
+    return results;
+  }
+  if (flags.prepare) {
+    const storyBeats = requireApprovedBeats(paths, { allowUnapproved: Boolean(flags['allow-unapproved']) });
+    const castingLock = readJson(paths.castingLock), cfgBefore = loadEpisodeConfig(paths), seriesBible = loadSeriesBible(paths);
+    if (!existsSync(paths.timingLock) || flags.force) {
+      await runStage3({ flags: { ...flags, speed: flags.speed ?? String(cfgBefore.speed ?? 1.5) } }, { prepareAudio, log });
+    }
+    const timingLock = readJson(paths.timingLock);
+    let cfg = readJson(paths.config, {});
+    if (!cfg.projectId || flags.force) {
+      client ??= new StudioClient({ base: flags.studio });
+      const created = await client.json('/api/projects', { method: 'POST', body: { title: flags.title ?? `${flags.series} · ${flags.episode}` } });
+      cfg = { ...cfg, projectId: created.id, mode: cfg.mode ?? 'draft' };
+      writeJson(paths.config, cfg);
+    }
+    const registry = loadSemanticRegistry(), fps = timingLock.fps ?? 30;
+    for (const scene of storyBeats.scenes) {
+      const sFile = join(paths.scenesDir, `${scene.id}.json`);
+      const existing = readJson(sFile, undefined);
+      const storyboard = readJson(storyboardPath(paths, scene.id), null);
+      const reviewReport = readJson(join(paths.scenesDir, `${scene.id}.review.json`), null);
+      writeText(join(paths.scenesDir, `${scene.id}.brief.md`), renderBrief({ sceneId: scene.id, episode: flags.episode, series: flags.series, storyBeats, castingLock, timingLock, registry, direction: existing, seriesBible, storyboard, reviewReport, fps }));
+      if (!existing || flags.force) {
+        writeJson(sFile, scaffoldDirection({ storyBeats, sceneId: scene.id, planId: `${flags.episode.toUpperCase()}-${scene.id}`, castingLock, timingLock, seriesBible, fps }));
+      }
+    }
+    log(`✓ prepare xong: projectId=${cfg.projectId}, ${storyBeats.scenes.length} cảnh (.brief.md + .json nháp)\n  Bắt đầu từng cảnh: sửa ${rel(paths.episodeDir, join(paths.scenesDir, storyBeats.scenes[0].id + '.json'))} → --scene=${storyBeats.scenes[0].id} --tier1 → --apply`);
+    return { projectId: cfg.projectId, scenes: storyBeats.scenes.map(s => s.id) };
+  }
+  if (flags.init) {
+    const storyBeats = requireApprovedBeats(paths, { allowUnapproved: Boolean(flags['allow-unapproved']) });
+    const castingLock = readJson(paths.castingLock, { cast: {} }), seriesBible = loadSeriesBible(paths);
+    const file = join(paths.scenesDir, `${flags.init}.json`);
+    if (existsSync(file) && !flags.force) fail(`${file} đã tồn tại (thêm --force để ghi đè)`);
+    const timingLock = readJson(paths.timingLock, undefined);
+    writeJson(file, scaffoldDirection({ storyBeats, sceneId: flags.init, planId: `${flags.episode.toUpperCase()}-${flags.init}`, castAliases: [], castingLock, timingLock, seriesBible, fps: timingLock?.fps ?? 30 }));
+    log(`✓ ${file}${timingLock ? '\n  (đã chia sẵn slot cut theo thời lượng thực từ timing-lock)' : ''}\nĐiền "_intent" cho từng cut, sửa location/cast/actors rồi chạy lại stage4 (không cờ) để kiểm tra Auto-Guard.`);
+    return;
+  }
+  if (flags.brief) {
+    const ctx = loadContext(paths, flags), sceneId = String(flags.brief), file = join(paths.scenesDir, `${sceneId}.brief.md`);
+    const direction = readJson(join(paths.scenesDir, `${sceneId}.json`), undefined);
+    const storyboard = readJson(storyboardPath(paths, sceneId), null);
+    const reviewReport = readJson(join(paths.scenesDir, `${sceneId}.review.json`), null);
+    const md = renderBrief({ sceneId, episode: flags.episode, series: flags.series, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, timingLock: ctx.timingLock, registry: loadSemanticRegistry(), direction, seriesBible: ctx.seriesBible, storyboard, reviewReport, fps: ctx.timingLock.fps ?? 30 });
+    writeText(file, md);
+    log(`✓ Hồ sơ đạo diễn ${sceneId}: ${md.split('\n').length} dòng → ${file}`);
+    return { file, markdown: md };
+  }
+  const ctx = loadContext(paths, flags);
+  const wanted = flags.scene ? String(flags.scene).split(',').map(s => `${s}.json`) : listSceneFiles(paths);
+  if (!wanted.length) fail(`Chưa có file cảnh nào trong ${paths.scenesDir}. Dùng --init=<sceneId>.`);
+  const results = [];
+  for (const file of wanted) {
+    const direction = readJson(join(paths.scenesDir, file));
+    const { plan, errors: composeErrors, sceneStory } = composePlan({ direction, ...ctx, paths });
+    const guard = plan ? guardScene({ plan, timingLock: ctx.timingLock, castingLock: ctx.castingLock, seriesBible: ctx.seriesBible }) : { errors: [], warnings: [], stats: {} };
+    const sbErrors = [], sbWarnings = [];
+    const sbFile = storyboardPath(paths, direction.scene);
+    if (existsSync(sbFile)) {
+      const sb = readJson(sbFile);
+      const sbRes = validateStoryboard(sb, sceneStory ?? ctx.storyBeats.scenes.find(s => s.id === direction.scene));
+      sbErrors.push(...sbRes.errors);
+      sbWarnings.push(...sbRes.warnings);
+    } else if (flags['require-storyboard']) {
+      sbErrors.push(`[B8] thiếu scenes/${direction.scene}.storyboard.json — chạy --storyboard=${direction.scene} trước khi đạo diễn`);
+    } else {
+      sbWarnings.push(`[B8] chưa có scenes/${direction.scene}.storyboard.json (Chặng 3.5 Silent Test) — chạy --storyboard=${direction.scene} để phác thảo trước khi viết JSON`);
+    }
+    const errors = [...guardDirection(direction).errors, ...composeErrors, ...sbErrors, ...guard.errors];
+    const warnings = [...sbWarnings, ...guard.warnings];
+    if (plan) writeJson(join(paths.scenesDir, '_composed', `${direction.scene}.plan.json`), plan);
+    appendMetric(paths, {
+      event: 'stage4_guard',
+      series: flags.series,
+      episode: flags.episode,
+      scene: direction.scene,
+      errorsCount: errors.length,
+      warningsCount: warnings.length,
+      ruleCodes: extractRuleCodes([...errors, ...warnings]),
+      authoringOps: guard.stats?.authoringOps ?? 0,
+      cuts: guard.stats?.cuts ?? 0,
+      hasStoryboard: existsSync(sbFile),
+    });
+    results.push({ scene: direction.scene, file, plan, errors, warnings, stats: guard.stats });
+  }
+  const report = ['# Chặng 4 — Báo cáo đạo diễn & Auto-Guard', ''];
+  for (const r of results) {
+    report.push(`## ${r.scene} — ${r.errors.length ? '✗ CHẶN' : '✓ đạt'}`, '', r.stats.cuts ? `${r.stats.beats} beat · ${r.stats.cuts} cut · cut dài nhất ${(r.stats.longestCutFrames / 30).toFixed(1)}s (${r.stats.longestCut}) · ~${r.stats.authoringOps} ops` : '(chưa tính được)', '');
+    for (const e of r.errors) report.push(`- ✗ ${e}`); for (const w of r.warnings) report.push(`- ⚠ ${w}`); report.push('');
+  }
+  writeText(paths.directReport, report.join('\n'));
+  for (const r of results) {
+    log(`${r.errors.length ? '✗' : '✓'} ${r.scene}: ${r.errors.length} lỗi, ${r.warnings.length} cảnh báo${r.stats.cuts ? ` · ${r.stats.cuts} cut, ~${r.stats.authoringOps} ops` : ''}`);
+    for (const e of r.errors) log(`  ✗ ${e}`);
+    for (const w of r.warnings) log(`  ⚠ ${w}`);
+  }
+  const blocked = results.filter(r => r.errors.length);
+
+  const applyMode = Boolean(flags.apply || flags['apply-all']);
+  if (flags.tier1 || applyMode) {
+    client ??= new StudioClient({ base: flags.studio });
+    if (flags.apply && !flags.scene) fail('--apply cần --scene=<id> (mỗi lần đẩy một cảnh, hoặc dùng --apply-all)');
+    if (blocked.length) fail(`Auto-Guard chặn ${blocked.map(r => r.scene).join(', ')} — sửa lỗi ở trên trước khi ${applyMode ? 'apply' : 'chụp tier1'}.`, { code: 'GUARD_BLOCKED' });
+    for (const r of results) {
+      if (flags.tier1) {
+        const frames = flags.frames ? String(flags.frames).split(',').map(Number) : tier1Frames(r.plan, ctx.timingLock);
+        const preview = await client.json('/api/scene-plans/preview', { method: 'POST', body: { plan: r.plan, frames } });
+        const shots = preview.frames.map(f => ({ buffer: Buffer.from(f.pngBase64, 'base64'), label: `f${f.frame}` }));
+        const out = join(paths.boardsDir, `${r.scene}-tier1.jpg`);
+        writeBytes(out, await contactSheet(shots, { cols: Math.min(4, shots.length), thumbWidth: 480, thumbHeight: 270, quality: 85 }));
+        log(`✓ tier1 ${r.scene}: ${shots.length} khung trong ${preview.elapsedMs}ms (NOT FOR REVIEW) → ${rel(paths.episodeDir, out)}${preview.warnings?.length ? `\n  cảnh báo compiler: ${preview.warnings.join(' | ')}` : ''}`);
+      }
+      if (applyMode) {
+        const projectId = flags.project ?? ctx.config.projectId;
+        if (!projectId) fail('Thiếu --project=<id> (hoặc projectId trong pipeline.json)');
+        let result;
+        try {
+          result = await client.json('/api/scene-plans/apply', { method: 'POST', body: { projectId, plan: r.plan, ...(flags['force-resync'] ? { forceResync: true } : {}) } });
+        } catch (err) {
+          if (err.details?.status === 409 || /DETACHED/i.test(err.message)) {
+            appendMetric(paths, {
+              event: 'scene_detached',
+              series: flags.series,
+              episode: flags.episode,
+              scene: r.scene,
+              source: 'stage4-apply',
+              detachedFields: [],
+              note: err.message,
+            });
+          }
+          throw err;
+        }
+        appendMetric(paths, {
+          event: 'stage4_apply',
+          series: flags.series,
+          episode: flags.episode,
+          scene: r.scene,
+          sceneId: result.sceneId,
+          documentRevision: result.documentRevision,
+          created: Boolean(result.created),
+          durationFrames: result.duration,
+          forceResync: Boolean(flags['force-resync']),
+        });
+        log(`✓ apply ${r.scene} → ${result.sceneId} (${result.created ? 'tạo mới' : 'cập nhật'}), ${result.duration}f, documentRevision ${result.documentRevision}${result.warnings?.length ? `\n  cảnh báo: ${result.warnings.join(' | ')}` : ''}`);
+      }
+    }
+  }
+  if (blocked.length) process.exitCode = 1;
+  return results;
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) await runCli(args => main(args));
