@@ -12,362 +12,30 @@
 import { createHash } from 'node:crypto';
 import { applyAuthoringOperations } from './authoring-operations.mjs';
 import { validateDocument } from './model.mjs';
-import { validateParallax } from './parallax.mjs';
-import { inverse, worldMatrix } from './scene-graph.mjs';
-import { matchCatalogItem, resolveActorFlip, locationStageFor, characterMetaFor, fxMetaFor, loadSemanticRegistry, loadTranslations } from './semantic-catalog.mjs';
+import { validateParallax, parallaxMatrix } from './parallax.mjs';
+import { inverse, multiply, worldMatrix } from './scene-graph.mjs';
+import { matchCatalogItem, resolveActorFlip, locationStageFor, characterMetaFor, fxMetaFor, propMetaFor, loadSemanticRegistry, loadTranslations, ambientGradeFor, foregroundPresetFor, poseBlacklistFor } from './semantic-catalog.mjs';
 import { resolvePlanTiming } from './timing-resolver.mjs';
-import { prepareAudioPreset, BGM_DEFAULT_VOLUME, BGM_DEFAULT_DUCK_VOLUME, SFX_DEFAULT_VOLUMES } from './audio-presets.mjs';
-import {
-  AURA_NAMES, LINE_NAMES, FLASH_NAMES, MOOD_NAMES, PARTICLE_NAMES, IMPACT_NAMES, SFX_STYLE_NAMES,
-  CUT_TRANSITION_NAMES, CUT_TRANSITION_DEFAULTS, FILM_BURN_NAMES, PANEL_STYLE_NAMES, BGM_PRESET_NAMES, SFX_PRESET_NAMES,
-  IMPACT_FRAME_NAMES, TRAIL_COLOR_NAMES, LIGHTING_NAMES, CAPTION_STYLE_NAMES,
-  EMOTE_NAMES, SPEECH_VARIANT_NAMES, CAMERA_ANGLE_NAMES, splitSpeechChunks, allocateChunkSpans, locateQuoteSpan, extractQuotedDialogueSegments,
-} from './fx-presets.mjs';
+import { resolveAnchor } from './pose-anchors.mjs';
+import { SWARM_EXITS } from './bug-swarm.mjs';
+import { prepareAudioPreset } from './audio-presets.mjs';
+import { CUT_TRANSITION_DEFAULTS, splitSpeechChunks, allocateChunkSpans, locateQuoteSpan, extractQuotedDialogueSegments, FOREGROUND_NAMES, STRONG_MOTIONS, ambientGradeError, resolveAmbientGrade, applyDepthAtmosphere, idleParamsFor } from './fx-presets.mjs';
+import { PLAN_VERSION, CAMERA_PRESETS, MOTION_PRESETS, PROP_MOTION_PRESETS, BACKDROP_NAMES, ACTION_MARK_NAMES, MANGA_PANEL_SIDES, MANGA_PANEL_ENTERS, POP_TEXT_COLORS, LOTTIE_FX_NAMES, FRONT_PROP_Z, DEFAULT_STAGE } from './scene-compiler/constants.mjs';
+import { propsOverFeet, propOverFeetMessage, resolveStagePositions } from './scene-compiler/placement.mjs';
+import { parseCamera, lockedFraming, frameSpan, cameraSpan } from './scene-compiler/camera.mjs';
+import { applyActorMotion, applyPropEnter, applyPropMotion, motionEndX } from './scene-compiler/motions.mjs';
+import { expandBeatCuts } from './scene-compiler/beats.mjs';
+import { validatePlan } from './scene-compiler/validate.mjs';
+import { buildAudioTracks } from './scene-compiler/audio.mjs';
 
-export const PLAN_VERSION = 1;
-export const CAMERA_PRESETS = Object.freeze(['off', 'push-in', 'pull-out', 'pan-left', 'pan-right', 'drift', 'zoom-punch', 'whip-left', 'whip-right']);
-export const MOTION_PRESETS = Object.freeze(['none', 'dash-left', 'dash-right', 'step-in', 'recoil', 'run-left', 'run-right', 'slide-in-left', 'slide-in-right', 'bob', 'breathe', 'float', 'talk', 'talk-excited']);
-export const PROP_MOTION_PRESETS = Object.freeze(['none', 'throw-right', 'throw-left', 'arc', 'float', 'spin']);
-export const DEFAULT_STAGE = Object.freeze({
-  groundY: 960,                                    // y of the feet line in 1920x1080 (leaves safe room for bottom subtitles)
-  shots: { wide: 510, medium: 750, close: 900 },           // character height per shot size (safe under camera zoom)
-  slots: { 'far-left': 320, left: 560, 'center-left': 760, center: 960, 'center-right': 1160, right: 1360, 'far-right': 1600 },
-  depth: { near: 1, mid: .82, far: .62 },
-  parallax: { bg: 0.94, far: 0.96, mid: 0.98, near: 1.0 },
-});
-const id = /^[a-zA-Z0-9_-]{1,40}$/, fail = message => { throw Error('Kế hoạch cảnh: ' + message); };
-const keys = (object, allowed, where) => { for (const key of Object.keys(object)) if (!allowed.includes(key)) fail(where + ' có trường lạ: ' + key); };
+export {
+  PLAN_VERSION, CAMERA_PRESETS, MOTION_PRESETS, PROP_MOTION_PRESETS, BACKDROP_NAMES, ACTION_MARK_NAMES,
+  MANGA_PANEL_SIDES, MANGA_PANEL_ENTERS, POP_TEXT_COLORS, LOTTIE_FX_NAMES, FRONT_PROP_Z, DEFAULT_STAGE,
+  propsOverFeet, propOverFeetMessage, lockedFraming, expandBeatCuts, validatePlan, buildAudioTracks,
+};
+
+const fail = message => { throw Error('Kế hoạch cảnh: ' + message); };
 export const planDigest = plan => createHash('sha256').update(JSON.stringify(plan)).digest('hex');
-
-function parseCamera(cam, where) {
-  if (cam === undefined || cam === null) return null;
-  if (typeof cam === 'string') {
-    if (!CAMERA_PRESETS.includes(cam)) fail(where + ': camera phải thuộc ' + CAMERA_PRESETS.join('/'));
-    return { type: cam, intensity: 1 };
-  }
-  if (typeof cam === 'object' && !Array.isArray(cam)) {
-    keys(cam, ['type', 'intensity'], where + '.camera');
-    if (!CAMERA_PRESETS.includes(cam.type)) fail(where + ': camera.type phải thuộc ' + CAMERA_PRESETS.join('/'));
-    const intensity = cam.intensity ?? 1;
-    if (!Number.isFinite(intensity) || intensity <= 0 || intensity > 3) fail(where + ': camera.intensity cần trong (0, 3]');
-    return { type: cam.type, intensity };
-  }
-  fail(where + ': camera không hợp lệ');
-}
-
-function validateActorsAndFx(container, plan, where) {
-  if (container.angle !== undefined && !CAMERA_ANGLE_NAMES.includes(container.angle)) fail(where + ': angle phải thuộc ' + CAMERA_ANGLE_NAMES.join('/'));
-  if (container.speaker !== undefined && !(container.speaker in plan.cast)) fail(where + ': speaker "' + container.speaker + '" không có trong cast');
-  if (container.speech !== undefined) {
-    if (typeof container.speech === 'string') {
-      if (!container.speech.trim()) fail(where + ': speech rỗng');
-    } else if (container.speech && typeof container.speech === 'object' && !Array.isArray(container.speech)) {
-      keys(container.speech, ['who', 'prop', 'text', 'fromQuote', 'variant', 'title', 'color', 'maxChars', 'chunks', 'side'], where + '.speech');
-      if (container.speech.who !== undefined && !(container.speech.who in plan.cast)) fail(where + '.speech: who "' + container.speech.who + '" không có trong cast');
-      if (container.speech.prop !== undefined && (typeof container.speech.prop !== 'string' || !container.speech.prop.trim())) fail(where + '.speech: prop không hợp lệ');
-      if (container.speech.fromQuote !== undefined && typeof container.speech.fromQuote !== 'boolean') fail(where + ': speech.fromQuote phải là boolean');
-      if (container.speech.color !== undefined && typeof container.speech.color !== 'string') fail(where + ': speech.color không hợp lệ');
-      const hasChunks = Array.isArray(container.speech.chunks) && container.speech.chunks.length > 0;
-      if (!hasChunks && container.speech.fromQuote !== true && (typeof container.speech.text !== 'string' || !container.speech.text.trim())) fail(where + ': speech thiếu text');
-      if (container.speech.chunks !== undefined && (!Array.isArray(container.speech.chunks) || !container.speech.chunks.length || container.speech.chunks.length > 16 || container.speech.chunks.some(c => typeof c !== 'string' || !c.trim()))) fail(where + ': speech.chunks cần 1–16 chuỗi không rỗng');
-      if (container.speech.variant !== undefined && !SPEECH_VARIANT_NAMES.includes(container.speech.variant)) fail(where + ': speech.variant phải thuộc ' + SPEECH_VARIANT_NAMES.join('/'));
-      if (container.speech.maxChars !== undefined && (!Number.isInteger(container.speech.maxChars) || container.speech.maxChars < 24 || container.speech.maxChars > 140)) fail(where + ': speech.maxChars 24–140');
-      if (container.speech.side !== undefined && !['left', 'right', 'center'].includes(container.speech.side)) fail(where + ': speech.side left/right/center');
-    } else fail(where + ': speech không hợp lệ');
-  }
-  const whoSeen = new Set();
-  for (const a of container.actors ?? []) {
-    if (whoSeen.has(a.who)) fail(where + ': ' + a.who + ' xuất hiện hai lần (mỗi nhân vật một layer mỗi nhịp hình)'); whoSeen.add(a.who);
-    keys(a, ['who', 'pose', 'face', 'at', 'depth', 'flip', 'look', 'faceTo', 'aura', 'trail', 'motion', 'enter', 'exit', 'height', 'scale', 'framing', 'yOffset', 'speaking', 'emote', 'silhouette', 'rotate'], 'actor');
-    if (!(a.who in plan.cast)) fail(where + ': who "' + a.who + '" không có trong cast');
-    if (a.pose === undefined) fail(where + ': ' + a.who + ' thiếu pose');
-    if (a.speaking !== undefined && typeof a.speaking !== 'boolean' && !['calm', 'excited'].includes(a.speaking)) fail(where + ': actor.speaking phải là boolean hoặc calm/excited');
-    if (a.silhouette !== undefined && typeof a.silhouette !== 'boolean' && !['black', 'crimson'].includes(a.silhouette)) fail(where + ': actor.silhouette phải là boolean hoặc black/crimson');
-    if (a.rotate !== undefined && (!Number.isFinite(a.rotate) || a.rotate < -45 || a.rotate > 45)) fail(where + ': actor.rotate cần trong [-45, 45]');
-    if (a.emote !== undefined) {
-      if (typeof a.emote === 'string') {
-        if (!EMOTE_NAMES.includes(a.emote)) fail(where + ': emote phải thuộc ' + EMOTE_NAMES.join('/'));
-      } else if (a.emote && typeof a.emote === 'object' && !Array.isArray(a.emote)) {
-        keys(a.emote, ['type', 'at', 'frames', 'side'], where + '.emote');
-        if (!EMOTE_NAMES.includes(a.emote.type)) fail(where + ': emote.type phải thuộc ' + EMOTE_NAMES.join('/'));
-        if (a.emote.side !== undefined && !['left', 'right', 'auto'].includes(a.emote.side)) fail(where + ': emote.side left/right/auto');
-        if (a.emote.at !== undefined && (!Number.isInteger(a.emote.at) || a.emote.at < 0)) fail(where + ': emote.at >= 0');
-        if (a.emote.frames !== undefined && (!Number.isInteger(a.emote.frames) || a.emote.frames < 4 || a.emote.frames > 600)) fail(where + ': emote.frames 4–600');
-      } else fail(where + ': emote không hợp lệ');
-    }
-    if (a.scale !== undefined && (!Number.isFinite(a.scale) || a.scale < 0.4 || a.scale > 2.0)) fail(where + ': actor.scale cần trong [0.4, 2.0]');
-    if (a.framing !== undefined && !['full', 'bust', 'portrait'].includes(a.framing)) fail(where + ': actor.framing phải là full, bust hoặc portrait');
-    if (a.yOffset !== undefined && (!Number.isFinite(a.yOffset) || a.yOffset < -300 || a.yOffset > 450)) fail(where + ': actor.yOffset cần trong [-300, 450]');
-    if (a.aura !== undefined) {
-      const at = typeof a.aura === 'string' ? a.aura : a.aura?.type;
-      if (!AURA_NAMES.includes(at)) fail(where + ': aura phải thuộc ' + AURA_NAMES.join('/'));
-    }
-    if (a.trail !== undefined && a.trail !== true) {
-      if (typeof a.trail === 'string') {
-        if (!TRAIL_COLOR_NAMES.includes(a.trail)) fail(where + ': trail màu phải thuộc ' + TRAIL_COLOR_NAMES.join('/'));
-      } else if (a.trail && typeof a.trail === 'object' && !Array.isArray(a.trail)) {
-        keys(a.trail, ['color', 'copies', 'step'], where + '.trail');
-        if (a.trail.copies !== undefined && (!Number.isInteger(a.trail.copies) || a.trail.copies < 1 || a.trail.copies > 5)) fail(where + ': trail.copies 1–5');
-        if (a.trail.step !== undefined && (!Number.isInteger(a.trail.step) || a.trail.step < 1 || a.trail.step > 6)) fail(where + ': trail.step 1–6');
-      } else fail(where + ': trail không hợp lệ');
-    }
-    if (a.motion !== undefined) {
-      const mt = typeof a.motion === 'string' ? a.motion : a.motion?.type;
-      if (!MOTION_PRESETS.includes(mt)) fail(where + ': motion phải thuộc ' + MOTION_PRESETS.join('/'));
-    }
-    if (typeof a.at === 'string' && a.at !== 'keep' && !(a.at in DEFAULT_STAGE.slots) || a.at !== undefined && typeof a.at !== 'string' && !Number.isFinite(a.at)) fail(where + ': at không hợp lệ');
-    if (a.depth !== undefined && !(a.depth in DEFAULT_STAGE.depth)) fail(where + ': depth near/mid/far');
-    if (a.look !== undefined && !['left', 'right'].includes(a.look)) fail(where + ': look left/right');
-    if (a.faceTo !== undefined && !(a.faceTo in plan.cast)) fail(where + ': faceTo "' + a.faceTo + '" không có trong cast');
-    if (a.enter !== undefined && !['pop-in', 'fade-in'].includes(a.enter) || a.exit !== undefined && a.exit !== 'fade-out') fail(where + ': enter pop-in|fade-in, exit fade-out');
-  }
-  for (const p of container.props ?? []) {
-    keys(p, ['id', 'prop', 'item', 'at', 'y', 'height', 'flip', 'enter', 'exit', 'z', 'motion', 'trail'], 'prop');
-    if (!p.prop) fail(where + ': prop thiếu tên prop');
-    if (typeof p.at === 'string' && !(p.at in DEFAULT_STAGE.slots) || p.at !== undefined && typeof p.at !== 'string' && !Number.isFinite(p.at)) fail(where + ': prop.at không hợp lệ');
-    if (p.enter !== undefined && !['pop-in', 'fade-in', 'drop-in'].includes(p.enter)) fail(where + ': prop.enter phải là pop-in|fade-in|drop-in');
-    if (p.exit !== undefined && p.exit !== 'fade-out') fail(where + ': prop.exit phải là fade-out');
-    if (p.motion !== undefined) {
-      if (typeof p.motion === 'string') {
-        if (!PROP_MOTION_PRESETS.includes(p.motion)) fail(where + ': prop.motion phải thuộc ' + PROP_MOTION_PRESETS.join('/'));
-      } else if (p.motion && typeof p.motion === 'object' && !Array.isArray(p.motion)) {
-        keys(p.motion, ['type', 'toX', 'toY', 'arcHeight', 'spin', 'at', 'frames', 'bounce', 'groundY', 'bounceX', 'endRotation', 'distance'], where + '.prop.motion');
-        if (!PROP_MOTION_PRESETS.includes(p.motion.type)) fail(where + ': prop.motion.type phải thuộc ' + PROP_MOTION_PRESETS.join('/'));
-        if (p.motion.toX !== undefined && (!Number.isFinite(p.motion.toX) || p.motion.toX < -500 || p.motion.toX > 2420)) fail(where + ': prop.motion.toX cần trong [-500, 2420]');
-        if (p.motion.toY !== undefined && (!Number.isFinite(p.motion.toY) || p.motion.toY < -400 || p.motion.toY > 1480)) fail(where + ': prop.motion.toY cần trong [-400, 1480]');
-        if (p.motion.arcHeight !== undefined && (!Number.isFinite(p.motion.arcHeight) || p.motion.arcHeight < -500 || p.motion.arcHeight > 500)) fail(where + ': prop.motion.arcHeight cần trong [-500, 500]');
-        if (p.motion.spin !== undefined && (!Number.isFinite(p.motion.spin) || p.motion.spin < -2160 || p.motion.spin > 2160)) fail(where + ': prop.motion.spin cần trong [-2160, 2160]');
-        if (p.motion.at !== undefined && (!Number.isInteger(p.motion.at) || p.motion.at < 0)) fail(where + ': prop.motion.at >= 0');
-        if (p.motion.frames !== undefined && (!Number.isInteger(p.motion.frames) || p.motion.frames < 4 || p.motion.frames > 300)) fail(where + ': prop.motion.frames 4–300');
-        if (p.motion.bounce !== undefined && typeof p.motion.bounce !== 'boolean') fail(where + ': prop.motion.bounce phải là boolean');
-        if (p.motion.groundY !== undefined && (!Number.isFinite(p.motion.groundY) || p.motion.groundY < 200 || p.motion.groundY > 1200)) fail(where + ': prop.motion.groundY cần trong [200, 1200]');
-        if (p.motion.bounceX !== undefined && (!Number.isFinite(p.motion.bounceX) || p.motion.bounceX < -1000 || p.motion.bounceX > 1000)) fail(where + ': prop.motion.bounceX cần trong [-1000, 1000]');
-        if (p.motion.endRotation !== undefined && (!Number.isFinite(p.motion.endRotation) || p.motion.endRotation < -2160 || p.motion.endRotation > 2160)) fail(where + ': prop.motion.endRotation cần trong [-2160, 2160]');
-        if (p.motion.distance !== undefined && (!Number.isFinite(p.motion.distance) || p.motion.distance < -1800 || p.motion.distance > 1800)) fail(where + ': prop.motion.distance cần trong [-1800, 1800]');
-      } else fail(where + ': prop.motion không hợp lệ');
-    }
-    if (p.trail !== undefined && p.trail !== true) {
-      if (typeof p.trail === 'string') {
-        if (!TRAIL_COLOR_NAMES.includes(p.trail)) fail(where + ': prop.trail màu phải thuộc ' + TRAIL_COLOR_NAMES.join('/'));
-      } else if (p.trail && typeof p.trail === 'object' && !Array.isArray(p.trail)) {
-        keys(p.trail, ['color', 'copies', 'step'], where + '.prop.trail');
-        if (p.trail.color !== undefined && !TRAIL_COLOR_NAMES.includes(p.trail.color)) fail(where + ': prop.trail.color phải thuộc ' + TRAIL_COLOR_NAMES.join('/'));
-        if (p.trail.copies !== undefined && (!Number.isInteger(p.trail.copies) || p.trail.copies < 1 || p.trail.copies > 5)) fail(where + ': prop.trail.copies 1–5');
-        if (p.trail.step !== undefined && (!Number.isInteger(p.trail.step) || p.trail.step < 1 || p.trail.step > 6)) fail(where + ': prop.trail.step 1–6');
-      } else fail(where + ': prop.trail không hợp lệ');
-    }
-  }
-  if (container.focus !== undefined) {
-    const list = Array.isArray(container.focus) ? container.focus : [container.focus];
-    if (!list.length) fail(where + ': focus rỗng');
-    for (const w of list) if (!(w in plan.cast)) fail(where + ': focus "' + w + '" không có trong cast');
-  }
-  if (container.leave !== undefined) {
-    const list = Array.isArray(container.leave) ? container.leave : [container.leave];
-    for (const w of list) if (!(w in plan.cast)) fail(where + ': leave "' + w + '" không có trong cast');
-  }
-  if (container.leaveProps !== undefined && !Array.isArray(container.leaveProps)) fail(where + ': leaveProps phải là mảng');
-  if (container.solo !== undefined && typeof container.solo !== 'boolean') fail(where + ': solo phải là boolean');
-  if (container.panel !== undefined) {
-    if (typeof container.panel === 'string') { if (!container.panel.trim()) fail(where + ': panel rỗng'); }
-    else if (container.panel && typeof container.panel === 'object' && !Array.isArray(container.panel)) {
-      keys(container.panel, ['title', 'text', 'side', 'style', 'speaker', 'variant', 'maxChars', 'chunks'], where + '.panel');
-      const hasChunks = Array.isArray(container.panel.chunks) && container.panel.chunks.length > 0;
-      if (!hasChunks && (typeof container.panel.text !== 'string' || !container.panel.text.trim())) fail(where + ': panel thiếu text');
-      if (container.panel.chunks !== undefined && (!Array.isArray(container.panel.chunks) || !container.panel.chunks.length || container.panel.chunks.length > 16 || container.panel.chunks.some(c => typeof c !== 'string' || !c.trim()))) fail(where + ': panel.chunks cần 1–16 chuỗi');
-      if (container.panel.side !== undefined && !['left', 'right', 'center'].includes(container.panel.side)) fail(where + ': panel.side left/right/center');
-      if (container.panel.style !== undefined && !PANEL_STYLE_NAMES.includes(container.panel.style)) fail(where + ': panel.style ' + PANEL_STYLE_NAMES.join('/'));
-      if (container.panel.speaker !== undefined && !(container.panel.speaker in plan.cast)) fail(where + ': panel.speaker "' + container.panel.speaker + '" không có trong cast');
-      if (container.panel.variant !== undefined && !SPEECH_VARIANT_NAMES.includes(container.panel.variant)) fail(where + ': panel.variant phải thuộc ' + SPEECH_VARIANT_NAMES.join('/'));
-      if (container.panel.maxChars !== undefined && (!Number.isInteger(container.panel.maxChars) || container.panel.maxChars < 24 || container.panel.maxChars > 140)) fail(where + ': panel.maxChars 24–140');
-    } else fail(where + ': panel không hợp lệ');
-  }
-  for (const fx of container.fx ?? []) {
-    keys(fx, ['effect', 'at', 'frames', 'placement', 'layer'], 'fx');
-    if (!fx.effect) fail(where + ': fx thiếu effect');
-    if (fx.layer !== undefined && !['behind', 'front'].includes(fx.layer)) fail(where + ': fx.layer behind/front');
-  }
-}
-
-function validateVisualFx(container, where) {
-  if (container.lines !== undefined) {
-    const t = typeof container.lines === 'string' ? container.lines : container.lines?.type;
-    if (!LINE_NAMES.includes(t)) fail(where + ': lines phải thuộc ' + LINE_NAMES.join('/'));
-  }
-  if (container.flash !== undefined && container.flash !== true) {
-    const c = typeof container.flash === 'string' ? container.flash : (container.flash?.color ?? 'white');
-    if (!FLASH_NAMES.includes(c)) fail(where + ': flash color phải thuộc ' + FLASH_NAMES.join('/'));
-  }
-  if (container.mood !== undefined) {
-    const mt = typeof container.mood === 'string' ? container.mood : container.mood?.type;
-    if (!MOOD_NAMES.includes(mt)) fail(where + ': mood phải thuộc ' + MOOD_NAMES.join('/'));
-  }
-  if (container.particles !== undefined) {
-    const pt = typeof container.particles === 'string' ? container.particles : container.particles?.type;
-    if (!PARTICLE_NAMES.includes(pt)) fail(where + ': particles phải thuộc ' + PARTICLE_NAMES.join('/'));
-    if (typeof container.particles === 'object' && !Array.isArray(container.particles)) keys(container.particles, ['type', 'x', 'y', 'opacity'], where + '.particles');
-  }
-  if (container.impact !== undefined && container.impact !== true) {
-    const c = typeof container.impact === 'string' ? container.impact : (container.impact?.color ?? 'white');
-    if (!IMPACT_NAMES.includes(c)) fail(where + ': impact color phải thuộc ' + IMPACT_NAMES.join('/'));
-  }
-  if (container.lightning !== undefined && container.lightning !== true) {
-    if (!container.lightning || typeof container.lightning !== 'object' || Array.isArray(container.lightning)) fail(where + ': lightning không hợp lệ');
-    keys(container.lightning, ['x', 'color', 'frames'], where + '.lightning');
-  }
-  if (container.sfxText !== undefined) {
-    if (typeof container.sfxText === 'string') { if (!container.sfxText.trim()) fail(where + ': sfxText rỗng'); }
-    else if (container.sfxText && typeof container.sfxText === 'object' && !Array.isArray(container.sfxText)) {
-      keys(container.sfxText, ['text', 'style', 'at', 'start', 'frames', 'rotate'], where + '.sfxText');
-      if (typeof container.sfxText.text !== 'string' || !container.sfxText.text.trim()) fail(where + ': sfxText thiếu text');
-      if (container.sfxText.style !== undefined && !SFX_STYLE_NAMES.includes(container.sfxText.style)) fail(where + ': sfxText.style phải thuộc ' + SFX_STYLE_NAMES.join('/'));
-      if (container.sfxText.at !== undefined && !['left', 'right', 'center', 'top-left', 'top-right'].includes(container.sfxText.at)) fail(where + ': sfxText.at không hợp lệ');
-    } else fail(where + ': sfxText không hợp lệ');
-  }
-  if (container.cutTransition !== undefined) {
-    if (typeof container.cutTransition === 'string') {
-      if (!CUT_TRANSITION_NAMES.includes(container.cutTransition)) fail(where + ': cutTransition phải thuộc ' + CUT_TRANSITION_NAMES.join('/'));
-    } else if (container.cutTransition && typeof container.cutTransition === 'object' && !Array.isArray(container.cutTransition)) {
-      keys(container.cutTransition, ['type', 'frames', 'color'], where + '.cutTransition');
-      if (!CUT_TRANSITION_NAMES.includes(container.cutTransition.type)) fail(where + ': cutTransition.type phải thuộc ' + CUT_TRANSITION_NAMES.join('/'));
-      if (container.cutTransition.frames !== undefined && (!Number.isInteger(container.cutTransition.frames) || container.cutTransition.frames < 3 || container.cutTransition.frames > 60)) fail(where + ': cutTransition.frames 3–60');
-    } else fail(where + ': cutTransition không hợp lệ');
-  }
-  if (container.filmBurn !== undefined && container.filmBurn !== true) {
-    if (typeof container.filmBurn === 'string') {
-      if (!FILM_BURN_NAMES.includes(container.filmBurn)) fail(where + ': filmBurn phải thuộc ' + FILM_BURN_NAMES.join('/'));
-    } else if (container.filmBurn && typeof container.filmBurn === 'object' && !Array.isArray(container.filmBurn)) {
-      keys(container.filmBurn, ['preset', 'opacity'], where + '.filmBurn');
-      if (container.filmBurn.preset !== undefined && !FILM_BURN_NAMES.includes(container.filmBurn.preset)) fail(where + ': filmBurn.preset phải thuộc ' + FILM_BURN_NAMES.join('/'));
-      if (container.filmBurn.opacity !== undefined && (!Number.isFinite(container.filmBurn.opacity) || container.filmBurn.opacity <= 0 || container.filmBurn.opacity > 1)) fail(where + ': filmBurn.opacity (0, 1]');
-    } else fail(where + ': filmBurn không hợp lệ');
-  }
-  if (container.halftone !== undefined && container.halftone !== true) {
-    if (!container.halftone || typeof container.halftone !== 'object' || Array.isArray(container.halftone)) fail(where + ': halftone không hợp lệ');
-    keys(container.halftone, ['opacity'], where + '.halftone');
-    if (container.halftone.opacity !== undefined && (!Number.isFinite(container.halftone.opacity) || container.halftone.opacity <= 0 || container.halftone.opacity > 1)) fail(where + ': halftone.opacity (0, 1]');
-  }
-  if (container.letterbox !== undefined && container.letterbox !== true) {
-    if (!container.letterbox || typeof container.letterbox !== 'object' || Array.isArray(container.letterbox)) fail(where + ': letterbox không hợp lệ');
-    keys(container.letterbox, ['height'], where + '.letterbox');
-    if (container.letterbox.height !== undefined && (!Number.isFinite(container.letterbox.height) || container.letterbox.height <= 0 || container.letterbox.height > 20)) fail(where + ': letterbox.height (0, 20]');
-  }
-  if (container.portalGlow !== undefined && container.portalGlow !== true) {
-    if (!container.portalGlow || typeof container.portalGlow !== 'object' || Array.isArray(container.portalGlow)) fail(where + ': portalGlow không hợp lệ');
-    keys(container.portalGlow, ['x', 'y', 'color', 'size', 'opacity'], where + '.portalGlow');
-  }
-  if (container.dof !== undefined && container.dof !== true && !['soft', 'strong'].includes(container.dof)) {
-    if (!container.dof || typeof container.dof !== 'object' || Array.isArray(container.dof)) fail(where + ': dof phải là true/soft/strong hoặc object');
-    keys(container.dof, ['blur', 'dim', 'shadow'], where + '.dof');
-    if (container.dof.blur !== undefined && (!Number.isFinite(container.dof.blur) || container.dof.blur < 0 || container.dof.blur > 20)) fail(where + ': dof.blur [0, 20]');
-  }
-  if (container.sfx !== undefined) {
-    const checkOne = (item, w) => {
-      if (typeof item === 'string') { if (!SFX_PRESET_NAMES.includes(item)) fail(w + ': sfx phải thuộc ' + SFX_PRESET_NAMES.join('/')); return; }
-      if (!item || typeof item !== 'object' || Array.isArray(item)) fail(w + ': sfx không hợp lệ');
-      keys(item, ['preset', 'at', 'volume'], w);
-      if (!SFX_PRESET_NAMES.includes(item.preset)) fail(w + ': sfx.preset phải thuộc ' + SFX_PRESET_NAMES.join('/'));
-      if (item.at !== undefined && (!Number.isInteger(item.at) || item.at < 0)) fail(w + ': sfx.at >= 0');
-      if (item.volume !== undefined && (!Number.isFinite(item.volume) || item.volume <= 0 || item.volume > 1.5)) fail(w + ': sfx.volume (0, 1.5]');
-    };
-    if (Array.isArray(container.sfx)) {
-      if (!container.sfx.length || container.sfx.length > 4) fail(where + ': sfx[] cần 1–4 item');
-      container.sfx.forEach((it, idx) => checkOne(it, `${where}.sfx[${idx}]`));
-    } else checkOne(container.sfx, where + '.sfx');
-  }
-  if (container.impactFrame !== undefined && container.impactFrame !== true) {
-    if (typeof container.impactFrame === 'string') {
-      if (!IMPACT_FRAME_NAMES.includes(container.impactFrame)) fail(where + ': impactFrame phải thuộc ' + IMPACT_FRAME_NAMES.join('/'));
-    } else if (container.impactFrame && typeof container.impactFrame === 'object' && !Array.isArray(container.impactFrame)) {
-      keys(container.impactFrame, ['at', 'frames', 'style'], where + '.impactFrame');
-      if (container.impactFrame.style !== undefined && !IMPACT_FRAME_NAMES.includes(container.impactFrame.style)) fail(where + ': impactFrame.style ' + IMPACT_FRAME_NAMES.join('/'));
-      if (container.impactFrame.frames !== undefined && (!Number.isInteger(container.impactFrame.frames) || container.impactFrame.frames < 1 || container.impactFrame.frames > 6)) fail(where + ': impactFrame.frames 1–6');
-      if (container.impactFrame.at !== undefined && (!Number.isInteger(container.impactFrame.at) || container.impactFrame.at < 0)) fail(where + ': impactFrame.at >= 0');
-    } else fail(where + ': impactFrame không hợp lệ');
-  }
-  if (container.lighting !== undefined) {
-    if (typeof container.lighting === 'string') {
-      if (!LIGHTING_NAMES.includes(container.lighting)) fail(where + ': lighting phải thuộc ' + LIGHTING_NAMES.join('/'));
-    } else if (container.lighting && typeof container.lighting === 'object' && !Array.isArray(container.lighting)) {
-      keys(container.lighting, ['type', 'x', 'y', 'radius', 'color', 'intensity', 'darkness'], where + '.lighting');
-      if (!LIGHTING_NAMES.includes(container.lighting.type)) fail(where + ': lighting.type phải thuộc ' + LIGHTING_NAMES.join('/'));
-      if (container.lighting.intensity !== undefined && (!Number.isFinite(container.lighting.intensity) || container.lighting.intensity <= 0 || container.lighting.intensity > 2)) fail(where + ': lighting.intensity (0, 2]');
-      if (container.lighting.darkness !== undefined && (!Number.isFinite(container.lighting.darkness) || container.lighting.darkness < 0 || container.lighting.darkness > 1)) fail(where + ': lighting.darkness [0, 1]');
-    } else fail(where + ': lighting không hợp lệ');
-  }
-  if (container.splitPanel !== undefined && container.splitPanel !== true) {
-    if (!container.splitPanel || typeof container.splitPanel !== 'object' || Array.isArray(container.splitPanel)) fail(where + ': splitPanel không hợp lệ');
-    keys(container.splitPanel, ['slant', 'gutter', 'leftTint', 'rightTint', 'borderColor', 'accentColor'], where + '.splitPanel');
-    if (container.splitPanel.slant !== undefined && (!Number.isFinite(container.splitPanel.slant) || container.splitPanel.slant < 0 || container.splitPanel.slant > 20)) fail(where + ': splitPanel.slant [0, 20]');
-    if (container.splitPanel.gutter !== undefined && (!Number.isFinite(container.splitPanel.gutter) || container.splitPanel.gutter < 4 || container.splitPanel.gutter > 30)) fail(where + ': splitPanel.gutter [4, 30]');
-  }
-}
-
-export function validatePlan(plan) {
-  if (!plan || typeof plan !== 'object' || Array.isArray(plan) || plan.version !== PLAN_VERSION) fail('cần version ' + PLAN_VERSION);
-  keys(plan, ['version', 'id', 'title', 'location', 'cast', 'transitions', 'timing', 'camera', 'bgm', 'captionStyle', 'persistStage', 'beats'], 'kế hoạch');
-  if (!id.test(plan.id ?? '')) fail('id không hợp lệ');
-  if (plan.persistStage !== undefined && typeof plan.persistStage !== 'boolean') fail('persistStage phải là boolean');
-  if (plan.captionStyle !== undefined && !CAPTION_STYLE_NAMES.includes(plan.captionStyle)) fail('captionStyle phải thuộc ' + CAPTION_STYLE_NAMES.join('/'));
-  if (!plan.location?.asset) fail('thiếu location.asset'); keys(plan.location, ['asset', 'item'], 'location');
-  if (plan.timing !== undefined) {
-    if (!plan.timing || typeof plan.timing !== 'object' || Array.isArray(plan.timing)) fail('timing không hợp lệ');
-    keys(plan.timing, ['mode', 'voiceId', 'padFrames', 'fps'], 'timing');
-    if (plan.timing.mode !== undefined && !['draft', 'auto-tts'].includes(plan.timing.mode)) fail('timing.mode phải là draft hoặc auto-tts');
-    if (plan.timing.padFrames !== undefined && (!Number.isInteger(plan.timing.padFrames) || plan.timing.padFrames < 0 || plan.timing.padFrames > 120)) fail('timing.padFrames 0–120');
-  }
-  parseCamera(plan.camera, 'kế hoạch');
-  if (plan.bgm !== undefined) {
-    if (typeof plan.bgm === 'string') {
-      if (!BGM_PRESET_NAMES.includes(plan.bgm)) fail('bgm phải thuộc ' + BGM_PRESET_NAMES.join('/'));
-    } else if (plan.bgm && typeof plan.bgm === 'object' && !Array.isArray(plan.bgm)) {
-      keys(plan.bgm, ['preset', 'volume', 'duckVolume', 'fadeIn', 'fadeOut'], 'bgm');
-      if (!BGM_PRESET_NAMES.includes(plan.bgm.preset)) fail('bgm.preset phải thuộc ' + BGM_PRESET_NAMES.join('/'));
-      if (plan.bgm.volume !== undefined && (!Number.isFinite(plan.bgm.volume) || plan.bgm.volume < 0 || plan.bgm.volume > 1)) fail('bgm.volume [0, 1]');
-      if (plan.bgm.duckVolume !== undefined && (!Number.isFinite(plan.bgm.duckVolume) || plan.bgm.duckVolume < 0 || plan.bgm.duckVolume > 1)) fail('bgm.duckVolume [0, 1]');
-      if (plan.bgm.fadeIn !== undefined && (!Number.isInteger(plan.bgm.fadeIn) || plan.bgm.fadeIn < 0 || plan.bgm.fadeIn > 180)) fail('bgm.fadeIn 0–180');
-      if (plan.bgm.fadeOut !== undefined && (!Number.isInteger(plan.bgm.fadeOut) || plan.bgm.fadeOut < 0 || plan.bgm.fadeOut > 180)) fail('bgm.fadeOut 0–180');
-    } else fail('bgm không hợp lệ');
-  }
-  if (!plan.cast || typeof plan.cast !== 'object' || Array.isArray(plan.cast)) fail('thiếu cast');
-  for (const [alias, c] of Object.entries(plan.cast)) { if (!id.test(alias) || !c?.asset) fail('cast.' + alias + ' cần asset'); keys(c, ['asset', 'faceStyle', 'scale', 'name', 'color'], 'cast.' + alias); if (c.faceStyle !== undefined && !['bean', 'detailed', 'generic'].includes(c.faceStyle)) fail('cast.' + alias + '.faceStyle không hợp lệ'); if (c.scale !== undefined && (!Number.isFinite(c.scale) || c.scale < 0.4 || c.scale > 2.0)) fail('cast.' + alias + '.scale cần trong [0.4, 2.0]'); if (c.name !== undefined && (typeof c.name !== 'string' || !c.name.trim())) fail('cast.' + alias + '.name không hợp lệ'); if (c.color !== undefined && typeof c.color !== 'string') fail('cast.' + alias + '.color không hợp lệ'); }
-  if (!Array.isArray(plan.beats) || !plan.beats.length || plan.beats.length > 60) fail('cần 1–60 beat');
-  const seen = new Set();
-  const timingMode = plan.timing?.mode;
-  for (const beat of plan.beats) {
-    keys(beat, ['id', 'quote', 'frames', 'shot', 'framing', 'angle', 'speaker', 'speech', 'action', 'before', 'after', 'location', 'actors', 'props', 'panel', 'fx', 'shake', 'cameraShake', 'lines', 'flash', 'mood', 'particles', 'impact', 'lightning', 'sfxText', 'camera', 'cuts', 'sfx', 'cutTransition', 'filmBurn', 'halftone', 'letterbox', 'portalGlow', 'dof', 'impactFrame', 'lighting', 'splitPanel', 'highlightColor', 'focus', 'solo', 'leave', 'leaveProps'], 'beat');
-    if (beat.framing !== undefined && !['full', 'bust', 'portrait'].includes(beat.framing)) fail('beat ' + beat.id + ': framing phải là full, bust hoặc portrait');
-    if (!id.test(beat.id ?? '') || seen.has(beat.id)) fail('beat id trùng/không hợp lệ: ' + beat.id); seen.add(beat.id);
-    if (typeof beat.quote !== 'string' || !beat.quote.trim()) fail('beat ' + beat.id + ' thiếu quote');
-    if (beat.highlightColor !== undefined && typeof beat.highlightColor !== 'string') fail('beat ' + beat.id + ': highlightColor không hợp lệ');
-    if (beat.frames !== undefined || !timingMode) {
-      if (!Number.isInteger(beat.frames) || beat.frames < 6 || beat.frames > 3600) fail('beat ' + beat.id + ': frames 6–3600');
-    }
-    if (beat.shot !== undefined && !(beat.shot in DEFAULT_STAGE.shots)) fail('beat ' + beat.id + ': shot ' + Object.keys(DEFAULT_STAGE.shots).join('/'));
-    if (beat.location !== undefined) {
-      if (!beat.location?.asset) fail('beat ' + beat.id + ': location thiếu asset');
-      keys(beat.location, ['asset', 'item'], 'beat ' + beat.id + '.location');
-    }
-    validateVisualFx(beat, 'beat ' + beat.id);
-    parseCamera(beat.camera, 'beat ' + beat.id);
-    validateActorsAndFx(beat, plan, 'beat ' + beat.id);
-    if (beat.cuts !== undefined) {
-      if (!Array.isArray(beat.cuts) || !beat.cuts.length || beat.cuts.length > 8) fail('beat ' + beat.id + ': cuts cần 1–8 nhịp hình');
-      beat.cuts.forEach((cut, ci) => {
-        const where = `beat ${beat.id}.cuts[${ci}]`;
-        keys(cut, ['ratio', 'shot', 'framing', 'angle', 'speaker', 'speech', 'location', 'camera', 'cameraShake', 'lines', 'flash', 'mood', 'particles', 'impact', 'lightning', 'sfxText', 'shake', 'actors', 'props', 'panel', 'fx', 'sfx', 'cutTransition', 'filmBurn', 'halftone', 'letterbox', 'portalGlow', 'dof', 'impactFrame', 'lighting', 'splitPanel', 'focus', 'solo', 'leave', 'leaveProps'], 'cut');
-        if (cut.framing !== undefined && !['full', 'bust', 'portrait'].includes(cut.framing)) fail(where + ': framing phải là full, bust hoặc portrait');
-        if (cut.ratio !== undefined && (!Number.isFinite(cut.ratio) || cut.ratio <= 0)) fail(where + ': ratio phải > 0');
-        if (cut.shot !== undefined && !(cut.shot in DEFAULT_STAGE.shots)) fail(where + ': shot ' + Object.keys(DEFAULT_STAGE.shots).join('/'));
-        if (cut.location !== undefined) { if (!cut.location?.asset) fail(where + ': location thiếu asset'); keys(cut.location, ['asset', 'item'], where + '.location'); }
-        validateVisualFx(cut, where);
-        parseCamera(cut.camera, where);
-        validateActorsAndFx(cut, plan, where);
-      });
-    }
-  }
-  return plan;
-}
 
 const norm = text => String(text ?? '').normalize('NFC').trim().toLowerCase();
 function findAsset(catalog, ref, types, label) {
@@ -384,42 +52,15 @@ function pick(list, ref, label, assetName, translations) {
   fail(label + ' "' + ref + '" không có trong ' + assetName + '. Có: ' + list.slice(0, 40).map((i, n) => (n + 1) + ':' + i.name).join(' ') + (list.length > 40 ? ' …' : ''));
 }
 
-/** Expand a beat into 1..N visual cuts whose frames sum strictly to beat.frames. */
-function expandBeatCuts(beat) {
-  if (!beat.cuts?.length) {
-    return [{
-      index: 0, frames: beat.frames,
-      shot: beat.shot, framing: beat.framing, angle: beat.angle, speaker: beat.speaker, speech: beat.speech, location: beat.location, camera: beat.camera, cameraShake: beat.cameraShake,
-      lines: beat.lines, flash: beat.flash, mood: beat.mood, particles: beat.particles, impact: beat.impact, lightning: beat.lightning, sfxText: beat.sfxText, shake: beat.shake,
-      cutTransition: beat.cutTransition, filmBurn: beat.filmBurn, halftone: beat.halftone, letterbox: beat.letterbox, portalGlow: beat.portalGlow, dof: beat.dof, sfx: beat.sfx,
-      impactFrame: beat.impactFrame, lighting: beat.lighting, splitPanel: beat.splitPanel,
-      focus: beat.focus, solo: beat.solo, leave: beat.leave, leaveProps: beat.leaveProps,
-      actors: beat.actors ?? [], props: beat.props ?? [], panel: beat.panel, fx: beat.fx ?? [],
-    }];
-  }
-  const weights = beat.cuts.map(c => c.ratio ?? 1), sum = weights.reduce((a, b) => a + b, 0);
-  const raw = weights.map(w => Math.max(6, Math.round(beat.frames * (w / sum))));
-  let diff = beat.frames - raw.reduce((a, b) => a + b, 0);
-  raw[raw.length - 1] = Math.max(6, raw[raw.length - 1] + diff);
-  const hasCutSpeech = beat.cuts.some(c => c.speech !== undefined);
-  const beatSpeaker = beat.speaker ?? (typeof beat.speech === 'object' ? beat.speech?.who : undefined);
-  return beat.cuts.map((c, i) => ({
-    index: i, frames: raw[i],
-    shot: c.shot ?? beat.shot, framing: c.framing ?? beat.framing, angle: c.angle ?? beat.angle,
-    speaker: c.speaker ?? (hasCutSpeech ? (i === 0 ? beatSpeaker : undefined) : beatSpeaker),
-    speech: (!hasCutSpeech && beat.speech !== undefined) ? undefined : c.speech,
-    location: c.location ?? beat.location, camera: c.camera ?? beat.camera,
-    cameraShake: c.cameraShake ?? (i === 0 ? beat.cameraShake : undefined),
-    lines: c.lines, flash: c.flash, mood: c.mood ?? beat.mood, particles: c.particles, impact: c.impact, lightning: c.lightning, sfxText: c.sfxText, shake: c.shake,
-    cutTransition: c.cutTransition, filmBurn: c.filmBurn ?? beat.filmBurn, halftone: c.halftone ?? beat.halftone, letterbox: c.letterbox ?? beat.letterbox, portalGlow: c.portalGlow, dof: c.dof ?? beat.dof, sfx: c.sfx ?? (i === 0 ? beat.sfx : undefined),
-    impactFrame: c.impactFrame ?? (i === 0 ? beat.impactFrame : undefined), lighting: c.lighting ?? beat.lighting, splitPanel: c.splitPanel,
-    focus: c.focus ?? beat.focus, solo: c.solo ?? beat.solo, leave: c.leave ?? (i === 0 ? beat.leave : undefined), leaveProps: c.leaveProps ?? (i === 0 ? beat.leaveProps : undefined),
-    actors: c.actors ?? [], props: c.props ?? [], panel: c.panel ?? (i === 0 ? beat.panel : undefined), fx: c.fx ?? [],
-  }));
+/** Some PSDs ship two face sets with the same names, one drawn for another head. `faceCenterY` (registry) keeps the set that lands on this head. */
+export function facesOnHead(faces, centerY) {
+  if (!Number.isFinite(centerY)) return faces;
+  const off = f => Array.isArray(f.bbox) ? Math.abs((f.bbox[1] + f.bbox[3]) / 2 - centerY) : 0;
+  return faces.filter(f => off(f) <= 70 && !faces.some(g => g !== f && g.name === f.name && off(g) < off(f)));
 }
 
 /** Phase 1: resolve every name to catalog ids. Returns the prepare requests plus per-actor choices. */
-export function resolvePlan(plan, catalog, { translations = loadTranslations() } = {}) {
+export function resolvePlan(plan, catalog, { translations = loadTranslations(), registry = loadSemanticRegistry() } = {}) {
   validatePlan(plan);
   const requests = {}, uses = [];
   const resolveBg = (loc, label) => {
@@ -435,7 +76,12 @@ export function resolvePlan(plan, catalog, { translations = loadTranslations() }
   for (const [alias, c] of Object.entries(plan.cast)) {
     const asset = findAsset(catalog, c.asset, ['characters'], 'cast.' + alias), styles = [...new Set((asset.groups.faces ?? []).map(f => f.style).filter(Boolean))];
     if (styles.length > 1 && !c.faceStyle) fail('cast.' + alias + ' (' + asset.name + ') có 2 kiểu mặt (' + styles.join('/') + '): chọn faceStyle và giữ cả tập');
-    cast[alias] = { asset, style: c.faceStyle ?? styles[0] };
+    const poseCenters = (asset.groups.poses ?? [])
+      .filter(p => Array.isArray(p.bbox) && p.bbox.length === 4 && p.bbox[2] > p.bbox[0] && p.bbox[3] > p.bbox[1])
+      .map(p => (p.bbox[0] + p.bbox[2]) / 2)
+      .sort((a, b) => a - b);
+    const torsoCenterX = poseCenters.length ? poseCenters[Math.floor(poseCenters.length / 2)] : null;
+    cast[alias] = { asset, style: c.faceStyle ?? styles[0], torsoCenterX };
     if (c.faceStyle && styles.length && !styles.includes(c.faceStyle)) fail('cast.' + alias + ': ' + asset.name + ' không có kiểu mặt ' + c.faceStyle + ' (có ' + styles.join('/') + ')');
   }
   const pairs = new Map(), effects = {}, props = new Map(), propUses = [];
@@ -450,17 +96,49 @@ export function resolvePlan(plan, catalog, { translations = loadTranslations() }
       } else {
         cutLocations.push({ beat: bi, cut: ci, key: 'bg', name: rootBg.asset.name });
       }
-      for (const actor of cut.actors ?? []) {
-        const { asset, style } = cast[actor.who], pose = pick(asset.groups.poses ?? [], actor.pose, 'pose ' + actor.pose, asset.name, translations);
-        let face = null; if (actor.face !== undefined) {
-          const all = asset.groups.faces ?? [], numeric = /^\d+$/.test(String(actor.face));
-          face = pick(numeric ? all : all.filter(f => !style || f.style === style), actor.face, 'mặt ' + actor.face + (style ? ' (' + style + ')' : ''), asset.name, translations);
-          if (style && face.style && face.style !== style) fail('mặt ' + actor.face + ' của ' + actor.who + ' thuộc kiểu ' + face.style + ' nhưng cast chọn ' + style + ' (số ô trên tờ ảnh là vị trí trong cả nhóm mặt)');
+      const lookFor = (who, poseRef, faceRef, extra = {}) => {
+        const { asset, style, torsoCenterX } = cast[who], pose = pick(asset.groups.poses ?? [], poseRef, 'pose ' + poseRef, asset.name, translations);
+        if (poseBlacklistFor(asset.name, registry).includes(pose.name)) fail(`beat ${beat.id}${beat.cuts ? `.cuts[${ci}]` : ''}: pose "${pose.name}" của ${who} (${asset.name}) nằm trong poseBlacklist (ảnh lỗi đã biết); chọn pose khác`);
+        let face = null; if (faceRef !== undefined) {
+          const all = asset.groups.faces ?? [], numeric = /^\d+$/.test(String(faceRef));
+          face = pick(numeric ? all : facesOnHead(all.filter(f => !style || f.style === style), characterMetaFor(asset.name, registry)?.faceCenterY), faceRef, 'mặt ' + faceRef + (style ? ' (' + style + ')' : ''), asset.name, translations);
+          if (style && face.style && face.style !== style) fail('mặt ' + faceRef + ' của ' + who + ' thuộc kiểu ' + face.style + ' nhưng cast chọn ' + style + ' (số ô trên tờ ảnh là vị trí trong cả nhóm mặt)');
         }
+        const poseOffsetX = (torsoCenterX !== null && Array.isArray(pose.bbox) && pose.bbox.length === 4 && pose.bbox[3] > pose.bbox[1])
+          ? (((pose.bbox[0] + pose.bbox[2]) / 2) - torsoCenterX) / (pose.bbox[3] - pose.bbox[1])
+          : 0;
         const key = 'c' + pairs.size, hit = [...pairs].find(([, v]) => v.catalogId === asset.id && v.itemIds.join() === [pose.id, face?.id].filter(Boolean).join());
         const useKey = hit ? hit[0] : key; if (!hit) { pairs.set(key, { catalogId: asset.id, itemIds: [pose.id, face?.id].filter(Boolean) }); requests[key] = pairs.get(key); }
-        uses.push({ beat: bi, cut: ci, who: actor.who, key: useKey, pose: pose.name, face: face?.name ?? null, asset: asset.name });
+        uses.push({ beat: bi, cut: ci, who, key: useKey, pose: pose.name, face: face?.name ?? null, asset: asset.name, poseOffsetX, ...extra });
+      };
+      for (const actor of cut.actors ?? []) {
+        lookFor(actor.who, actor.pose, actor.face);
+        (actor.faceSteps ?? []).forEach((st, si) => lookFor(actor.who, st.pose ?? actor.pose, st.face ?? actor.face, { step: si }));
       }
+      if (cut.eyeCut?.face !== undefined) {
+        const base = (cut.actors ?? []).find(a => a.who === cut.eyeCut.who);
+        if (!base) fail(`beat ${beat.id}${beat.cuts ? `.cuts[${ci}]` : ''}: eyeCut.face cần nhân vật "${cut.eyeCut.who}" khai báo trong actors của cùng cut (để biết pose)`);
+        lookFor(base.who, base.pose, cut.eyeCut.face, { step: 'eye' });
+      }
+      if (cut.reactionCorner) {
+        const rc = cut.reactionCorner;
+        const baseActor = (cut.actors ?? []).find(a => a.who === rc.who);
+        if (rc.face !== undefined || rc.pose !== undefined || !baseActor) {
+          const poses = cast[rc.who]?.asset?.groups?.poses ?? [];
+          const fallbackPose = poses.find(p => p.name === '站立' || p.name === '双手抱胸')?.name ?? poses[0]?.name;
+          const poseRef = rc.pose ?? baseActor?.pose ?? fallbackPose;
+          if (!poseRef) fail(`beat ${beat.id}${beat.cuts ? `.cuts[${ci}]` : ''}: reactionCorner không tìm thấy pose cho "${rc.who}"`);
+          lookFor(rc.who, poseRef, rc.face ?? baseActor?.face, { step: 'rc' });
+        }
+      }
+      (cut.mangaPanels ?? []).forEach((mp, mi) => {
+        const poses = cast[mp.who]?.asset?.groups?.poses ?? [];
+        const fallbackPose = poses.find(p => p.name === '站立' || p.name === '双手抱胸')?.name ?? poses[0]?.name;
+        const baseActor = (cut.actors ?? []).find(a => a.who === mp.who);
+        const poseRef = mp.pose ?? baseActor?.pose ?? fallbackPose;
+        if (!poseRef) fail(`beat ${beat.id}${beat.cuts ? `.cuts[${ci}]` : ''}: mangaPanels[${mi}] không tìm thấy pose cho "${mp.who}"`);
+        lookFor(mp.who, poseRef, mp.face ?? baseActor?.face, { step: 'mp' + mi });
+      });
       (cut.props ?? []).forEach((p, pi) => {
         const asset = findAsset(catalog, p.prop, ['props'], 'prop');
         const group = Object.keys(asset.groups).find(k => asset.groups[k].length);
@@ -476,344 +154,6 @@ export function resolvePlan(plan, catalog, { translations = loadTranslations() }
     });
   });
   return { requests, uses, propUses, effects, location: rootBg.asset.name, cutLocations };
-}
-
-function cameraSpan(spec, from, to, offset = null) {
-  const k = spec.intensity ?? 1, endFrame = Math.max(from, to - 1), snap = Math.min(endFrame, from + 8);
-  let a = { x: 0, y: 0, scale: 1 }, b = { x: 0, y: 0, scale: 1 }, midKeys = [];
-  if (spec.type === 'push-in') { a = { x: 0, y: 0, scale: 1 }; b = { x: 0, y: 0, scale: Math.min(1.5, 1 + 0.08 * k) }; }
-  else if (spec.type === 'pull-out') { a = { x: 0, y: 0, scale: Math.min(1.5, 1 + 0.08 * k) }; b = { x: 0, y: 0, scale: 1 }; }
-  else if (spec.type === 'pan-left') { a = { x: 0, y: 0, scale: Math.min(1.5, 1 + 0.06 * k) }; b = { x: -90 * k, y: 0, scale: Math.min(1.5, 1 + 0.06 * k) }; }
-  else if (spec.type === 'pan-right') { a = { x: 0, y: 0, scale: Math.min(1.5, 1 + 0.06 * k) }; b = { x: 90 * k, y: 0, scale: Math.min(1.5, 1 + 0.06 * k) }; }
-  else if (spec.type === 'drift') { a = { x: -18 * k, y: 0, scale: Math.min(1.5, 1 + 0.02 * k) }; b = { x: 18 * k, y: 0, scale: Math.min(1.5, 1 + 0.05 * k) }; }
-  else if (spec.type === 'zoom-punch') {
-    a = { x: 0, y: 0, scale: 1 }; b = { x: 0, y: 0, scale: Math.min(1.5, +(1 + 0.10 * k).toFixed(4)) };
-    if (snap > from && snap < endFrame) midKeys = [{ frame: snap, x: 0, y: 0, scale: Math.min(1.5, +(1 + 0.15 * k).toFixed(4)), easing: 'ease-out' }];
-  } else if (spec.type === 'whip-left' || spec.type === 'whip-right') {
-    const dir = spec.type === 'whip-left' ? -1 : 1;
-    a = { x: Math.round(-dir * 140 * k), y: 0, scale: 1.08 };
-    b = { x: Math.round(dir * 85 * k), y: 0, scale: 1.05 };
-    if (snap > from && snap < endFrame) midKeys = [{ frame: snap, x: Math.round(dir * 55 * k), y: 0, scale: 1.06, easing: 'ease-out' }];
-  }
-  const ox = offset?.x ?? 0, oy = offset?.y ?? 0, os = offset?.scale ?? 1;
-  if (!ox && !oy && os === 1) return { from, endFrame, a, b, midKeys };
-  const combine = pt => {
-    const s = Math.min(1.6, Math.max(1, +(pt.scale * os).toFixed(4)));
-    const maxX = Math.floor(960 * (s - 1) * 0.90);
-    const maxY = Math.floor(540 * (s - 1) * 0.90);
-    return {
-      ...(pt.frame !== undefined ? { frame: pt.frame } : {}),
-      x: Math.max(-maxX, Math.min(maxX, Math.round(pt.x + ox))),
-      y: Math.max(-maxY, Math.min(maxY, Math.round(pt.y + oy))),
-      scale: s,
-      ...(pt.easing ? { easing: pt.easing } : {}),
-    };
-  };
-  return { from, endFrame, a: combine(a), b: combine(b), midKeys: midKeys.map(combine) };
-}
-
-function applyActorMotion(layer, motion, from, to, flipX, actorX) {
-  if (!motion || motion === 'none' || to - from < 6) return;
-  const spec = typeof motion === 'string' ? { type: motion } : motion;
-  const type = spec.type;
-  if (!type || type === 'none') return;
-  const bx = layer.base?.x ?? 0, by = layer.base?.y ?? 0, bs = layer.base?.scale ?? 1, brot = layer.base?.rotation ?? 0;
-  layer.keys ??= {};
-  const setKeys = (field, points) => {
-    const map = new Map((layer.keys[field] ?? []).map(k => [k.frame, k]));
-    for (const p of points) if (p.frame >= from && p.frame < to) map.set(p.frame, p);
-    layer.keys[field] = [...map.values()].sort((a, b) => a.frame - b.frame);
-  };
-  const end = to - 1;
-  const at = from + Math.min(spec.at ?? 0, Math.max(0, to - from - 5));
-  const dur = Math.min(spec.frames ?? 14, Math.max(4, end - at));
-  const fin = Math.min(end, at + dur);
-
-  if (type === 'dash-left' || type === 'dash-right') {
-    const dir = type === 'dash-left' ? -1 : 1, dist = spec.distance ?? 220;
-    setKeys('x', [{ frame: at, value: bx, easing: 'smooth' }, { frame: fin, value: bx + dir * dist, easing: 'smooth' }]);
-    setKeys('rotation', [{ frame: at, value: brot, easing: 'smooth' }, { frame: Math.min(end, at + 4), value: brot + dir * 7, easing: 'smooth' }, { frame: fin, value: brot, easing: 'smooth' }]);
-  } else if (type === 'slide-in-left' || type === 'slide-in-right') {
-    const dir = type === 'slide-in-left' ? -1 : 1, dist = spec.distance ?? 380;
-    setKeys('x', [{ frame: from, value: bx + dir * dist, easing: 'smooth' }, { frame: Math.min(end, from + (spec.frames ?? 12)), value: bx, easing: 'smooth' }]);
-  } else if (type === 'step-in') {
-    const dir = actorX < 960 ? 1 : actorX > 960 ? -1 : (flipX ? -1 : 1), dist = spec.distance ?? 95;
-    setKeys('x', [{ frame: at, value: bx, easing: 'smooth' }, { frame: Math.min(end, at + (spec.frames ?? 18)), value: bx + dir * dist, easing: 'smooth' }]);
-    setKeys('scale', [{ frame: at, value: bs, easing: 'smooth' }, { frame: Math.min(end, at + (spec.frames ?? 18)), value: +(bs * 1.06).toFixed(4), easing: 'smooth' }]);
-  } else if (type === 'recoil') {
-    const dir = actorX < 960 ? -1 : 1, dist = spec.distance ?? 110;
-    setKeys('x', [{ frame: at, value: bx, easing: 'smooth' }, { frame: Math.min(end, at + (spec.frames ?? 10)), value: bx + dir * dist, easing: 'smooth' }]);
-    setKeys('rotation', [{ frame: at, value: brot, easing: 'smooth' }, { frame: Math.min(end, at + 5), value: brot + dir * 6, easing: 'smooth' }, { frame: Math.min(end, at + 12), value: brot, easing: 'smooth' }]);
-  } else if (type === 'run-left' || type === 'run-right') {
-    const dir = type === 'run-left' ? -1 : 1, dist = spec.distance ?? 320;
-    setKeys('x', [{ frame: from, value: bx - dir * Math.round(dist * 0.35), easing: 'linear' }, { frame: end, value: bx + dir * Math.round(dist * 0.65), easing: 'linear' }]);
-    const yPts = [];
-    for (let f = from, step = 0; f <= end; f += 8, step++) { yPts.push({ frame: f, value: by - (step % 2 === 0 ? 0 : 8), easing: 'smooth' }); }
-    setKeys('y', yPts);
-  } else if (type === 'bob') {
-    const amp = spec.distance ?? 3, yPts = [];
-    for (let f = from, step = 0; f <= end; f += 18, step++) { yPts.push({ frame: f, value: by - (step % 2 === 0 ? 0 : amp), easing: 'smooth' }); }
-    setKeys('y', yPts);
-  } else if (type === 'breathe') {
-    const amp = spec.distance ?? 1, yPts = [], sPts = [];
-    for (let f = from, step = 0; f <= end; f += 18, step++) {
-      const w = Math.sin(step * Math.PI * 0.5);
-      yPts.push({ frame: f, value: Math.round(by - Math.max(0, w) * amp), easing: 'smooth' });
-      sPts.push({ frame: f, value: +(bs * (1 + Math.max(0, w) * 0.004)).toFixed(4), easing: 'smooth' });
-    }
-    setKeys('y', yPts); setKeys('scale', sPts);
-  } else if (type === 'float') {
-    const amp = spec.distance ?? 12, yPts = [], rPts = [];
-    for (let f = from, step = 0; f <= end; f += 12, step++) {
-      const w = Math.sin(step * Math.PI * 0.5);
-      yPts.push({ frame: f, value: Math.round(by - w * amp), easing: 'smooth' });
-      rPts.push({ frame: f, value: +(brot + w * 2.5).toFixed(2), easing: 'smooth' });
-    }
-    setKeys('y', yPts); setKeys('rotation', rPts);
-  } else if (type === 'talk' || type === 'talk-excited') {
-    const excited = type === 'talk-excited';
-    const stepF = excited ? 4 : 6, cycleLen = excited ? 7 : 6, activeCount = excited ? 5 : 4;
-    const jump = spec.distance ?? (excited ? 9 : 5);
-    const scaleBoost = excited ? 0.032 : 0.016, tiltMax = excited ? 2.2 : 1.1;
-    const yPts = [], sPts = [], rPts = [];
-    for (let f = from, step = 0; f <= end; f += stepF, step++) {
-      const ph = step % cycleLen;
-      const peak = ph < activeCount && step % 2 === 1;
-      const alt = step % 4 === 1 ? 1 : -1;
-      yPts.push({ frame: f, value: Math.round(by - (peak ? jump : 0)), easing: 'smooth' });
-      sPts.push({ frame: f, value: +(bs * (peak ? 1 + scaleBoost : 1)).toFixed(4), easing: 'smooth' });
-      rPts.push({ frame: f, value: +(brot + (peak ? alt * tiltMax : 0)).toFixed(2), easing: 'smooth' });
-    }
-    if (yPts.length && yPts.at(-1).frame < end) {
-      yPts.push({ frame: end, value: Math.round(by), easing: 'smooth' });
-      sPts.push({ frame: end, value: bs, easing: 'smooth' });
-      rPts.push({ frame: end, value: brot, easing: 'smooth' });
-    }
-    setKeys('y', yPts); setKeys('scale', sPts); setKeys('rotation', rPts);
-  }
-}
-
-function applyPropEnter(layer, { type, from, to, finalY }) {
-  if (type !== 'drop-in' || to - from < 8) return;
-  const by = layer.base?.y ?? 0;
-  const bs = layer.base?.scale ?? 1;
-  const end = to - 1;
-  layer.keys ??= {};
-  const setKeys = (field, points) => {
-    const map = new Map((layer.keys[field] ?? []).map(k => [k.frame, k]));
-    for (const p of points) if (p.frame >= from && p.frame < to) map.set(p.frame, p);
-    layer.keys[field] = [...map.values()].sort((a, b) => a.frame - b.frame);
-  };
-  // Start completely off the top edge of the 1920x1080 frame
-  const dropDist = Math.max(760, Math.round((finalY ?? 900) + 160));
-  if ((finalY ?? 900) < 780) {
-    // Mid-air sky descent (e.g. descending overhead before landing): smooth drop into sky + gentle continued fall
-    const arriveDur = Math.min(20, Math.max(8, Math.floor((to - from) * 0.36)));
-    const arrive = Math.min(end, from + arriveDur);
-    const pts = [
-      { frame: from, value: Math.round(by - dropDist), easing: 'ease-out' },
-      { frame: arrive, value: Math.round(by - 28), easing: 'linear' },
-    ];
-    if (end > arrive) pts.push({ frame: end, value: Math.round(by + 36), easing: 'linear' });
-    setKeys('y', pts);
-  } else {
-    // Heavy ground/rooftop slam: accelerating gravity fall + brief landing impact squash/settle
-    const dropDur = Math.min(12, Math.max(6, Math.floor((to - from) * 0.22)));
-    const land = Math.min(end, from + dropDur);
-    const settle = Math.min(end, land + 4);
-    const yPts = [{ frame: from, value: Math.round(by - dropDist), easing: 'ease-in' }];
-    if (settle > land) {
-      yPts.push({ frame: land, value: Math.round(by + 16), easing: 'ease-out' });
-      yPts.push({ frame: settle, value: Math.round(by), easing: 'smooth' });
-    } else {
-      yPts.push({ frame: land, value: Math.round(by), easing: 'ease-out' });
-    }
-    setKeys('y', yPts);
-    if (settle > land && bs > 0.05) {
-      const preLand = Math.max(from + 1, land - 1);
-      setKeys('scale', [
-        { frame: from, value: bs, easing: 'hold' },
-        { frame: preLand, value: bs, easing: 'linear' },
-        { frame: land, value: +(bs * 1.045).toFixed(4), easing: 'ease-out' },
-        { frame: settle, value: bs, easing: 'smooth' },
-      ]);
-    }
-  }
-}
-
-function applyPropMotion(layer, motion, from, to, startX, startY, defaultGroundY) {
-  if (!motion || motion === 'none' || to - from < 6) return;
-  const spec = typeof motion === 'string' ? { type: motion } : motion;
-  const type = spec.type;
-  if (!type || type === 'none') return;
-  const bx = layer.base?.x ?? 0, by = layer.base?.y ?? 0, brot = layer.base?.rotation ?? 0;
-  layer.keys ??= {};
-  const setKeys = (field, points) => {
-    const map = new Map((layer.keys[field] ?? []).map(k => [k.frame, k]));
-    for (const p of points) if (p.frame >= from && p.frame < to) map.set(p.frame, p);
-    layer.keys[field] = [...map.values()].sort((a, b) => a.frame - b.frame);
-  };
-  const end = to - 1;
-  const f0 = from + Math.min(spec.at ?? 0, Math.max(0, end - from - 4));
-
-  if (type === 'throw-right' || type === 'throw-left' || type === 'arc') {
-    const dir = type === 'throw-left' ? -1 : type === 'throw-right' ? 1 : ((spec.toX ?? startX + 600) >= startX ? 1 : -1);
-    if (f0 > from) {
-      setKeys('opacity', [{ frame: from, value: 0, easing: 'hold' }, { frame: f0, value: 1, easing: 'linear' }]);
-    }
-    const dx = spec.toX !== undefined ? spec.toX - startX : dir * (spec.distance ?? 720);
-    const dy = spec.toY !== undefined ? spec.toY - startY : 0;
-    const arcH = spec.arcHeight ?? 120;
-    const flightFrames = Math.min(spec.frames ?? 18, Math.max(4, end - f0));
-    const fImpact = Math.min(end, f0 + flightFrames);
-    const r0 = brot - dir * 18;
-    const spin = spec.spin ?? (dir * 380);
-    const xPts = [], yPts = [], rPts = [];
-
-    for (let f = f0; f <= fImpact; f += 2) {
-      const t = (f - f0) / Math.max(1, fImpact - f0);
-      xPts.push({ frame: f, value: Math.round(bx + dx * t), easing: 'linear' });
-      yPts.push({ frame: f, value: Math.round(by + dy * t - 4 * arcH * t * (1 - t)), easing: 'linear' });
-      rPts.push({ frame: f, value: +(r0 + spin * t).toFixed(1), easing: 'linear' });
-    }
-    if (xPts.at(-1)?.frame !== fImpact) {
-      xPts.push({ frame: fImpact, value: Math.round(bx + dx), easing: 'linear' });
-      yPts.push({ frame: fImpact, value: Math.round(by + dy), easing: 'linear' });
-      rPts.push({ frame: fImpact, value: +(r0 + spin).toFixed(1), easing: 'linear' });
-    }
-
-    if (spec.bounce === true && end > fImpact + 4) {
-      const groundDy = (spec.groundY ?? (defaultGroundY + 15)) - startY;
-      const bounceBack = spec.bounceX ?? (-dir * 210);
-      const ricochetDur = Math.min(13, Math.max(4, end - fImpact));
-      const fLand1 = Math.min(end, fImpact + ricochetDur);
-      const land1Dx = dx + bounceBack * 0.72;
-      const rImp = r0 + spin;
-      const rLand1 = rImp + dir * 210;
-      const hasHop = end > fLand1 + 3;
-
-      for (let f = Math.min(fLand1, fImpact + 2); f <= fLand1; f += 2) {
-        const u = (f - fImpact) / Math.max(1, fLand1 - fImpact);
-        const ease = f === fLand1 && hasHop ? 'smooth' : 'linear';
-        xPts.push({ frame: f, value: Math.round(bx + dx + (land1Dx - dx) * u), easing: ease });
-        yPts.push({ frame: f, value: Math.round(by + dy + (groundDy - dy) * (u * u) - 65 * u * (1 - u)), easing: ease });
-        rPts.push({ frame: f, value: +(rImp + (rLand1 - rImp) * u).toFixed(1), easing: ease });
-      }
-      if (xPts.at(-1)?.frame !== fLand1) {
-        const ease = hasHop ? 'smooth' : 'linear';
-        xPts.push({ frame: fLand1, value: Math.round(bx + land1Dx), easing: ease });
-        yPts.push({ frame: fLand1, value: Math.round(by + groundDy), easing: ease });
-        rPts.push({ frame: fLand1, value: +rLand1.toFixed(1), easing: ease });
-      }
-
-      if (hasHop) {
-        const hopDur = Math.min(8, end - fLand1);
-        const fLand2 = Math.min(end, fLand1 + hopDur);
-        const fHopMid = Math.floor((fLand1 + fLand2) / 2);
-        const rRest = spec.endRotation ?? (rLand1 + dir * 112);
-        if (fHopMid > fLand1 && fHopMid < fLand2) {
-          xPts.push({ frame: fHopMid, value: Math.round(bx + dx + bounceBack * 0.88), easing: 'smooth' });
-          yPts.push({ frame: fHopMid, value: Math.round(by + groundDy - 44), easing: 'smooth' });
-          rPts.push({ frame: fHopMid, value: +((rLand1 + rRest) * 0.5).toFixed(1), easing: 'smooth' });
-        }
-        xPts.push({ frame: fLand2, value: Math.round(bx + dx + bounceBack), easing: 'smooth' });
-        yPts.push({ frame: fLand2, value: Math.round(by + groundDy), easing: 'smooth' });
-        rPts.push({ frame: fLand2, value: +rRest.toFixed(1), easing: 'smooth' });
-      }
-    }
-
-    setKeys('x', xPts);
-    setKeys('y', yPts);
-    setKeys('rotation', rPts);
-  } else if (type === 'float') {
-    const amp = spec.distance ?? 10, yPts = [], rPts = [];
-    for (let f = from, step = 0; f <= end; f += 12, step++) {
-      const w = Math.sin(step * Math.PI * 0.5);
-      yPts.push({ frame: f, value: Math.round(by - w * amp), easing: 'smooth' });
-      rPts.push({ frame: f, value: +(brot + w * 2.5).toFixed(2), easing: 'smooth' });
-    }
-    setKeys('y', yPts);
-    setKeys('rotation', rPts);
-  } else if (type === 'spin') {
-    const rotDelta = spec.spin ?? 360;
-    setKeys('rotation', [{ frame: f0, value: brot, easing: 'linear' }, { frame: end, value: +(brot + rotDelta).toFixed(1), easing: 'linear' }]);
-  }
-}
-
-/** Predict final screen-space X of an actor after motion so a subsequent cut with `at: 'keep'` continues seamlessly. */
-function motionEndX(startX, motion, flipX) {
-  if (!motion || motion === 'none') return startX;
-  const spec = typeof motion === 'string' ? { type: motion } : motion;
-  const t = spec.type;
-  if (t === 'dash-left') return startX - (spec.distance ?? 220);
-  if (t === 'dash-right') return startX + (spec.distance ?? 220);
-  if (t === 'step-in') { const dir = startX < 960 ? 1 : startX > 960 ? -1 : (flipX ? -1 : 1); return startX + dir * (spec.distance ?? 95); }
-  if (t === 'recoil') { const dir = startX < 960 ? -1 : 1; return startX + dir * (spec.distance ?? 110); }
-  if (t === 'run-left') return startX - Math.round((spec.distance ?? 360) * 0.65);
-  if (t === 'run-right') return startX + Math.round((spec.distance ?? 360) * 0.65);
-  return startX;
-}
-
-/**
- * Resolve horizontal positions for all actors in a cut:
- * 1. Respect per-location walkableX corridor & forbiddenZones (e.g. stone well, flowerbeds, water rocks).
- * 2. Separate overlapping actors horizontally while preserving left-to-right order so no actor eclipses another.
- */
-function resolveStagePositions(entries, S, warnings, where) {
-  const [minX, maxX] = Array.isArray(S.walkableX) && S.walkableX.length === 2 ? S.walkableX : [180, 1740];
-  const zones = Array.isArray(S.forbiddenZones) ? S.forbiddenZones : [];
-  const clamp = x => Math.max(minX, Math.min(maxX, Math.round(x)));
-  const avoidZones = (x, who, explicitNumeric) => {
-    let nx = clamp(x);
-    for (const z of zones) {
-      if (nx >= z.xMin && nx <= z.xMax) {
-        const leftCand = z.xMin - 24, rightCand = z.xMax + 24;
-        const pickLeft = leftCand >= minX && (rightCand > maxX || Math.abs(nx - leftCand) < Math.abs(rightCand - nx));
-        const nudged = clamp(pickLeft ? leftCand : rightCand);
-        if (explicitNumeric) {
-          warnings.push(`${where}: nhân vật "${who}" ở x=${Math.round(x)} rơi vào vùng cấm "${z.label ?? 'vật cản'}" [${z.xMin}..${z.xMax}] -> tự dời sang x=${nudged}`);
-        }
-        nx = nudged;
-      }
-    }
-    return nx;
-  };
-  const items = entries.map((e, idx) => ({
-    idx, who: e.actor.who, depth: e.effDepth,
-    x: avoidZones(e.rawX, e.actor.who, typeof e.actor.at === 'number'),
-    pinned: e.pinned,
-  }));
-  // Iterative deterministic anti-overlap solver (preserves left-to-right order)
-  if (items.length >= 2) {
-    const sorted = [...items].sort((a, b) => a.x - b.x || a.idx - b.idx);
-    for (let pass = 0; pass < 6; pass++) {
-      let moved = false;
-      for (let i = 0; i < sorted.length - 1; i++) {
-        const a = sorted[i], b = sorted[i + 1];
-        const sameDepth = a.depth === b.depth;
-        const minGap = sameDepth ? (a.depth === 'near' ? 220 : 175) : 140;
-        const gap = b.x - a.x;
-        if (gap < minGap) {
-          const need = minGap - gap;
-          const pushA = Math.floor(need / 2), pushB = need - pushA;
-          a.x -= pushA; b.x += pushB;
-          moved = true;
-        }
-      }
-      // Re-clamp inside walkable corridor without collapsing order
-      if (sorted[0].x < minX) {
-        const shift = minX - sorted[0].x;
-        for (const it of sorted) it.x += shift;
-      }
-      if (sorted.at(-1).x > maxX) {
-        const shift = sorted.at(-1).x - maxX;
-        for (const it of sorted) it.x -= shift;
-      }
-      for (const it of sorted) it.x = clamp(it.x);
-      if (!moved) break;
-    }
-  }
-  return new Map(items.map(it => [it.who, Math.round(it.x)]));
 }
 
 /** Phase 2: compile with prepared selections (from prepareCatalogSelections) into a saved-document shape. */
@@ -862,17 +202,20 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
     commands.push({ op: 'add-asset', id: seg.opId, asset: seg.key, from: seg.from, to: seg.to, placement: { anchor: 'center', x: 960, y: 540, height: bgHeight } });
   }
 
-  const beats = [], panels = [], effects = [], planWarnings = [], actorMotions = [], actorTilts = [], propEnters = [], propMotions = [];
+  // `polish` holds the automatic, default-on layers (ambient grade, contact shadow, idle/pop). It stays separate from the
+  // authored `effects` so existing scenes and their assertions keep the exact effect list they always had.
+  const beats = [], panels = [], effects = [], polish = [], planWarnings = [], overFeetSeen = new Set(), actorMotions = [], actorTilts = [], propEnters = [], propMotions = [], heldProps = [];
   const defaultCam = parseCamera(plan.camera, 'kế hoạch') ?? { type: 'off', intensity: 1 };
   const persistStage = Boolean(plan.persistStage);
   // Track each actor & prop within the current background segment for spatial & presence continuity.
-  let lastSegKey = null, lastActorX = new Map(), stageActors = new Map(), stageProps = new Map(), prevCutActors = new Set();
+  let lastSegKey = null, lastActorX = new Map(), stageActors = new Map(), stageProps = new Map(), prevCutActors = new Set(), prevPoseMap = new Map();
+  const hiddenEyeLayers = [];
 
   plan.beats.forEach((beat, bi) => {
     const beatCuts = flatCuts.filter(fc => fc.bi === bi);
     const beatFrom = beatCuts[0].from, beatTo = beatCuts.at(-1).to;
     const beatCue = cues[bi] ?? null;
-    const beatAudioEnd = beatCue ? beatCue.to : beatTo;
+    const beatAudioStart = beatCue ? beatCue.from : beatFrom, beatAudioEnd = beatCue ? beatCue.to : beatTo;
     const hasCutSpeech = Boolean(beat.cuts?.some(c => c.speech !== undefined));
     const beatSpeechSpec = (beat.cuts?.length && !hasCutSpeech && beat.speech)
       ? (typeof beat.speech === 'string' ? { text: beat.speech } : beat.speech)
@@ -882,8 +225,8 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
 
     const beatQuotedSegs = extractQuotedDialogueSegments(beat.quote).filter(s => s.quoted);
     const spanToAudioFrames = (startRatio, endRatio, winFrom, winTo) => {
-      const audioFrom = beatFrom + Math.round((beatAudioEnd - beatFrom) * startRatio);
-      let audioTo = beatFrom + Math.round((beatAudioEnd - beatFrom) * endRatio);
+      const audioFrom = beatAudioStart + Math.round((beatAudioEnd - beatAudioStart) * startRatio);
+      let audioTo = beatAudioStart + Math.round((beatAudioEnd - beatAudioStart) * endRatio);
       if (endRatio >= 0.96 && winTo === beatTo) audioTo = beatTo;
       return [Math.max(winFrom, audioFrom), Math.min(winTo, audioTo)];
     };
@@ -971,7 +314,7 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
               .filter(a => !a.isOtsShoulder && (spec.prop ? true : a.who !== targetWho))
               .map(a => ({ x: a.x, halfW: 115 })),
             ...st.cutPropPlacements
-              .filter(p => p.h >= 380 && p.id !== spec.prop)
+              .filter(p => p.h >= (p.held ? 240 : 380) && p.id !== spec.prop)
               .map(p => ({ x: p.x, halfW: Math.min(260, Math.round(p.h * 0.36)) })),
           ];
           const castMeta = !spec.prop && targetWho ? plan.cast[targetWho] : null;
@@ -1116,6 +459,7 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
         stageActors = new Map();
         stageProps = new Map();
         prevCutActors = new Set();
+        prevPoseMap = new Map();
       }
       const S = stageFor(seg.name);
       beatLayerIds.add(seg.layerId);
@@ -1130,6 +474,7 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
       for (const pid of leavePropSet) stageProps.delete(pid);
 
       const cutAngle = cut.angle ?? 'standard';
+      const locked = plan.lockedStage === true && !cut.solo;
       const speechSpec = cut.speech
         ? (typeof cut.speech === 'string' ? { text: cut.speech } : cut.speech)
         : (!beatSpeechSpec && cut.panel && typeof cut.panel === 'object' && cut.panel.style === 'speech' ? cut.panel : null);
@@ -1148,7 +493,7 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
 
       // Build effective actor list: explicit actors + auto-carried stage actors (skip auto-carry on solo reverse shots)
       let effectiveActors = explicitActors.map(a => ({ actor: a, carried: false, use: resolved.uses.find(u => u.beat === bi && (u.cut ?? 0) === ci && u.who === a.who) }));
-      if (persistStage && !cut.solo && cutAngle !== 'reverse') {
+      if (persistStage && !cut.solo && (cutAngle !== 'reverse' || locked)) {
         for (const [who, saved] of stageActors) {
           if (!explicitWho.has(who)) {
             effectiveActors.push({
@@ -1166,12 +511,12 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
         }
       }
 
-      if (cutAngle === 'reverse' && primaryWho && effectiveActors.some(e => e.actor.who === primaryWho)) {
+      if (cutAngle === 'reverse' && !locked && primaryWho && effectiveActors.some(e => e.actor.who === primaryWho)) {
         effectiveActors = effectiveActors.filter(e => e.actor.who === primaryWho);
       }
 
       let otsShoulderWho = null;
-      if (cutAngle === 'ots' && primaryWho && effectiveActors.length >= 2) {
+      if (cutAngle === 'ots' && !locked && primaryWho && effectiveActors.length >= 2) {
         const peer = effectiveActors.find(e => e.actor.who !== primaryWho);
         if (peer) {
           otsShoulderWho = peer.actor.who;
@@ -1179,14 +524,15 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
         }
       }
 
-      const height = S.shots[cut.shot ?? 'medium'];
+      const lockedH = S.actorHeight ?? Math.round(S.shots.medium / 1.15);
+      const height = locked ? lockedH : S.shots[cut.shot ?? 'medium'];
       const actorEntries = effectiveActors.map(entry => {
         const a = entry.actor;
         let x;
         const atSpec = (a.at === undefined && persistStage && lastActorX.has(a.who)) ? 'keep' : a.at;
         if (atSpec === 'keep') { x = lastActorX.has(a.who) ? lastActorX.get(a.who) : S.slots.center; }
         else { x = typeof atSpec === 'number' ? atSpec : S.slots[atSpec ?? 'center']; }
-        const effDepth = entry.carried && focusSet && !focusSet.has(a.who) ? (a.depth === 'near' ? 'mid' : a.depth ?? 'mid') : (a.depth ?? 'near');
+        const effDepth = !locked && entry.carried && focusSet && !focusSet.has(a.who) ? (a.depth === 'near' ? 'mid' : a.depth ?? 'mid') : (a.depth ?? 'near');
         return { ...entry, rawX: Math.max(120, Math.min(1800, Math.round(x))), effDepth, pinned: atSpec === 'keep' };
       });
       const cutLabel = `beat ${beat.id}${beat.cuts ? `[${ci}]` : ''}`;
@@ -1198,7 +544,9 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
       let otsShoulderSide = null;
       let primaryFacesRight = true;
       let primaryOnRight = false;
-      if (primaryWho && (cutAngle === 'reverse' || cutAngle === 'ots')) {
+      if (locked) {
+        // Angles are camera framings of the same stage: see lockedFraming().
+      } else if (primaryWho && (cutAngle === 'reverse' || cutAngle === 'ots')) {
         const primaryEntry = actorEntries.find(e => e.actor.who === primaryWho);
         const rawPrimaryX = beatPositions.get(primaryWho) ?? lastActorX.get(primaryWho) ?? 960;
         if (primaryEntry?.actor.look) {
@@ -1222,10 +570,34 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
       }
 
       const cutCam = cut.camera !== undefined ? parseCamera(cut.camera, `beat ${beat.id}`) : defaultCam;
-      if ((cutCam && cutCam.type !== 'off') || camOffset || cut.cameraShake) seg.anyCamera = true;
-      seg.camSpans.push({ ...cameraSpan(cutCam ?? { type: 'off', intensity: 1 }, from, to, camOffset), cameraShake: cut.cameraShake });
+      if ((cutCam && cutCam.type !== 'off') || camOffset || cut.cameraShake || locked) seg.anyCamera = true;
+      let camSpan = cameraSpan(cutCam ?? { type: 'off', intensity: 1 }, from, to, camOffset);
+      if (locked) {
+        const entities = actorEntries.map(({ actor: a, use, effDepth }) => ({
+          who: a.who, x: beatPositions.get(a.who), y: S.groundY + (a.yOffset ?? 0), look: a.look,
+          h: a.height ?? Math.round(lockedH * S.depth[effDepth] * (characterMetaFor(use.asset, registry)?.heightScale ?? 1) * (plan.cast[a.who]?.scale ?? 1) * (a.scale ?? 1)),
+        }));
+        const spId = cut.focusProp ?? (focusSet ? null : effectiveSpeech?.prop), sp = spId ? (cut.props ?? []).find(p => (p.id ?? `${p.prop}:${p.item ?? 0}`) === spId) ?? stageProps.get(spId)?.p : null;
+        if (cut.focusProp && !sp) fail(`${cutLabel}: focusProp "${cut.focusProp}" không có trong cut`);
+        const targetSet = focusSet ?? new Set(primaryWho ? [primaryWho] : []);
+        const setProps = [...(cut.props ?? []), ...[...stageProps.values()].map(v => v.p).filter(q => !(cut.props ?? []).some(p => (p.id ?? p.prop) === (q.id ?? q.prop)))];
+        camSpan = frameSpan(camSpan, lockedFraming({
+          setXs: setProps.filter(p => typeof p.at === 'number' && (p.height ?? 0) >= 600 && (p.z ?? 0) < FRONT_PROP_Z).map(p => p.at),
+          shot: cut.shot ?? 'medium', angle: cutAngle, entities, targets: entities.filter(e => targetSet.has(e.who)),
+          prop: sp && typeof sp.at === 'number' ? { x: sp.at, y: sp.y ?? S.groundY, h: sp.height ?? 280, focus: Boolean(cut.focusProp) } : null,
+        }), cut.cameraShake ? 24 : 0);
+      }
+      seg.camSpans.push({ ...camSpan, cameraShake: cut.cameraShake });
+      // World to screen for overlays that live above the camera (bubbles, emotes, auras, lights, full-frame fx).
+      const view = { s: (camSpan.a.scale + camSpan.b.scale) / 2, x: (camSpan.a.x + camSpan.b.x) / 2, y: (camSpan.a.y + camSpan.b.y) / 2 };
+      const px = X => locked ? Math.round(960 + view.s * (X - 960) - view.x) : X;
+      const py = Y => locked ? Math.round(540 + view.s * (Y - 540) - view.y) : Y;
+      const ps = v => locked ? Math.round(v * view.s) : v;
 
       const cutActorLayers = [];
+      const gradeByWho = new Map();
+      const rackWho = new Set([...(cut.focusRack?.from ?? []), ...(cut.focusRack?.to ?? [])]);
+      const stageGrade = (S.ambientGrade && !ambientGradeError(S.ambientGrade)) ? S.ambientGrade : undefined;
       const dimLayerIds = [];
       const silhouetteLayerIds = new Set();
       for (const { actor, carried, use, effDepth } of actorEntries) {
@@ -1238,12 +610,14 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
         const charScale = (charMeta?.heightScale ?? 1) * castScale * (actor.scale ?? 1);
         const motionType = typeof actor.motion === 'string' ? actor.motion : actor.motion?.type;
         const isLocomotion = motionType === 'run-left' || motionType === 'run-right' || motionType === 'dash-left' || motionType === 'dash-right';
-        const autoFraming = (cut.shot === 'close' && !isLocomotion) ? 'portrait' : (S.defaultFraming ?? 'full');
-        let framing = actor.framing ?? cut.framing ?? autoFraming;
+        const autoFraming = (cut.shot === 'close' && !isLocomotion && !locked) ? 'portrait' : (S.defaultFraming ?? 'full');
+        let framing = locked ? autoFraming : actor.framing ?? cut.framing ?? autoFraming;
         const depthScale = S.depth[effDepth] ?? 1;
         let angleCustomDepth;
 
-        if (cutAngle === 'reverse' && isPrimary) {
+        if (locked) {
+          // no per-cut reframing of the cast
+        } else if (cutAngle === 'reverse' && isPrimary) {
           x = primaryFacesRight ? 620 : 1300;
           framing = actor.framing ?? cut.framing ?? 'portrait';
           angleCustomDepth = 0.12;
@@ -1271,9 +645,9 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
                 ? Math.round(height * S.depth[effDepth] * charScale * (S.bustScale ?? 1.24))
                 : Math.round(height * S.depth[effDepth] * charScale)
         );
-        if (!actor.height && !isOtsShoulder && isPrimary && (cutAngle === 'reverse' || cutAngle === 'hero-low')) {
+        if (!actor.height && !locked && !isOtsShoulder && isPrimary && (cutAngle === 'reverse' || cutAngle === 'hero-low')) {
           h = Math.round(h * 1.12);
-        } else if (!actor.height && cutAngle === 'ots' && isPrimary) {
+        } else if (!actor.height && !locked && cutAngle === 'ots' && isPrimary) {
           h = Math.round(h * 1.06);
         }
 
@@ -1300,29 +674,48 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
           }
         }
         const flipX = resolveActorFlip({ actor: flipActor, poseName: use.pose, x, beatPositions: flipPositions, assetName: use.asset, registry });
-        if (cutAngle !== 'reverse' && cutAngle !== 'ots' && !isOtsShoulder) {
+        if (locked || (cutAngle !== 'reverse' && cutAngle !== 'ots' && !isOtsShoulder)) {
           lastActorX.set(actor.who, motionEndX(x, actor.motion, flipX));
         }
 
-        const isDimmed = isOtsShoulder || (focusSet && !focusSet.has(actor.who)) || (carried && cut.shot === 'close' && explicitWho.size > 0);
+        // lockedStage: focus is camera work only. Nobody on the stage is blurred, darkened or made see-through for it.
+        const isDimmed = !locked && !rackWho.has(actor.who) && (isOtsShoulder || (focusSet && !focusSet.has(actor.who)) || (carried && cut.shot === 'close' && explicitWho.size > 0));
         const actorZ = isOtsShoulder
           ? 152
-          : (cutAngle === 'ots' && isPrimary)
+          : (cutAngle === 'ots' && isPrimary && !locked)
             ? 120
             : (isDimmed ? 95 : 100) + (effDepth === 'far' ? 0 : effDepth === 'mid' ? 10 : 20);
-        commands.push({ op: 'add-character', id: name, asset: use.key, from, to, placement: { x, y: actorY, height: h, anchor: 'bottom-center', flipX, z: actorZ } });
-        seg.actors.push({ layer, depthKey: effDepth, parallax: S.parallax, ...(angleCustomDepth !== undefined ? { customDepth: angleCustomDepth } : {}) });
-        cutActorLayers.push({ layer, depth: effDepth, who: actor.who, dimmed: isDimmed, x, y: actorY, h, framing, isOtsShoulder });
-        if (isDimmed && !actor.silhouette) dimLayerIds.push(layer);
+        // faceSteps: consecutive layers inside this cut that share placement/motion and only swap pose/face.
+        const pieces = [{ from, to, use, name, layer, emote: null, step: null }];
+        if (!carried && !isOtsShoulder && actor.faceSteps?.length) {
+          actor.faceSteps.forEach((st, si) => {
+            const b = from + Math.round(cut.frames * st.atRatio);
+            const prevPiece = pieces.at(-1);
+            if (b - prevPiece.from < 6 || to - b < 6) { planWarnings.push(`${cutLabel}: faceSteps[${si}] của "${actor.who}" bị bỏ vì mỗi đoạn mặt cần >= 6f`); return; }
+            const stepUse = resolved.uses.find(u => u.beat === bi && (u.cut ?? 0) === ci && u.who === actor.who && u.step === si);
+            prevPiece.to = b;
+            const pname = `${name}-f${pieces.length}`;
+            pieces.push({ from: b, to, use: stepUse, name: pname, layer: layerOf(b, pname), emote: st.emote ?? null, step: st });
+          });
+        }
+        for (const piece of pieces) {
+          const placeX = Math.round(x + (piece.use.poseOffsetX ?? 0) * h * (flipX ? -1 : 1));
+          commands.push({ op: 'add-character', id: piece.name, asset: piece.use.key, from: piece.from, to: piece.to, placement: { x: placeX, y: actorY, height: h, anchor: 'bottom-center', flipX, z: actorZ } });
+          seg.actors.push({ layer: piece.layer, depthKey: effDepth, parallax: S.parallax, ...(angleCustomDepth !== undefined ? { customDepth: angleCustomDepth } : {}) });
+        }
+        const pieceLayers = pieces.map(pc => pc.layer), alsoLayers = pieceLayers.slice(1);
+        const placeX = Math.round(x + (use.poseOffsetX ?? 0) * h * (flipX ? -1 : 1));
+        cutActorLayers.push({ layer, layers: pieceLayers, pieces, depth: effDepth, who: actor.who, dimmed: isDimmed, x, placeX, y: actorY, h, z: actorZ, framing, isOtsShoulder, flipX });
+        if (isDimmed && !actor.silhouette) dimLayerIds.push(...pieceLayers);
 
-        const baseTilt = (cutAngle === 'dutch-left' ? -4.5 : cutAngle === 'dutch-right' ? 4.5 : 0) + (actor.rotate ?? 0);
+        const baseTilt = (locked ? 0 : cutAngle === 'dutch-left' ? -4.5 : cutAngle === 'dutch-right' ? 4.5 : 0) + (actor.rotate ?? 0);
         if (baseTilt) {
-          actorTilts.push({ layer, rotation: baseTilt });
+          for (const pl of pieceLayers) actorTilts.push({ layer: pl, rotation: baseTilt });
         }
 
         const isActorSpeaking = Boolean(actor.speaking) || (speechWho && actor.who === speechWho);
         if (actor.motion) {
-          actorMotions.push({ layer, motion: actor.motion, from, to, flipX, x });
+          actorMotions.push({ locked, layer, also: alsoLayers, motion: actor.motion, from, to, flipX, x });
         } else if (isActorSpeaking && !isOtsShoulder) {
           const excited = actor.speaking === 'excited' || speechExcited;
           const mType = excited ? 'talk-excited' : 'talk';
@@ -1344,10 +737,10 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
           }
           if (activeSpans) {
             for (const [spFrom, spTo] of activeSpans) {
-              actorMotions.push({ layer, motion: mType, from: spFrom, to: spTo, flipX, x });
+              actorMotions.push({ locked, layer, also: alsoLayers, motion: mType, from: spFrom, to: spTo, flipX, x });
             }
           } else {
-            actorMotions.push({ layer, motion: mType, from, to, flipX, x });
+            actorMotions.push({ locked, layer, also: alsoLayers, motion: mType, from, to, flipX, x });
           }
         }
 
@@ -1358,39 +751,82 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
           effects.push({
             id: `${plan.id}-${beat.id}-c${ci}-emote-${actor.who}`,
             kind: 'emote', layerId: layer, preset: em.type,
-            x, y: actorY, height: h, flipX, side: em.side ?? 'auto',
+            x: px(x), y: py(actorY), height: ps(h), flipX, side: em.side ?? 'auto',
             from: emFrom, to: emTo, z: 9100,
+          });
+        }
+        if (!carried && actor.actionMark && !isOtsShoulder) {
+          const am = typeof actor.actionMark === 'string' ? { type: actor.actionMark } : actor.actionMark;
+          const amFrames = am.frames ?? cut.frames;
+          effects.push({
+            id: `${plan.id}-${beat.id}-c${ci}-actionmark-${actor.who}`,
+            kind: 'actionMark', layerId: layer, preset: am.type,
+            x: px(x), y: py(actorY), height: ps(h), flipX, side: am.side ?? 'auto',
+            from, to: Math.min(to, from + amFrames), z: 9500,
           });
         }
         if (!carried && actor.aura && !isOtsShoulder) {
           const aSpec = typeof actor.aura === 'string' ? { type: actor.aura } : actor.aura;
-          effects.push({ id: `${plan.id}-${beat.id}-c${ci}-aura-${actor.who}`, kind: 'aura', layerId: layer, preset: aSpec.type, intensity: aSpec.intensity ?? 1, from, to, x, y: actorY, height: h, z: actorZ - 5 });
+          effects.push({ id: `${plan.id}-${beat.id}-c${ci}-aura-${actor.who}`, kind: 'aura', layerId: layer, preset: aSpec.type, style: aSpec.style ?? 'classic', intensity: aSpec.intensity ?? 1, from, to, x: px(x), y: py(actorY), height: ps(h), z: actorZ - 5 });
         }
         if (!carried && actor.trail && !isOtsShoulder) {
           const tSpec = actor.trail === true ? {} : typeof actor.trail === 'string' ? { color: actor.trail } : actor.trail;
           effects.push({ id: `${plan.id}-${beat.id}-c${ci}-trail-${actor.who}`, kind: 'trail', layerId: layer, color: tSpec.color ?? 'cyan', copies: tSpec.copies ?? 3, step: tSpec.step ?? 2, from, to, z: actorZ - 2 });
         }
         if (actor.silhouette && !isOtsShoulder) {
-          silhouetteLayerIds.add(layer);
-          effects.push({ id: `${plan.id}-${beat.id}-c${ci}-silhouette-${actor.who}`, kind: 'silhouette', layerId: layer, style: actor.silhouette === 'crimson' ? 'crimson' : 'black', from, to, z: 8060 });
+          for (const pl of pieceLayers) silhouetteLayerIds.add(pl);
+          pieces.forEach((piece, k) => effects.push({ id: `${plan.id}-${beat.id}-c${ci}-silhouette-${actor.who}${k ? `-f${k}` : ''}`, kind: 'silhouette', layerId: piece.layer, style: actor.silhouette === 'crimson' ? 'crimson' : 'black', from: piece.from, to: piece.to, z: 8060 }));
         }
+        // Trục A polish: ambient grade (+ atmospheric depth), contact shadow, idle breathing and pose-pop settle.
+        const rawGrade = resolveAmbientGrade(stageGrade, plan.ambientGrade, cut.ambientGrade, actor.ambientGrade);
+        const grade = applyDepthAtmosphere(rawGrade, effDepth);
+        if (grade) gradeByWho.set(actor.who, grade);
+        if (grade && !actor.silhouette) {
+          pieces.forEach((piece, k) => polish.push({ id: `${plan.id}-${beat.id}-c${ci}-grade-${actor.who}${k ? `-f${k}` : ''}`, kind: 'actorGrade', layerId: piece.layer, ...grade, from: piece.from, to: piece.to, z: 1 }));
+        }
+        const wantsShadow = actor.contactShadow ?? cut.contactShadow ?? true;
+        if (wantsShadow && framing === 'full' && !actor.silhouette && !isOtsShoulder && !/hologram|全息|ảo ảnh/i.test(use.asset ?? '')) {
+          polish.push({ id: `${plan.id}-${beat.id}-c${ci}-shadow-${actor.who}`, kind: 'contactShadow', layerId: layer, x, y: actorY, height: h, opacity: grade?.shadowOpacity ?? 0.3, dimmed: isDimmed, from, to, z: Math.max(2, actorZ - 1) });
+        }
+        const idleOn = !isOtsShoulder && (actor.idle ?? 'breathe') === 'breathe' && !STRONG_MOTIONS.includes(motionType) && motionType !== 'breathe' && cut.frames >= 12;
+        const popAllowed = !isOtsShoulder && (actor.posePop ?? true);
+        if (idleOn || popAllowed) {
+          const idleParams = idleParamsFor(actor.who);
+          pieces.forEach((piece, k) => {
+            const popHere = popAllowed && (k === 0 ? (!prevPoseMap.has(actor.who) || prevPoseMap.get(actor.who) !== piece.use.pose) : piece.use.pose !== pieces[k - 1].use.pose);
+            if (!idleOn && !popHere) return;
+            polish.push({ id: `${plan.id}-${beat.id}-c${ci}-micro-${actor.who}${k ? `-f${k}` : ''}`, kind: 'microMotion', layerId: piece.layer, idle: idleOn, pop: popHere, popFrames: 6, amp: 0.012, ...idleParams, from: piece.from, to: piece.to, z: 1 });
+          });
+        }
+        pieces.forEach((piece, k) => {
+          if (!k || !piece.emote) return;
+          effects.push({ id: `${plan.id}-${beat.id}-c${ci}-emote-${actor.who}-f${k}`, kind: 'emote', layerId: layer, preset: piece.emote, x: px(x), y: py(actorY), height: ps(h), flipX, side: 'auto', from: piece.from, to: Math.min(to, piece.from + 45), z: 9100 });
+        });
+        prevPoseMap.set(actor.who, pieces.at(-1).use.pose);
         if (!carried && !isOtsShoulder && actor.enter === 'pop-in' && cut.frames >= 12) commands.push({ op: 'pop-in', layerId: layer, from, frames: 8 });
         if (!carried && !isOtsShoulder && actor.enter === 'fade-in' && cut.frames >= 12) commands.push({ op: 'fade', layerId: layer, from, to: from + 10, opacity: [0, 1] });
-        if (!carried && !isOtsShoulder && actor.exit === 'fade-out' && cut.frames >= 12) commands.push({ op: 'fade', layerId: layer, from: to - 10, to, opacity: [1, 0] });
+        if (!carried && !isOtsShoulder && actor.exit === 'fade-out' && cut.frames >= 12) {
+          const lastPiece = pieces.at(-1), exitFrom = Math.max(lastPiece.from, to - 10);
+          if (to - exitFrom >= 2) commands.push({ op: 'fade', layerId: lastPiece.layer, from: exitFrom, to, opacity: [1, 0] });
+        }
         if (!carried && cut.shake && cut.frames >= 12) {
           const sh = typeof cut.shake === 'object' ? cut.shake : {};
           const shFrom = sh.at !== undefined ? from + Math.min(sh.at, cut.frames - 4) : Math.max(from, to - Math.min(20, cut.frames - 2));
           const shTo = sh.frames !== undefined ? Math.min(to, shFrom + sh.frames) : to;
-          if (shTo - shFrom >= 2) commands.push({ op: 'shake', layerId: layer, from: shFrom, to: shTo, amplitude: sh.intensity ?? 14, step: 2 });
+          for (const piece of pieces) {
+            const a0 = Math.max(shFrom, piece.from), b0 = Math.min(shTo, piece.to);
+            if (b0 - a0 >= 2) commands.push({ op: 'shake', layerId: piece.layer, from: a0, to: b0, amplitude: sh.intensity ?? 14, step: 2 });
+          }
         }
         if (!carried) {
-          stageActors.set(actor.who, { actor, use, depth: actor.depth ?? 'near', look: actor.look });
-          beatLayerIds.add(layer); actorSet.add(actor.who); lines.push(actor.who + ': ' + use.pose + (use.face ? ' + ' + use.face : ''));
+          const lastStep = pieces.at(-1).step;
+          stageActors.set(actor.who, { actor: lastStep ? { ...actor, pose: lastStep.pose ?? actor.pose, face: lastStep.face ?? actor.face } : actor, use: pieces.at(-1).use, depth: actor.depth ?? 'near', look: actor.look });
+          for (const pl of pieceLayers) beatLayerIds.add(pl); actorSet.add(actor.who); lines.push(actor.who + ': ' + use.pose + (use.face ? ' + ' + use.face : '') + (pieces.length > 1 ? ' → ' + pieces.slice(1).map(pc => pc.use.face ?? pc.use.pose).join(' → ') : ''));
         } else {
-          beatLayerIds.add(layer);
+          for (const pl of pieceLayers) beatLayerIds.add(pl);
         }
       }
-      if (cutAngle !== 'reverse' && cutAngle !== 'ots') {
+      if (locked || (cutAngle !== 'reverse' && cutAngle !== 'ots')) {
         prevCutActors = new Set(effectiveActors.map(e => e.actor.who));
       }
 
@@ -1404,7 +840,7 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
         seenPropKeys.add(pKey);
         effectiveProps.push({ p, pi, use, pKey, carried: false });
       });
-      if (persistStage && !cut.solo && cutAngle !== 'reverse' && cutAngle !== 'ots') {
+      if (persistStage && !cut.solo && (locked || (cutAngle !== 'reverse' && cutAngle !== 'ots'))) {
         let carryIdx = explicitProps.length;
         for (const [pKey, saved] of stageProps) {
           if (!seenPropKeys.has(pKey)) {
@@ -1415,17 +851,57 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
       const cutPropPlacements = [];
       for (const { p, pi, use, pKey, carried } of effectiveProps) {
         const name = beat.cuts ? `b${bi}c${ci}-prop${pi}` : `b${bi}-prop${pi}`, layer = layerOf(from, name);
-        const x = typeof p.at === 'number' ? p.at : S.slots[p.at ?? 'center'];
-        const y = p.y ?? S.groundY, h = p.height ?? 280;
-        cutPropPlacements.push({ id: pKey, x, y, h });
+        const pMeta = propMetaFor(use?.name, registry);
+        const h = p.height ?? pMeta?.defaultHeight ?? 280;
+        let x = typeof p.at === 'number' ? p.at : S.slots[p.at ?? 'center'];
+        let y = p.y ?? pMeta?.defaultY ?? S.groundY;
+        const holder = p.attach ? cutActorLayers.find(a => a.who === p.attach.who && !a.isOtsShoulder) : null;
+        if (p.attach) {
+          if (!holder) fail(`${cutLabel}: prop "${pKey}" gắn vào ${p.attach.who} nhưng nhân vật này không đứng trong cut`);
+          const hu = holder.pieces[0].use;
+          const pt = resolveAnchor({ asset: hu.asset, pose: hu.pose, x: holder.x, placeX: holder.placeX, y: holder.y, h: holder.h, flipX: holder.flipX }, p.attach.point);
+          if (!pt) fail(`${cutLabel}: pose "${hu.pose}" của ${hu.asset} chưa hiệu chỉnh điểm "${p.attach.point}" trong pose-anchors.json (node visual-editor/pose-anchor-cli.mjs)`);
+          if (!pt.calibrated) planWarnings.push(`${cutLabel}: điểm "${p.attach.point}" của ${hu.asset}/${hu.pose} dùng vị trí ước lượng — nên hiệu chỉnh trong pose-anchors.json`);
+          x = Math.round(pt.x + (p.attach.dx ?? 0) * (holder.flipX ? -1 : 1));
+          y = Math.round(pt.y + (p.attach.dy ?? 0) + ((p.attach.pivot ?? 'center') === 'center' ? h / 2 : 0));
+        }
+        const propDepth = p.depth ?? holder?.depth ?? 'near';
+        const propGrade = p.ambientGrade === false
+          ? null
+          : (p.attach && p.ambientGrade === undefined && p.depth === undefined)
+            ? (gradeByWho.get(p.attach.who) ?? null)
+            : applyDepthAtmosphere(resolveAmbientGrade(stageGrade, plan.ambientGrade, cut.ambientGrade, p.ambientGrade), propDepth);
         const hasPropMotion = !carried && Boolean(p.motion && p.motion !== 'none');
-        const propDimmed = !hasPropMotion && (Boolean(focusSet) || (carried && cut.shot === 'close'));
         const overlapsActor = cutActorLayers.some(a => Math.abs((a.x ?? 0) - x) < 210);
-        const basePropZ = p.z !== undefined ? p.z : (overlapsActor ? 92 : 150);
+        const defaultPropZ = p.depth === 'far' ? 92 : p.depth === 'mid' ? 106 : (overlapsActor ? 92 : 150);
+        const basePropZ = p.z !== undefined ? p.z : (pMeta?.defaultZ !== undefined ? pMeta.defaultZ : defaultPropZ);
+        const propDimmed = !locked && !hasPropMotion && basePropZ < FRONT_PROP_Z && (Boolean(focusSet) || (carried && cut.shot === 'close'));
         const propZ = propDimmed ? Math.min(basePropZ, 90) : basePropZ;
-        commands.push({ op: 'add-asset', id: name, asset: use.key, from, to, placement: { x, y, height: h, anchor: 'bottom-center', flipX: !!p.flip, z: propZ } });
-        seg.actors.push({ layer, depthKey: hasPropMotion ? 'near' : 'bg', parallax: S.parallax });
+        cutPropPlacements.push({ id: pKey, x, y, h, z: propZ, held: Boolean(p.attach) });
+        if (!p.attach) {
+          for (const hit of propsOverFeet([cutPropPlacements.at(-1)], cutActorLayers.filter(a => !a.isOtsShoulder))) {
+            const key = hit.prop + '>' + hit.who;
+            if (!overFeetSeen.has(key)) { overFeetSeen.add(key); planWarnings.push(propOverFeetMessage(cutLabel, hit)); }
+          }
+        }
+        const placement = { x, y, height: h, anchor: 'bottom-center', flipX: !!p.flip, z: propZ };
+        if (p.attach) {
+          // Child layers: one per pose/face piece of the holder, because a child is only drawn while its parent is.
+          holder.pieces.forEach((piece, k) => {
+            const id = k ? `${name}-p${k}` : name, childLayer = layerOf(piece.from, id);
+            commands.push({ op: 'add-asset', id, asset: use.key, from: piece.from, to: piece.to, placement });
+            heldProps.push({ layer: childLayer, holderLayer: piece.layer });
+            if (propGrade) polish.push({ id: `${plan.id}-${beat.id}-c${ci}-prop${pi}-grade${k ? `-p${k}` : ''}`, kind: 'actorGrade', layerId: childLayer, ...propGrade, from: piece.from, to: piece.to, z: 1 });
+            beatLayerIds.add(childLayer);
+          });
+        } else {
+          commands.push({ op: 'add-asset', id: name, asset: use.key, from, to, placement });
+          seg.actors.push({ layer, depthKey: p.depth ?? (hasPropMotion ? 'near' : 'bg'), parallax: S.parallax });
+          if (propGrade) polish.push({ id: `${plan.id}-${beat.id}-c${ci}-prop${pi}-grade`, kind: 'actorGrade', layerId: layer, ...propGrade, from, to, z: 1 });
+          if (p.contactShadow === true) polish.push({ id: `${plan.id}-${beat.id}-c${ci}-prop${pi}-shadow`, kind: 'contactShadow', layerId: layer, x, y, height: h, opacity: propGrade?.shadowOpacity ?? 0.3, dimmed: propDimmed, from, to, z: Math.max(2, propZ - 1) });
+        }
         if (propDimmed) dimLayerIds.push(layer);
+        const lastLayer = p.attach ? heldProps.at(-1).layer : layer;
         if (!carried && p.enter === 'pop-in' && cut.frames >= 12) commands.push({ op: 'pop-in', layerId: layer, from, frames: 8 });
         if (!carried && p.enter === 'fade-in' && cut.frames >= 12) commands.push({ op: 'fade', layerId: layer, from, to: from + 10, opacity: [0, 1] });
         if (!carried && p.enter === 'drop-in' && cut.frames >= 10) propEnters.push({ layer, type: 'drop-in', from, to, finalY: y });
@@ -1434,26 +910,108 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
           const tSpec = p.trail === true ? {} : typeof p.trail === 'string' ? { color: p.trail } : p.trail;
           effects.push({ id: `${plan.id}-${beat.id}-c${ci}-prop${pi}-trail`, kind: 'trail', layerId: layer, color: tSpec.color ?? 'white', copies: tSpec.copies ?? 3, step: tSpec.step ?? 1, from, to, z: Math.max(1, propZ - 2) });
         }
-        if (!carried && p.exit === 'fade-out' && cut.frames >= 12) commands.push({ op: 'fade', layerId: layer, from: to - 10, to, opacity: [1, 0] });
+        if (!carried && p.exit === 'fade-out' && cut.frames >= 12) commands.push({ op: 'fade', layerId: lastLayer, from: to - 10, to, opacity: [1, 0] });
         if (!carried) { stageProps.set(pKey, { p, use }); lines.push('prop: ' + use.name); }
         beatLayerIds.add(layer);
       }
 
-      if (cut.dof || dimLayerIds.length || cutAngle === 'reverse' || cutAngle === 'ots') {
+      if (cut.dof || dimLayerIds.length || cut.focusRack || (!locked && (cutAngle === 'reverse' || cutAngle === 'ots'))) {
         const defaultDof = (cutAngle === 'ots' || cutAngle === 'reverse') ? { blur: 4.2, dim: 0.90, shadow: true } : { blur: 2.8, dim: 0.94, shadow: true };
         const dSpec = cut.dof === true || cut.dof === 'soft' ? { blur: 3.5, dim: 0.92, shadow: true } : cut.dof === 'strong' ? { blur: 7, dim: 0.85, shadow: true } : (cut.dof && typeof cut.dof === 'object' ? cut.dof : defaultDof);
         effects.push({
           id: `${plan.id}-${beat.id}-c${ci}-dof`, kind: 'dof',
           bgLayerId: seg.layerId,
-          actorLayerIds: cutActorLayers.filter(a => !a.dimmed && a.depth !== 'far' && !silhouetteLayerIds.has(a.layer)).map(a => a.layer),
+          actorLayerIds: cutActorLayers.filter(a => !a.dimmed && a.depth !== 'far' && !silhouetteLayerIds.has(a.layer) && !rackWho.has(a.who)).flatMap(a => a.layers),
           ...(dimLayerIds.length ? { dimLayerIds } : {}),
-          ...(cutAngle === 'ots' ? { dimBlur: 6.2, dimBrightness: 0.44, dimSaturate: 0.65, dimOpacity: 0.92 } : {}),
+          ...(cutAngle === 'ots' && !locked ? { dimBlur: 6.2, dimBrightness: 0.44, dimSaturate: 0.65 } : {}),
           blur: dSpec.blur ?? 3.5, dim: dSpec.dim ?? 0.92, shadow: dSpec.shadow ?? true, from, to, z: 8000,
         });
       }
+      if (cut.focusRack) {
+        const fr = cut.focusRack, layersOf = who => cutActorLayers.filter(a => a.who === who).flatMap(a => a.layers);
+        const fromIds = fr.from.flatMap(layersOf), toIds = fr.to.flatMap(layersOf);
+        if (!fromIds.length || !toIds.length) {
+          planWarnings.push(`${cutLabel}: focusRack bị bỏ vì nhóm ${!fromIds.length ? 'from' : 'to'} không có nhân vật nào đứng trong cut này`);
+        } else {
+          const rackFrom = from + Math.round(cut.frames * (fr.atRatio ?? 0.5)), rackTo = Math.min(to - 1, rackFrom + (fr.spanFrames ?? 18));
+          effects.push({ id: `${plan.id}-${beat.id}-c${ci}-focusrack`, kind: 'focusRack', fromLayerIds: fromIds, toLayerIds: toIds, rackFrom, rackTo, blur: 3.6, dim: 0.74, saturate: 0.82, from, to, z: 8001 });
+        }
+      }
+      const fgRaw = cut.foreground === false ? null : cut.foreground !== undefined ? cut.foreground : (FOREGROUND_NAMES.includes(S.foregroundPreset) ? S.foregroundPreset : null);
+      if (fgRaw) {
+        const fg = typeof fgRaw === 'string' ? { preset: fgRaw } : fgRaw;
+        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-foreground`, kind: 'foreground', preset: fg.preset, opacity: fg.opacity ?? 0.9, bgLayerId: seg.layerId, from, to, z: 8300 });
+      }
+      if (cut.eyeCut) {
+        const ec = cut.eyeCut, entry = cutActorLayers.find(a => a.who === ec.who);
+        const eFrom = from + Math.round(cut.frames * (ec.atRatio ?? 0.4)), eTo = Math.min(to, eFrom + (ec.durationFrames ?? 24));
+        if (!entry) planWarnings.push(`${cutLabel}: eyeCut bị bỏ vì "${ec.who}" không đứng trong cut này`);
+        else if (eTo - eFrom < 12) planWarnings.push(`${cutLabel}: eyeCut bị bỏ vì cut còn quá ngắn (< 12f) sau mốc atRatio`);
+        else {
+          let eyeLayer = (entry.pieces.find(pc => eFrom >= pc.from && eFrom < pc.to) ?? entry.pieces[0]).layer;
+          if (ec.face !== undefined) {
+            const eyeUse = resolved.uses.find(u => u.beat === bi && (u.cut ?? 0) === ci && u.who === ec.who && u.step === 'eye');
+            const eyeName = `${beat.cuts ? `b${bi}c${ci}` : `b${bi}`}-eye-${ec.who}`;
+            commands.push({ op: 'add-character', id: eyeName, asset: eyeUse.key, from: eFrom, to: eTo, placement: { x: entry.placeX ?? entry.x, y: entry.y, height: entry.h, anchor: 'bottom-center', flipX: entry.flipX, z: 1 } });
+            eyeLayer = layerOf(eFrom, eyeName);
+            hiddenEyeLayers.push(eyeLayer);
+          }
+          effects.push({ id: `${plan.id}-${beat.id}-c${ci}-eyecut`, kind: 'eyeCut', who: ec.who, layerId: eyeLayer, side: ec.side ?? 'top', style: ec.style ?? 'slash', flipX: entry.flipX, actorX: px(entry.x), ...(gradeByWho.get(ec.who)?.rimLight ? { accent: gradeByWho.get(ec.who).rimLight.replace(/,\s*[\d.]+\)\s*$/, ', 0.95)') } : {}), from: eFrom, to: eTo, z: 8940 });
+        }
+      }
+      if (cut.reactionCorner) {
+        const rc = cut.reactionCorner;
+        const rcFrom = from + Math.round(cut.frames * (rc.atRatio ?? 0.25));
+        const rcTo = Math.min(to, rcFrom + (rc.durationFrames ?? 36));
+        if (rcTo - rcFrom < 12) {
+          planWarnings.push(`${cutLabel}: reactionCorner bị bỏ vì cut còn quá ngắn (< 12f) sau mốc atRatio`);
+        } else {
+          const entry = cutActorLayers.find(a => a.who === rc.who && !a.isOtsShoulder);
+          const rcUse = resolved.uses.find(u => u.beat === bi && (u.cut ?? 0) === ci && u.who === rc.who && u.step === 'rc');
+          const anchorEntry = cutActorLayers.find(a => a.who === (primaryWho ?? speechWho) && !a.isOtsShoulder) ?? entry;
+          const corner = rc.corner ?? ((anchorEntry && px(anchorEntry.x) >= 960) ? 'top-left' : 'top-right');
+          const rcFlipX = rc.flipX !== undefined ? rc.flipX : (entry ? entry.flipX : corner.endsWith('right'));
+          let rcLayer = null;
+          if (rcUse) {
+            const rcName = `${beat.cuts ? `b${bi}c${ci}` : `b${bi}`}-rc-${rc.who}`;
+            commands.push({
+              op: 'add-character', id: rcName, asset: rcUse.key, from: rcFrom, to: rcTo,
+              placement: { x: entry?.placeX ?? entry?.x ?? 960, y: entry?.y ?? S.groundY, height: entry?.h ?? 750, anchor: 'bottom-center', flipX: Boolean(rcFlipX), z: 1 },
+            });
+            rcLayer = layerOf(rcFrom, rcName);
+            hiddenEyeLayers.push(rcLayer);
+          } else if (entry) {
+            rcLayer = (entry.pieces.find(pc => rcFrom >= pc.from && rcFrom < pc.to) ?? entry.pieces[0]).layer;
+          }
+          if (!rcLayer) {
+            planWarnings.push(`${cutLabel}: reactionCorner bị bỏ vì không tạo được layer cho "${rc.who}"`);
+          } else {
+            effects.push({
+              id: `${plan.id}-${beat.id}-c${ci}-reactioncorner`,
+              kind: 'reactionCorner',
+              who: rc.who,
+              layerId: rcLayer,
+              corner,
+              style: rc.style ?? 'comic',
+              flipX: Boolean(rcFlipX),
+              ...(rc.label?.trim() ? { label: rc.label.trim() } : {}),
+              ...(rc.accent ? { accent: rc.accent } : gradeByWho.get(rc.who)?.rimLight ? { accent: gradeByWho.get(rc.who).rimLight.replace(/,\s*[\d.]+\)\s*$/, ', 0.95)') } : {}),
+              from: rcFrom,
+              to: rcTo,
+              z: 8935,
+            });
+          }
+        }
+      }
       if (cut.portalGlow) {
         const pg = cut.portalGlow === true ? {} : cut.portalGlow;
-        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-portalglow`, kind: 'portalGlow', x: pg.x ?? 960, y: pg.y ?? 540, color: pg.color ?? '#38bdf8', size: pg.size ?? 620, opacity: pg.opacity ?? 0.85, from, to, z: 90 });
+        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-portalglow`, kind: 'portalGlow', x: px(pg.x ?? 960), y: py(pg.y ?? 540), color: pg.color ?? '#38bdf8', size: pg.size ?? 620, opacity: pg.opacity ?? 0.85, from, to, z: 90 });
+      }
+      for (const [si, sw] of (cut.swarm ? [cut.swarm].flat() : []).entries()) {
+        const host = sw.who ? cutActorLayers.find(a => a.who === sw.who && !a.isOtsShoulder) : null;
+        if (sw.who && !host) fail(`${cutLabel}: swarm của "${sw.who}" nhưng nhân vật này không đứng trong cut`);
+        const body = host ? { x: host.x, y: host.y - host.h * 0.47 } : sw;
+        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-swarm${si || ''}`, kind: 'swarm', mode: sw.mode, x: px(body.x), y: py(body.y), targets: (sw.targets ?? SWARM_EXITS).map(([x, y]) => [px(x), py(y)]), size: (sw.size ?? 1) * (locked ? view.s : 1), ...(sw.count !== undefined ? { count: sw.count } : {}), ...(sw.progress ? { progress: sw.progress } : {}), from, to, z: sw.layer === 'behind' ? 92 : 8380 });
       }
       if (cut.halftone) {
         const ht = cut.halftone === true ? {} : cut.halftone;
@@ -1463,9 +1021,70 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
         const mSpec = typeof cut.mood === 'string' ? { type: cut.mood } : cut.mood;
         effects.push({ id: `${plan.id}-${beat.id}-c${ci}-mood`, kind: 'mood', preset: mSpec.type, opacity: mSpec.opacity ?? 1, from, to, z: 8200 });
       }
+      if (cut.backdrop) {
+        const bp = typeof cut.backdrop === 'string' ? { preset: cut.backdrop } : cut.backdrop;
+        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-backdrop`, kind: 'backdrop', preset: bp.preset, from, to, z: 80 });
+      }
+      if (cut.mangaPanels?.length) {
+        cut.mangaPanels.forEach((mp, mi) => {
+          const mpFrom = from + Math.round(cut.frames * (mp.atRatio ?? 0));
+          const mpTo = mp.durationFrames ? Math.min(to, mpFrom + mp.durationFrames) : to;
+          if (mpTo - mpFrom < 6) return;
+          const mpUse = resolved.uses.find(u => u.beat === bi && (u.cut ?? 0) === ci && u.who === mp.who && u.step === 'mp' + mi);
+          if (!mpUse) return;
+          const mpName = `${beat.cuts ? `b${bi}c${ci}` : `b${bi}`}-mp${mi}-${mp.who}`;
+          commands.push({ op: 'add-character', id: mpName, asset: mpUse.key, from: mpFrom, to: mpTo, placement: { x: 960, y: 960, height: 750, anchor: 'bottom-center', flipX: Boolean(mp.flipX), z: 1 } });
+          const mpLayer = layerOf(mpFrom, mpName);
+          hiddenEyeLayers.push(mpLayer);
+          effects.push({
+            id: `${plan.id}-${beat.id}-c${ci}-mangapanel-${mi}`, kind: 'mangaPanel', index: mi,
+            who: mp.who, layerId: mpLayer, side: mp.side ?? (mi % 2 === 0 ? 'left' : 'right'),
+            slant: mp.slant ?? (mi % 2 === 0 ? 7 : -7), backdrop: mp.backdrop ?? (mi % 2 === 0 ? 'speed-blue' : 'speed-crimson'),
+            enter: mp.enter ?? (mi % 2 === 0 ? 'slam-left' : 'slam-right'), label: mp.label ?? null, badge: mp.badge ?? null,
+            strike: Boolean(mp.strike), flipX: Boolean(mp.flipX), from: mpFrom, to: mpTo, z: 8920 + mi,
+          });
+        });
+      }
+      if (cut.hitstop) {
+        const hs = cut.hitstop === true ? {} : cut.hitstop;
+        const hFrom = from + Math.round(cut.frames * (hs.atRatio ?? 0.25));
+        const hFrames = Math.min(hs.frames ?? 3, Math.max(2, to - hFrom - 2));
+        if (to - hFrom >= 6) {
+          effects.push({
+            id: `${plan.id}-${beat.id}-c${ci}-hitstop`, kind: 'hitstop',
+            hitFrom: hFrom, hitFrames: hFrames, zoom: hs.zoom ?? 1.09, flash: hs.flash ?? 'bw', shake: hs.shake ?? 24,
+            from: hFrom, to: Math.min(to, hFrom + hFrames + 12), z: 28000,
+          });
+        }
+      }
+      if (cut.popText) {
+        const pt = typeof cut.popText === 'string' ? { text: cut.popText } : cut.popText;
+        const pFrom = from + Math.round(cut.frames * (pt.atRatio ?? 0));
+        const pTo = pt.frames ? Math.min(to, pFrom + pt.frames) : to;
+        if (pTo - pFrom >= 6) {
+          effects.push({
+            id: `${plan.id}-${beat.id}-c${ci}-poptext`, kind: 'popText',
+            text: pt.text, subtext: pt.subtext ?? null, color: pt.color ?? 'gold',
+            at: pt.at ?? 'top-right', rotate: pt.rotate ?? -6,
+            from: pFrom, to: pTo, z: 9600,
+          });
+        }
+      }
+      if (cut.lottieFx) {
+        const lf = typeof cut.lottieFx === 'string' ? { preset: cut.lottieFx } : cut.lottieFx;
+        const lFrom = from + Math.round(cut.frames * (lf.atRatio ?? 0));
+        const lTo = Math.min(to, lFrom + (lf.frames ?? 24));
+        if (lTo - lFrom >= 6) {
+          effects.push({
+            id: `${plan.id}-${beat.id}-c${ci}-lottiefx`, kind: 'lottieFx',
+            preset: lf.preset ?? 'burst', x: lf.x ?? 960, y: lf.y ?? 480, size: lf.size ?? 720,
+            from: lFrom, to: lTo, z: 8750,
+          });
+        }
+      }
       if (cut.lighting) {
         const lg = typeof cut.lighting === 'string' ? { type: cut.lighting } : cut.lighting;
-        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-lighting`, kind: 'lighting', preset: lg.type, ...(lg.x !== undefined ? { x: lg.x } : {}), ...(lg.y !== undefined ? { y: lg.y } : {}), ...(lg.radius !== undefined ? { radius: lg.radius } : {}), ...(lg.color !== undefined ? { color: lg.color } : {}), intensity: lg.intensity ?? 1, ...(lg.darkness !== undefined ? { darkness: lg.darkness } : {}), from, to, z: 8250 });
+        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-lighting`, kind: 'lighting', preset: lg.type, ...(lg.x !== undefined ? { x: px(lg.x) } : {}), ...(lg.y !== undefined ? { y: py(lg.y) } : {}), ...(lg.radius !== undefined ? { radius: ps(lg.radius) } : {}), ...(lg.color !== undefined ? { color: lg.color } : {}), intensity: lg.intensity ?? 1, ...(lg.darkness !== undefined ? { darkness: lg.darkness } : {}), from, to, z: 8250 });
       }
       if (cut.particles) {
         const pSpec = typeof cut.particles === 'string' ? { type: cut.particles } : cut.particles;
@@ -1493,11 +1112,11 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
       }
       if (cut.letterbox) {
         const lb = cut.letterbox === true ? {} : cut.letterbox;
-        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-letterbox`, kind: 'letterbox', height: lb.height ?? 8, from, to, z: 8800 });
+        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-letterbox`, kind: 'letterbox', height: lb.height ?? 8, ...(lb.hold ? { hold: true } : {}), from, to, z: 8800 });
       }
       if (cut.splitPanel) {
         const sp = cut.splitPanel === true ? {} : cut.splitPanel;
-        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-split`, kind: 'splitPanel', slant: sp.slant ?? 9, gutter: sp.gutter ?? 14, ...(sp.leftTint ? { leftTint: sp.leftTint } : {}), ...(sp.rightTint ? { rightTint: sp.rightTint } : {}), ...(sp.borderColor ? { borderColor: sp.borderColor } : {}), ...(sp.accentColor ? { accentColor: sp.accentColor } : {}), from, to, z: 8850 });
+        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-split`, kind: 'splitPanel', slant: sp.slant ?? 9, gutter: sp.gutter ?? 14, ...(sp.jagged ? { jagged: true } : {}), ...(sp.leftTint ? { leftTint: sp.leftTint } : {}), ...(sp.rightTint ? { rightTint: sp.rightTint } : {}), ...(sp.borderColor ? { borderColor: sp.borderColor } : {}), ...(sp.accentColor ? { accentColor: sp.accentColor } : {}), from, to, z: 8850 });
       }
       if (cut.sfxText) {
         const sx = typeof cut.sfxText === 'string' ? { text: cut.sfxText } : cut.sfxText;
@@ -1522,7 +1141,32 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
         const fTo = Math.min(to, fFrom + (fSpec.frames ?? 3));
         effects.push({ id: `${plan.id}-${beat.id}-c${ci}-flash`, kind: 'flash', color: fSpec.color ?? 'white', from: fFrom, to: fTo, z: 25000 });
       }
-      const cutStage = { ci, from, to, cutActorLayers, cutPropPlacements, otsShoulderSide, focusSet, cut };
+      if (cut.slashWave) {
+        const sw = typeof cut.slashWave === 'string' ? { style: cut.slashWave } : cut.slashWave;
+        const swFrom = from + Math.min(sw.at ?? 0, Math.max(0, cut.frames - 4));
+        const swTo = Math.min(to, swFrom + (sw.frames ?? 18));
+        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-slashwave`, kind: 'slashWave', style: sw.style ?? 'diagonal-slash', color: sw.color ?? 'crimson', x: sw.x ?? 960, y: sw.y ?? 540, ...(sw.angle !== undefined ? { angle: sw.angle } : {}), from: swFrom, to: swTo, z: 8740 });
+      }
+      if (cut.beatPulse) {
+        const bp = cut.beatPulse === true ? {} : typeof cut.beatPulse === 'string' ? { color: cut.beatPulse } : cut.beatPulse;
+        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-beatpulse`, kind: 'beatPulse', color: bp.color ?? 'crimson', interval: bp.interval ?? 15, intensity: bp.intensity ?? 0.85, style: bp.style ?? 'edge-glow', from, to, z: 8360 });
+      }
+      if (cut.beatPunch) {
+        const { hits, ...look } = cut.beatPunch;
+        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-beatpunch`, kind: 'beatPunch', ...look, hits: hits.map(h => Array.isArray(h) ? [from + h[0], h[1]] : [from + h, 1]), from, to, z: 1 });
+      }
+      if (cut.titleCard) {
+        const tc = cut.titleCard;
+        const tcFrom = from + Math.min(tc.at ?? 0, Math.max(0, cut.frames - 6));
+        const tcTo = tc.frames ? Math.min(to, tcFrom + tc.frames) : to;
+        effects.push({ id: `${plan.id}-${beat.id}-c${ci}-titlecard`, kind: 'titleCard', style: tc.style ?? 'hero-title', title: tc.title, ...(tc.subtitle !== undefined ? { subtitle: tc.subtitle } : {}), ...(tc.kicker !== undefined ? { kicker: tc.kicker } : {}), theme: tc.theme ?? 'crimson', ...(tc.side !== undefined ? { side: tc.side } : {}), ...(tc.y !== undefined ? { y: tc.y } : {}), ...(tc.crest !== undefined ? { crest: tc.crest } : {}), from: tcFrom, to: tcTo, z: 9350 });
+      }
+      const inView = e => e.x > -60 && e.x < 1980;
+      const cutStage = {
+        ci, from, to, otsShoulderSide, focusSet, cut,
+        cutActorLayers: locked ? cutActorLayers.map(a => ({ ...a, x: px(a.x), y: py(a.y), h: ps(a.h) })).filter(inView) : cutActorLayers,
+        cutPropPlacements: locked ? cutPropPlacements.map(p => ({ ...p, x: px(p.x), y: py(p.y), h: ps(p.h) })) : cutPropPlacements,
+      };
       beatCutStages.push(cutStage);
       if (speechSpec) {
         emitSpeechPanels({
@@ -1544,7 +1188,8 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
         }
         const start = from + Math.min(fx.at ?? 0, cut.frames - 3), end = Math.min(to, start + (fx.frames ?? 10)), name = beat.cuts ? `b${bi}c${ci}-fx${i}` : `b${bi}-fx${i}`;
         const span = end - start, outFrames = Math.max(0, Math.min(6, span - 3)), inFrames = Math.max(0, Math.min(2, span - outFrames - 1));
-        const fxPlacement = fx.layer ? { ...(fx.placement ?? {}), z: fx.layer === 'behind' ? 80 : 200 } : fx.placement;
+        const fp = fx.placement, placed = locked && fp ? { ...fp, ...(Number.isFinite(fp.x) ? { x: px(fp.x) } : {}), ...(Number.isFinite(fp.y) ? { y: py(fp.y) } : {}), ...(Number.isFinite(fp.height) ? { height: ps(fp.height) } : {}) } : fp;
+        const fxPlacement = fx.layer ? { ...(placed ?? {}), z: fx.layer === 'behind' ? 80 : 200 } : placed;
         commands.push({ op: 'effect', id: name, asset: resolved.effects[fx.effect], from: start, to: end, inFrames, outFrames, ...(fxPlacement ? { placement: fxPlacement } : {}) });
         beatLayerIds.add(layerOf(start, name)); lines.push('fx: ' + fx.effect);
       });
@@ -1561,7 +1206,7 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
     }
 
     beats.push({
-      id: beat.id, quote: beat.quote, actor: [...actorSet].join(', ') || '(không có nhân vật)', action: beat.action ?? (lines.join(' · ') || 'cảnh trống'),
+      id: beat.id, quote: beat.quote, actor: [...actorSet].join(', ') || '(không có nhân vật)', action: beat.action ?? ([...new Set(lines)].join(' · ').slice(0, 1000) || 'cảnh trống'),
       ...(beat.before ? { before: beat.before } : {}), ...(beat.after ? { after: beat.after } : {}), from: beatFrom, to: beatTo, layerIds: [...beatLayerIds], review: { status: 'pending' }
     });
   });
@@ -1578,9 +1223,25 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
     }
   }
 
+  for (const id of hiddenEyeLayers) {
+    const layer = document.layers[id];
+    if (layer) { layer.base ??= {}; layer.base.opacity = 0; }
+  }
+
   for (const m of actorMotions) {
-    const layer = document.layers[m.layer];
-    if (layer) applyActorMotion(layer, m.motion, m.from, m.to, m.flipX, m.x);
+    for (const id of [m.layer, ...(m.also ?? [])]) {
+      const layer = document.layers[id];
+      if (layer) applyActorMotion(layer, m.motion, m.from, m.to, m.flipX, m.x, m.locked);
+    }
+  }
+
+  // Attached props (a held item, blood, a wound) are real children of the character layer: they inherit its walk, tilt,
+  // nod and breathing. parentInverse cancels the holder's upright rest placement, which is what the anchor was read from.
+  for (const hp of heldProps) {
+    const prop = document.layers[hp.layer], holder = document.layers[hp.holderLayer];
+    if (!prop || !holder) continue;
+    prop.parentId = hp.holderLayer;
+    prop.parentInverse = inverse(worldMatrix({ rest: { asset: holder.asset, base: { ...holder.base, rotation: 0 } } }, 'rest', holder.asset.from));
   }
 
   for (const pe of propEnters) {
@@ -1617,7 +1278,7 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
           const decay = f === shTo ? 0 : Math.pow(1 - p, 1.5);
           const dx = Math.round(Math.sin(p * Math.PI * 10 + 0.9) * amp * decay);
           const dy = Math.round(Math.cos(p * Math.PI * 7.5 + 0.4) * amp * 0.65 * decay);
-          const punchScale = Math.min(1.5, +(bs + 0.03 * decay).toFixed(4));
+          const punchScale = +Math.max(bs, Math.min(1.5, bs + 0.03 * decay)).toFixed(4);
           keyMaps.x.set(f, { frame: f, value: bx + dx, easing: 'linear' });
           keyMaps.y.set(f, { frame: f, value: by + dy, easing: 'linear' });
           keyMaps.scale.set(f, { frame: f, value: punchScale, easing: 'linear' });
@@ -1632,22 +1293,33 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
       }
     }
     const camKeys = Object.fromEntries(['x', 'y', 'scale'].map(f => [f, [...keyMaps[f].values()].sort((a, b) => a.frame - b.frame)]));
-    bgLayer.depth = stageFor(seg.name).parallax.bg;
+    // flatCamera: every layer follows the camera exactly (no parallax drift between background, props and actors).
+    // Angle shots (reverse/ots/hero-low) are framed in screen space: under flatCamera they also get depth 1, and their
+    // parentInverse cancels the camera state at the layer's first frame, so they keep their framing yet move with any
+    // camera change inside the cut instead of sliding against the background.
+    const flat = plan.flatCamera === true || plan.lockedStage === true;
+    bgLayer.depth = flat ? 1 : stageFor(seg.name).parallax.bg;
     bgLayer.camera = { enabled: true, base: { x: 0, y: 0, scale: 1 }, keys: camKeys };
     validateParallax(bgLayer);
     for (const { layer, depthKey, parallax, customDepth } of seg.actors) {
       const actorLayer = document.layers[layer];
       if (actorLayer) {
+        const from = actorLayer.asset.from;
         actorLayer.parentId = seg.layerId;
-        actorLayer.parentInverse = inverse(worldMatrix(document.layers, seg.layerId, actorLayer.asset.from));
-        actorLayer.depth = customDepth ?? parallax[depthKey] ?? 1;
+        if (flat && customDepth !== undefined) {
+          actorLayer.depth = 1;
+          actorLayer.parentInverse = inverse(multiply(parallaxMatrix(document.layers, layer, from), worldMatrix(document.layers, seg.layerId, from)));
+        } else {
+          actorLayer.parentInverse = inverse(worldMatrix(document.layers, seg.layerId, from));
+          actorLayer.depth = customDepth ?? (flat ? 1 : parallax[depthKey] ?? 1);
+        }
         validateParallax(actorLayer);
       }
     }
   }
 
   validateDocument(document, duration);
-  const subtitleCues = (cues.length ? cues : beats).map((entry, bi) => {
+  const subtitleCues = plan.hideSubtitles === true ? [] : (cues.length ? cues : beats).map((entry, bi) => {
     const b = plan.beats[bi];
     const beatSp = typeof b?.speech === 'object' ? b.speech : null;
     const cutSp = (b?.cuts ?? []).map(c => (typeof c.speech === 'object' ? c.speech : null)).find(Boolean) ?? null;
@@ -1672,67 +1344,24 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
       ...(audioTracks.length ? { audioTracks } : {}),
       ...(panels.length ? { panels } : {}),
       ...(effects.length ? { effects } : {}),
+      ...(polish.length ? { polish } : {}),
       shots: flatCuts.map(fc => ({ from: fc.from, to: fc.to, label: fc.beat.cuts ? `${fc.beat.id}.${fc.ci + 1}` : fc.beat.id })),
       scenePlan: { version: PLAN_VERSION, digest: planDigest(plan), timingMode, plan: structuredClone(plan) },
     },
     document,
     warnings: [...built.warnings, ...planWarnings],
+    authoringOps: commands.length,
   };
 }
 
 /** Both phases with injected catalog, timing resolver, audio presets and prepare function. */
 export async function buildScene(plan, { catalog, prepareSelections, prepareAudio, prepareAudioPreset: customAudioPreset, mediaDirectory, stage, registry, translations }) {
   validatePlan(plan);
-  const timed = plan.timing ? await resolvePlanTiming(plan, { prepareAudio }) : { plan, cues: [], timingMode: 'draft' };
-  const fps = timed.plan.timing?.fps ?? 30;
-  const totalDuration = timed.plan.beats.reduce((n, b) => n + b.frames, 0);
-  const prepAudio = customAudioPreset ?? prepareAudioPreset;
-  const audioTracks = [];
-  if (timed.plan.bgm) {
-    const bSpec = typeof timed.plan.bgm === 'string' ? { preset: timed.plan.bgm } : timed.plan.bgm;
-    const prepared = await prepAudio(bSpec.preset, { kind: 'bgm', mediaDirectory });
-    audioTracks.push({
-      id: `${plan.id}-bgm`,
-      role: 'bgm',
-      preset: bSpec.preset,
-      from: 0,
-      to: totalDuration,
-      publicPath: prepared.publicPath,
-      ...(prepared.contentHash ? { contentHash: prepared.contentHash } : {}),
-      volume: bSpec.volume ?? BGM_DEFAULT_VOLUME,
-      duckVolume: bSpec.duckVolume ?? BGM_DEFAULT_DUCK_VOLUME,
-      fadeIn: bSpec.fadeIn ?? 12,
-      fadeOut: bSpec.fadeOut ?? 18,
-    });
-  }
-  let cursor = 0;
-  for (let bi = 0; bi < timed.plan.beats.length; bi++) {
-    const beat = timed.plan.beats[bi];
-    const cuts = expandBeatCuts(beat);
-    for (let ci = 0; ci < cuts.length; ci++) {
-      const cut = cuts[ci], from = cursor; cursor += cut.frames;
-      if (cut.sfx) {
-        const list = Array.isArray(cut.sfx) ? cut.sfx : [cut.sfx];
-        for (let si = 0; si < list.length; si++) {
-          const sSpec = typeof list[si] === 'string' ? { preset: list[si] } : list[si];
-          const prepared = await prepAudio(sSpec.preset, { kind: 'sfx', mediaDirectory });
-          const sFrom = from + Math.min(sSpec.at ?? 0, Math.max(0, cut.frames - 3));
-          const sDurFrames = Math.max(12, Math.ceil((prepared.durationSec ?? 1.5) * fps));
-          const sTo = Math.min(totalDuration, sFrom + sDurFrames);
-          audioTracks.push({
-            id: `${plan.id}-b${bi}-c${ci}-sfx${si}`,
-            role: 'sfx',
-            preset: sSpec.preset,
-            from: sFrom,
-            to: sTo,
-            publicPath: prepared.publicPath,
-            ...(prepared.contentHash ? { contentHash: prepared.contentHash } : {}),
-            volume: sSpec.volume ?? SFX_DEFAULT_VOLUMES[sSpec.preset] ?? 0.85,
-          });
-        }
-      }
-    }
-  }
-  const resolved = resolvePlan(timed.plan, catalog, { translations }), selections = await prepareSelections(resolved.requests);
+  const timed = plan.timing ? await resolvePlanTiming(plan, { prepareAudio, ...(mediaDirectory ? { mediaDirectory } : {}) }) : { plan, cues: [], timingMode: 'draft' };
+  const audioTracks = await buildAudioTracks(timed.plan, { ...(customAudioPreset ? { prepareAudioPreset: customAudioPreset } : {}), mediaDirectory });
+  const resolved = resolvePlan(timed.plan, catalog, { translations, ...(registry ? { registry } : {}) }), selections = {};
+  // Bộ chọn tài nguyên nhận tối đa 50 mục mỗi lượt: cảnh nhiều tài nguyên được chia thành nhiều lượt.
+  const requestList = Object.entries(resolved.requests);
+  for (let i = 0; i < Math.max(1, requestList.length); i += 50) Object.assign(selections, await prepareSelections(Object.fromEntries(requestList.slice(i, i + 50))));
   return { ...compilePlan(timed.plan, resolved, selections, { stage, registry, cues: timed.cues, timingMode: timed.timingMode, audioTracks }), resolved, timingMode: timed.timingMode };
 }

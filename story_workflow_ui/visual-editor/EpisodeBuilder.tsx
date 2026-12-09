@@ -17,7 +17,7 @@ const noop=()=>{};
 function EpisodeScenePreview({scene}:any){
  const inputProps=useMemo(()=>({scene:scene.id,document:scene.document,register:noop,unregister:noop}),[scene]);
  installCompositionProject({scenes:[scene]});
- return <div className="episode-preview" role="region" aria-label={'Xem trước cảnh '+scene.title}><ErrorBoundary label="xem trước cảnh" resetKey={scene.id+':'+scene.document.revision}><Player key={scene.id+':'+scene.document.revision} component={Composition} inputProps={inputProps} durationInFrames={scene.duration} compositionWidth={1920} compositionHeight={1080} fps={30} controls style={{width:'100%'}}/></ErrorBoundary></div>;
+ return <div className="episode-preview" role="region" aria-label={'Xem trước cảnh '+scene.title}><ErrorBoundary label="xem trước cảnh" resetKey={scene.id+':'+scene.document.revision}><Player numberOfSharedAudioTags={16} key={scene.id+':'+scene.document.revision} component={Composition} inputProps={inputProps} durationInFrames={scene.duration} compositionWidth={1920} compositionHeight={1080} fps={30} controls style={{width:'100%'}}/></ErrorBoundary></div>;
 }
 
 export function EpisodeBuilder({open,projectId,onClose,onEdit,onFilm,onChanged}:any){

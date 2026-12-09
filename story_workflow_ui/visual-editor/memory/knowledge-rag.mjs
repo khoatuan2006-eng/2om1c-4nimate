@@ -10,18 +10,23 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import { episodePaths, fail, loadSeriesBible, nowIso, runCli } from '../pipeline/common.mjs';
+import { episodePaths, fail, loadSeriesBible, nowIso, runCli, writeJson } from '../pipeline/common.mjs';
 
 export const WORKSPACE_ROOT = resolve(import.meta.dirname, '../../..');
 export const DEFAULT_FEEDBACK_FILE = join(WORKSPACE_ROOT, 'creative-memory/feedback.json');
 export const DEFAULT_AUDIO_MANIFEST = resolve(import.meta.dirname, '../../audio-library/manifest.json');
 export const DEFAULT_CRAFT_FILE = join(import.meta.dirname, 'jianbiqiji-craft.json');
+export const DEFAULT_FOLEY_TAGS_FILE = join(import.meta.dirname, 'foley-vi-tags.json');
+export const DEFAULT_ANTI_PATTERNS_FILE = join(import.meta.dirname, 'anti-patterns.json');
 export const RAG_TIERS = Object.freeze(['continuity', 'creative', 'capability']);
 
 const STOPWORDS = new Set([
   'la', 'va', 'cua', 'cho', 'trong', 'ngoai', 'voi', 'mot', 'nhung', 'cac', 'nay', 'kia', 'do', 'thi',
   'da', 'dang', 'se', 'khong', 'chua', 'duoc', 'bi', 'tu', 'den', 'tai', 'o', 've', 'ra', 'vao', 'len',
   'xuong', 'the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'nhu', 'khi', 'sau', 'truoc',
+  'chi', 'con', 'van', 'lai', 'cung', 'moi', 'hai', 'phai', 'dau', 'sao', 'nguoi', 'ma', 'roi', 'het',
+  'de', 'theo', 'giua', 'duoi', 'tren', 'phia', 'cang', 'noi', 'hon', 'nhat', 'qua', 'minh', 'cau',
+  'toi', 'anh', 'em', 'ong', 'ba', 'han', 'ta', 'ho',
 ]);
 
 export const foldText = t => String(t ?? '')
@@ -59,7 +64,7 @@ export function cosineSimilarity(a, b) {
 }
 
 /** Build a safe FTS5 OR-query from arbitrary Vietnamese/English text (never throws syntax error). */
-export function buildFtsQuery(text, { maxTerms = 14 } = {}) {
+export function buildFtsQuery(text, { maxTerms = 64 } = {}) {
   const folded = foldText(text);
   const rawTokens = folded.match(/[a-z0-9_]{2,}/g) ?? [];
   const unique = [];
@@ -155,13 +160,16 @@ export const CORE_CAPABILITIES = Object.freeze([
   { id: 'angle:hero-low', category: 'angle', title: 'angle: "hero-low"', body: 'Góc thấp hất lên tôn dáng nhân vật uy nghiêm, áp đảo hoặc kiên định.', tags: ['angle', 'power', 'hero', 'crowd'] },
   { id: 'motion:leap-out', category: 'actor-motion', title: 'motion: "leap-out-left|right" / "drop-in"', body: 'Nhân vật nhảy lao khỏi khung hoặc đáp xuống đất trực tiếp trên sprite PSD gốc.', tags: ['motion', 'action', 'jump', 'nhay', 'lao'] },
   { id: 'motion:walk-in', category: 'actor-motion', title: 'motion: "walk-in-left|right" / "step-in"', body: 'Bước vào khung hình hoặc tiến một bước áp sát khi đối thoại.', tags: ['motion', 'walk', 'buoc', 'step'] },
-  { id: 'motion:recoil', category: 'actor-motion', title: 'motion: "recoil" / "tremble" / "sigh" / "nod" / "shake"', body: 'Diễn xuất tại chỗ khớp lời kể: giật lùi, run sợ, thở dài, gật hoặc lắc đầu.', tags: ['motion', 'acting', 'so', 'run', 'tho dai', 'gat', 'lac'] },
+  { id: 'motion:recoil', category: 'actor-motion', title: 'motion: "recoil" / "jump-shock" / "lean-in" / "slump" / "tremble" / "sigh" / "nod" / "shake"', body: 'Diễn xuất 1-shot tại chỗ khớp lời kể: giật nảy sửng sốt (jump-shock), nghiêng áp sát (lean-in), sụm vai thất thần (slump), giật lùi, run sợ, thở dài, gật hoặc lắc đầu.', tags: ['motion', 'acting', 'so', 'run', 'tho dai', 'gat', 'lac', 'jump-shock', 'lean-in', 'slump', 'sung sot', 'ap sat', 'sum vai'] },
   { id: 'fx:eyeCut', category: 'fx', title: 'cut.eyeCut', body: 'Khung cắt mắt kiểu manga trượt vào ở khoảnh khắc bừng tỉnh hoặc quyết tâm.', tags: ['fx', 'manga', 'eye', 'mat', 'cao trao'] },
+  { id: 'fx:reactionCorner', category: 'fx', title: 'cut.reactionCorner', body: 'Ô phản ứng góc màn hình (picture-in-picture) hiện cận mặt nhân vật nghe hoặc nhân vật ngoài khung mà không cắt mạch hành động chính; hỗ trợ corner/style/face/label.', tags: ['fx', 'reaction', 'corner', 'pip', 'phan ung', 'bieu cam', 'jianbiqiji'] },
   { id: 'fx:focusRack', category: 'fx', title: 'cut.focusRack', body: 'Chuyển nét DoF từ nhân vật A sang B trong cùng một cú máy.', tags: ['fx', 'dof', 'focus', 'dialogue'] },
   { id: 'fx:splitPanel', category: 'fx', title: 'splitPanel: true', body: 'Chia đôi khung chéo đối đầu hai phe kiểu manga.', tags: ['fx', 'confrontation', 'doi dau', 'manga'] },
   { id: 'fx:impactFrame', category: 'fx', title: 'impactFrame: "bw"|"invert"|"crimson"', body: 'Chớp 2 frame tương phản mạnh khi đòn đánh hoặc biến cố va chạm.', tags: ['fx', 'impact', 'action', 'va cham'] },
   { id: 'fx:flashback', category: 'mood', title: 'mood: "flashback" | "flashback-cold"', body: 'Bộ lọc ký ức sepia ấm (hoài niệm) hoặc xanh thép lạnh (cô lập/tổn thương).', tags: ['mood', 'memory', 'hoi uc', 'ky uc', 'qua khu'] },
   { id: 'fx:propAttach', category: 'staging', title: 'prop.attach { who, point }', body: 'Gắn đạo cụ cầm tay, mắt, đầu, ngực hoặc vết thương làm layer con theo mọi chuyển động [C4].', tags: ['prop', 'attach', 'hand', 'eye', 'chest', 'dao cu'] },
+  { id: 'comp:prop-grade', category: 'compositing', title: 'prop.ambientGrade / prop.contactShadow', body: 'Đạo cụ tự hòa sắc đồng nhất theo ánh sáng bối cảnh (prop attach kế thừa người cầm); đặt ambientGrade: false cho vật phát sáng, contactShadow: true cho đạo cụ đặt trên nền.', tags: ['compositing', 'prop', 'ambientGrade', 'contactShadow', 'hoa sac', 'dao cu', 'light'] },
+  { id: 'comp:depth-atmosphere', category: 'compositing', title: 'depth: "near" | "mid" | "far"', body: 'Tự phân tách chiều sâu khí quyển (giảm nhẹ contrast/saturate, hòa tint nền cho mid/far) và tầng Z đa lớp cho nhân vật + đạo cụ, luôn giữ opacity: 1 đúng luật C1.', tags: ['compositing', 'depth', 'atmosphere', 'near', 'mid', 'far', 'chieu sau', 'da lop'] },
   { id: 'fx:swarm', category: 'fx', title: 'swarm { mode, who }', body: 'Đàn bọ chấm đen chuyển động sống (scatter, gather, tornado, burst, rope, wall).', tags: ['swarm', 'shino', 'bo', 'fx'] },
 ]);
 
@@ -286,8 +294,15 @@ export function indexSeriesContinuity(db, { series, seriesDir, seriesBible }) {
   return count;
 }
 
-/** Tier 2: Index creative-memory/feedback.json, Jianbiqiji directing craft cards, and completed directing patterns. */
-export function indexCreativeMemory(db, { series = '', feedbackFile = DEFAULT_FEEDBACK_FILE, craftFile = DEFAULT_CRAFT_FILE, seriesDir } = {}) {
+/** Tier 2: Index creative-memory/feedback.json, Jianbiqiji craft, anti-patterns, gold snippets, and completed scenes. */
+export function indexCreativeMemory(db, {
+  series = '',
+  feedbackFile = DEFAULT_FEEDBACK_FILE,
+  craftFile = DEFAULT_CRAFT_FILE,
+  antiPatternsFile = DEFAULT_ANTI_PATTERNS_FILE,
+  goldSnippetsFile,
+  seriesDir,
+} = {}) {
   let count = 0;
   const craftItems = tryReadJson(craftFile, []);
   for (const card of Array.isArray(craftItems) ? craftItems : []) {
@@ -301,6 +316,39 @@ export function indexCreativeMemory(db, { series = '', feedbackFile = DEFAULT_FE
       body: card.body,
       tags: ['craft', card.pattern ?? '', ...(card.tags ?? [])].filter(Boolean),
       metadata: card,
+    });
+    count++;
+  }
+  const antiItems = tryReadJson(antiPatternsFile, []);
+  for (const ap of Array.isArray(antiItems) ? antiItems : []) {
+    if (!ap?.id || !ap?.body) continue;
+    upsertDocument(db, {
+      id: `creative:anti:${ap.id}`,
+      tier: 'creative',
+      series,
+      category: 'anti-pattern',
+      title: ap.title,
+      body: ap.body,
+      tags: ['anti-pattern', ap.ruleId ?? '', ...(ap.tags ?? [])].filter(Boolean),
+      metadata: ap,
+    });
+    count++;
+  }
+  const goldPath = goldSnippetsFile ?? (seriesDir ? join(seriesDir, 'gold-snippets.json') : null);
+  const goldItems = tryReadJson(goldPath, []);
+  for (const g of Array.isArray(goldItems) ? goldItems : []) {
+    if (!g?.id || !g?.snippet) continue;
+    upsertDocument(db, {
+      id: `creative:gold:${series}:${g.id}`,
+      tier: 'creative',
+      series,
+      episode: g.episode ?? '',
+      scene: g.scene ?? '',
+      category: 'gold-snippet',
+      title: `${g.title} (${g.episode ?? ''}/${g.scene ?? ''}.${g.beat ?? ''})`,
+      body: g.whyGood ?? g.title,
+      tags: ['gold', g.episode ?? '', g.scene ?? '', ...(g.tags ?? [])].filter(Boolean),
+      metadata: { snippet: g.snippet, beat: g.beat, cutIndex: g.cutIndex ?? 0 },
     });
     count++;
   }
@@ -378,8 +426,12 @@ export function indexCreativeMemory(db, { series = '', feedbackFile = DEFAULT_FE
   return count;
 }
 
-/** Tier 3: Index Studio 3022 animations, camera/FX primitives, real audio library, and future tool plugins. */
-export function indexCapabilities(db, { audioManifestFile = DEFAULT_AUDIO_MANIFEST, extraCapabilities = [] } = {}) {
+/** Tier 3: Index Studio 3022 animations, camera/FX primitives, Vietnamese-tagged audio library, and future tool plugins. */
+export function indexCapabilities(db, {
+  audioManifestFile = DEFAULT_AUDIO_MANIFEST,
+  foleyTagsFile = DEFAULT_FOLEY_TAGS_FILE,
+  extraCapabilities = [],
+} = {}) {
   let count = 0;
   for (const cap of [...CORE_CAPABILITIES, ...extraCapabilities]) {
     upsertDocument(db, {
@@ -394,16 +446,19 @@ export function indexCapabilities(db, { audioManifestFile = DEFAULT_AUDIO_MANIFE
     count++;
   }
 
+  const foleyTags = tryReadJson(foleyTagsFile, {});
   const manifest = tryReadJson(audioManifestFile);
   for (const t of manifest?.tracks ?? []) {
     if (!t?.preset) continue;
+    const vi = foleyTags?.[t.preset];
+    const desc = vi?.desc ? `${vi.desc} ` : '';
     upsertDocument(db, {
       id: `cap:audio:${t.kind ?? 'sfx'}:${t.preset}`,
       tier: 'capability',
       category: `audio-${t.kind ?? 'sfx'}`,
       title: `${t.kind ?? 'sfx'}: "${t.preset}"`,
-      body: `Âm thanh thật (${t.kind}, ${Number(t.durationSec ?? 0).toFixed(1)}s) — file ${t.file ?? ''}`,
-      tags: ['audio', t.kind ?? 'sfx', t.preset, t.preset.replace(/-/g, ' '), ...(t.tags ?? [])],
+      body: `${desc}(${t.kind}, ${Number(t.durationSec ?? 0).toFixed(1)}s) — ${t.file ?? ''}`.trim(),
+      tags: ['audio', t.kind ?? 'sfx', t.preset, t.preset.replace(/-/g, ' '), ...(vi?.tags ?? []), ...(t.tags ?? [])],
       metadata: t,
     });
     count++;
@@ -419,6 +474,8 @@ export function queryKnowledge(db, {
   excludeEpisode,
   beforeEpisode,
   cast = [],
+  categories = null,
+  excludeCategories = null,
   limit = 5,
   queryVector = null,
 } = {}) {
@@ -429,6 +486,14 @@ export function queryKnowledge(db, {
   if (series) { filters.push('(d.series = ? OR d.series = \'\')'); params.push(series); }
   if (excludeEpisode) { filters.push('d.episode != ?'); params.push(excludeEpisode); }
   if (beforeNum !== null) { filters.push('(d.episode_num IS NULL OR d.episode_num < ?)'); params.push(beforeNum); }
+  if (Array.isArray(categories) && categories.length) {
+    filters.push(`d.category IN (${categories.map(() => '?').join(',')})`);
+    params.push(...categories);
+  }
+  if (Array.isArray(excludeCategories) && excludeCategories.length) {
+    filters.push(`d.category NOT IN (${excludeCategories.map(() => '?').join(',')})`);
+    params.push(...excludeCategories);
+  }
 
   let rows = [];
   if (ftsQuery) {
@@ -455,7 +520,7 @@ export function queryKnowledge(db, {
 
   const foldedCast = cast.map(foldText).filter(Boolean);
   const scored = rows.map(r => {
-    const bm25Raw = typeof r.rank === 'number' && r.rank < 0 ? Math.min(1, -r.rank / 10) : 0.25;
+    const bm25Raw = typeof r.rank === 'number' && r.rank < 0 ? (-r.rank) / (-r.rank + 10) : 0.25;
     let castBoost = 0;
     if (foldedCast.length) {
       const hay = foldText(`${r.title} ${r.tags}`);
@@ -486,38 +551,189 @@ export function queryKnowledge(db, {
   return scored.slice(0, limit);
 }
 
-/** Convenience helper for Stage 4 `--brief`: retrieves all 3 tiers cleanly and closes DB. */
+function dedupPush(target, list, max) {
+  const seen = new Set(target.map(x => x.id));
+  for (const item of list ?? []) {
+    if (target.length >= max) break;
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    target.push(item);
+  }
+  return target;
+}
+
+/** Convenience helper for Stage 4 `--brief`: retrieves balanced hits across all 3 tiers and closes DB. */
 export function retrieveSceneContext(dbPath, {
   series,
   episode,
   sceneText = '',
   cast = [],
   location = '',
-  limits = { continuity: 5, creative: 3, capability: 8 },
+  excludePresets = [],
+  excludeCategories = [],
+  audioPolicy = null,
+  limits = { continuity: 5, creative: 4, capability: 8 },
   queryVector = null,
 } = {}) {
   if (!dbPath || !existsSync(dbPath)) return null;
   const query = [sceneText, location, ...cast].filter(Boolean).join(' ');
+  const blocked = new Set(excludePresets.map(String));
+  const blockedCategories = new Set(excludeCategories.map(String));
+  if (audioPolicy?.mode === 'voice-sfx-only') {
+    blockedCategories.add('audio-ambience');
+    blockedCategories.add('audio-bgm');
+  }
+  const contLimit = limits.continuity ?? 5;
+  const creativeLimit = limits.creative ?? 4;
+  const capLimit = limits.capability ?? 8;
   const db = openMemoryDb(dbPath, { readonly: true });
   try {
-    return {
-      continuity: queryKnowledge(db, {
-        tier: 'continuity', query, series, excludeEpisode: episode, beforeEpisode: episode, cast, limit: limits.continuity ?? 5, queryVector,
-      }),
-      creative: queryKnowledge(db, {
-        tier: 'creative', query, series, excludeEpisode: episode, cast, limit: limits.creative ?? 3, queryVector,
-      }),
-      capability: queryKnowledge(db, {
-        tier: 'capability', query, limit: limits.capability ?? 8, queryVector,
-      }),
-    };
+    const continuity = queryKnowledge(db, {
+      tier: 'continuity', query, series, excludeEpisode: episode, beforeEpisode: episode, cast, limit: contLimit, queryVector,
+    });
+
+    // Balanced Creative (2e): prevent past authored scenes from crowding out craft & anti-pattern cards.
+    let creative = [];
+    if (creativeLimit >= 3) {
+      const craftQuota = Math.max(1, creativeLimit - 2);
+      const craftHits = queryKnowledge(db, {
+        tier: 'creative', query, series, excludeEpisode: episode, cast: [],
+        categories: ['gold-snippet', 'jianbiqiji-craft', 'feedback'],
+        limit: craftQuota + 2, queryVector,
+      });
+      const antiHits = queryKnowledge(db, {
+        tier: 'creative', query, series, excludeEpisode: episode, cast: [],
+        categories: ['anti-pattern'],
+        limit: 2, queryVector,
+      });
+      const sceneHits = queryKnowledge(db, {
+        tier: 'creative', query, series, excludeEpisode: episode, cast,
+        categories: ['verified-scene', 'authored-scene'],
+        limit: 2, queryVector,
+      });
+      dedupPush(creative, craftHits.slice(0, craftQuota), creativeLimit);
+      dedupPush(creative, antiHits.slice(0, 1), creativeLimit);
+      dedupPush(creative, sceneHits.slice(0, 1), creativeLimit);
+      if (creative.length < creativeLimit) {
+        const general = queryKnowledge(db, {
+          tier: 'creative', query, series, excludeEpisode: episode, cast, limit: creativeLimit + 4, queryVector,
+        });
+        dedupPush(creative, general, creativeLimit);
+      }
+    } else {
+      creative = queryKnowledge(db, {
+        tier: 'creative', query, series, excludeEpisode: episode, cast, limit: creativeLimit, queryVector,
+      });
+    }
+
+    // Balanced Capability (2f): honor audioPolicy & split animation/compositing primitives from audio foley.
+    const audioCats = ['audio-sfx', 'audio-ambience', 'audio-bgm'].filter(c => !blockedCategories.has(c));
+    const toolSlots = Math.floor(capLimit / 2);
+    const audioSlots = capLimit - toolSlots;
+    const toolPool = toolSlots > 0 ? queryKnowledge(db, {
+      tier: 'capability', query,
+      excludeCategories: ['audio-sfx', 'audio-ambience', 'audio-bgm', ...blockedCategories],
+      limit: capLimit + 2, queryVector,
+    }) : [];
+    const rawAudioPool = (audioSlots > 0 && audioCats.length) ? queryKnowledge(db, {
+      tier: 'capability', query,
+      categories: audioCats,
+      limit: capLimit + blocked.size + 4, queryVector,
+    }) : [];
+    const audioPool = blocked.size ? rawAudioPool.filter(h => !blocked.has(h.metadata?.preset)) : rawAudioPool;
+    const capability = [];
+    dedupPush(capability, toolPool.slice(0, toolSlots), capLimit);
+    dedupPush(capability, audioPool.slice(0, audioSlots), capLimit);
+    if (capability.length < capLimit) {
+      dedupPush(capability, toolPool, capLimit);
+      dedupPush(capability, audioPool, capLimit);
+    }
+
+    return { continuity, creative, capability };
   } finally {
     db.close();
   }
 }
 
+/** Save a praised cut from `scenes/<scene>.json` into `gold-snippets.json` and index immediately into `memory.sqlite`. */
+export function saveGoldSnippet({
+  series,
+  episode,
+  scene,
+  beat,
+  cutIndex = 0,
+  title,
+  whyGood,
+  tags = [],
+  root,
+} = {}) {
+  const paths = episodePaths({ series, episode, root });
+  const sceneFile = join(paths.scenesDir, `${scene}.json`);
+  const dir = tryReadJson(sceneFile);
+  if (!dir?.beats?.length) fail(`Không thấy cảnh hợp lệ tại ${sceneFile}`);
+  const beatObj = dir.beats.find(b => b.ref === beat);
+  if (!beatObj) fail(`Không thấy beat "${beat}" trong ${sceneFile}`);
+  const cut = Array.isArray(beatObj.cuts) ? beatObj.cuts[cutIndex] : beatObj;
+  if (!cut) fail(`Không thấy cut[${cutIndex}] trong beat "${beat}" của ${sceneFile}`);
+
+  const id = `${episode}-${scene}-${beat}-c${cutIndex}`;
+  const entry = {
+    id,
+    episode,
+    scene,
+    beat,
+    cutIndex,
+    title: title || `Cut vàng ${episode}/${scene}.${beat}`,
+    whyGood: whyGood || title || 'Mẫu cắt nhịp & diễn xuất đã được khen',
+    tags: Array.isArray(tags) ? tags : String(tags ?? '').split(',').map(s => s.trim()).filter(Boolean),
+    snippet: cut,
+    savedAt: nowIso(),
+  };
+
+  const existing = tryReadJson(paths.seriesGoldSnippets, []);
+  const list = Array.isArray(existing) ? existing.filter(x => x.id !== id) : [];
+  list.push(entry);
+  writeJson(paths.seriesGoldSnippets, list);
+
+  if (existsSync(paths.seriesMemory)) {
+    const db = openMemoryDb(paths.seriesMemory);
+    try {
+      upsertDocument(db, {
+        id: `creative:gold:${series}:${id}`,
+        tier: 'creative',
+        series,
+        episode,
+        scene,
+        category: 'gold-snippet',
+        title: `${entry.title} (${episode}/${scene}.${beat})`,
+        body: entry.whyGood,
+        tags: ['gold', episode, scene, ...entry.tags],
+        metadata: { snippet: entry.snippet, beat, cutIndex },
+      });
+    } finally {
+      db.close();
+    }
+  }
+  return entry;
+}
+
 export async function main({ flags }, { log = console.log } = {}) {
   const paths = episodePaths({ series: flags.series, episode: flags.episode ?? 'ep01', root: flags.root ? resolve(flags.root) : undefined });
+  if (flags['save-gold']) {
+    const entry = saveGoldSnippet({
+      series: flags.series,
+      episode: flags.episode,
+      scene: String(flags.scene ?? ''),
+      beat: String(flags.beat ?? ''),
+      cutIndex: flags.cut !== undefined ? Number(flags.cut) : 0,
+      title: flags.title ? String(flags.title) : undefined,
+      whyGood: flags.why ? String(flags.why) : undefined,
+      tags: flags.tags ? String(flags.tags).split(',').map(s => s.trim()).filter(Boolean) : [],
+      root: flags.root ? resolve(flags.root) : undefined,
+    });
+    log(flags.json ? JSON.stringify(entry, null, 2) : `✓ Đã lưu Cut vàng "${entry.id}" → ${paths.seriesGoldSnippets}`);
+    return entry;
+  }
   if (flags.index) {
     const db = openMemoryDb(paths.seriesMemory);
     try {

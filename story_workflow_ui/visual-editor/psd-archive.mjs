@@ -188,8 +188,9 @@ export async function getPsdThumbnail(id,{archive=getPsdArchive(),thumbDir=defau
   return {bytes:readFileSync(thumbPath),row,thumbPath};
 }
 
-/** Lazily extract a single PSD into Studio's imports/ catalog so scene-plan and Studio UI can use it immediately. */
-export async function extractPsdAsset(id,{type,label,archive=getPsdArchive(),importsRoot=defaultImportsRoot(),python='python',onExtracted}={}){
+/** Lazily extract a single PSD into Studio's imports/ catalog so scene-plan and Studio UI can use it immediately.
+ *  keepCanvas: keep layers at full PSD canvas size (props laid out relative to their frame, e.g. anchored jewellery). */
+export async function extractPsdAsset(id,{type,label,keepCanvas=false,archive=getPsdArchive(),importsRoot=defaultImportsRoot(),python='python',onExtracted}={}){
   archive.ensureScanned();
   const row=archive.get(id);
   if(!row)throw Object.assign(Error('Không tìm thấy PSD trong kho: '+id),{status:404});
@@ -199,6 +200,7 @@ export async function extractPsdAsset(id,{type,label,archive=getPsdArchive(),imp
   const assetId=row.id;
   const {stdout}=await execFileAsync(python,[
     EXTRACT_SCRIPT,'--extract',row.full_path,'--out-root',importsRoot,'--id',assetId,'--type',targetType,'--label',targetLabel,
+    ...(keepCanvas?['--keep-canvas']:[]),
   ],{windowsHide:true,timeout:180000,maxBuffer:10*1024*1024});
   const parsed=JSON.parse(stdout.trim().split(/\r?\n/).at(-1));
   archive.markExtracted(row.id,assetId);

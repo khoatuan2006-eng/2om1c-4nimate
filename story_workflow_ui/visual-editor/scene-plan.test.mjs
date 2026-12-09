@@ -79,3 +79,73 @@ test('stage data can be overridden per location (ground line and slots)',async()
   const base=compilePlan(p,resolved,selections).document.layers['demo/shot-0/op-b0-hero'],moved=compilePlan(p,resolved,selections,{stage:{groundY:900,slots:{left:400}}}).document.layers['demo/shot-0/op-b0-hero'];
   assert.notEqual(moved.base.y,base.base.y);assert.notEqual(moved.base.x,base.base.x);assert.equal(DEFAULT_STAGE.groundY,960);
 });
+
+test('kinetic 2D actor motions (leap-out-right, drop-in, walk-in-left) generate valid keyframes and motionEndX',async()=>{
+  const p=plan({
+    transitions:undefined,
+    beats:[
+      {id:'b1',quote:'Nhảy xuống',frames:45,shot:'medium',actors:[{who:'hero',pose:'逃跑',face:'惊讶',at:'center',motion:'leap-out-right'}]},
+      {id:'b2',quote:'Đáp đất',frames:45,shot:'wide',actors:[{who:'hero',pose:'站立',face:'生气',at:'center',motion:'drop-in'}]},
+      {id:'b3',quote:'Bước tới',frames:45,shot:'wide',actors:[{who:'hero',pose:'站立',face:'惊讶',at:'center',motion:'walk-in-left'}]},
+    ],
+  });
+  const scene=await buildScene(p,{catalog,prepareSelections:prepare}),d=scene.document;
+  assert.doesNotThrow(()=>validateDocument(d,135));
+  const leap=d.layers['demo/shot-0/op-b0-hero'];
+  const drop=d.layers['demo/shot-45/op-b1-hero'];
+  const walk=d.layers['demo/shot-90/op-b2-hero'];
+  assert(leap.keys.x?.length>=4 && leap.keys.y?.length>=4 && leap.keys.rotation?.length>=4 && leap.keys.scale?.length>=4,'leap-out-right animates x/y/rotation/scale');
+  assert(leap.keys.x.at(-1).value > leap.keys.x[0].value,'leap-out-right moves right');
+  assert(leap.keys.y.some(k=>k.value < leap.base.y - 100),'leap-out-right arcs upward first');
+  assert(drop.keys.y?.length>=3 && drop.keys.scale?.length>=3 && drop.keys.rotation?.length>=2,'drop-in animates gravity fall + squash settle');
+  assert(drop.keys.y[0].value < drop.base.y - 500,'drop-in starts high above frame');
+  assert.equal(drop.keys.y.at(-1).value, drop.base.y,'drop-in settles at ground y');
+  assert(walk.keys.x?.length>=2 && walk.keys.y?.length>=4 && walk.keys.rotation?.length>=4,'walk-in-left animates x + stride bob/tilt');
+  assert.equal(walk.keys.x.at(-1).value, walk.base.x,'walk-in-left arrives at target x');
+  const pChain=plan({
+    transitions:undefined,
+    persistStage:true,
+    beats:[
+      {id:'b1',quote:'Nhảy',frames:45,shot:'medium',actors:[{who:'hero',pose:'站立',face:'惊讶',at:'left',motion:'leap-out-right'}]},
+      {id:'b2',quote:'Tiếp',frames:45,shot:'medium',actors:[{who:'hero',pose:'站立',face:'惊讶',at:'keep'}]},
+    ],
+  });
+  const dChain=(await buildScene(pChain,{catalog,prepareSelections:prepare})).document;
+  assert(dChain.layers['demo/shot-45/op-b1-hero'].base.x > dChain.layers['demo/shot-0/op-b0-hero'].base.x + 500,'motionEndX tracks leap-out-right for keep');
+});
+
+test('torso-anchor alignment compensates asymmetric pose bboxes both unflipped and flipped',async()=>{
+  const asymCatalog=[
+    catalog[0],
+    {id:'film/asym',name:'AsymHero',type:'characters',collection:'film',canvas:[900,1200],groups:{
+      poses:[
+        item('1','站立',{width:451,height:1200,bbox:[205,0,656,1200]}),
+        item('2','思考',{width:451,height:1200,bbox:[205,0,656,1200]}),
+        item('3','右手介绍',{width:633,height:1200,bbox:[23,0,656,1200]}),
+      ],
+      faces:[item('4','认真',{style:'detailed'})],
+    }},
+  ];
+  const asymPrepare=async requests=>Object.fromEntries(Object.entries(requests).map(([key,r])=>{
+    const owner=asymCatalog.find(a=>a.id===r.catalogId);
+    if(owner.type==='backgrounds')return [key,{name:owner.name,type:'backgrounds',width:1920,height:1080,parts:[part(1920,1080)]}];
+    const pose=owner.groups.poses.find(p=>p.id===r.itemIds[0]);
+    return [key,{name:owner.name,type:'characters',width:pose.width,height:pose.height,parts:[part(pose.width,pose.height)]}];
+  }));
+  const p=plan({
+    transitions:undefined,
+    cast:{hero:{asset:'AsymHero',faceStyle:'detailed'}},
+    beats:[
+      {id:'b1',quote:'Một',frames:30,shot:'medium',actors:[{who:'hero',pose:'站立',face:'认真',at:'left',look:'right'}]},
+      {id:'b2',quote:'Hai',frames:30,shot:'medium',actors:[{who:'hero',pose:'右手介绍',face:'认真',at:'left',look:'right'}]},
+      {id:'b3',quote:'Ba',frames:30,shot:'medium',actors:[{who:'hero',pose:'站立',face:'认真',at:'right',look:'left'}]},
+      {id:'b4',quote:'Bốn',frames:30,shot:'medium',actors:[{who:'hero',pose:'右手介绍',face:'认真',at:'right',look:'left'}]},
+    ],
+  });
+  const d=(await buildScene(p,{catalog:asymCatalog,prepareSelections:asymPrepare})).document;
+  const centerX=l=>l.base.x+l.asset.width/2;
+  const b1=d.layers['demo/shot-0/op-b0-hero'],b2=d.layers['demo/shot-30/op-b1-hero'];
+  const b3=d.layers['demo/shot-60/op-b2-hero'],b4=d.layers['demo/shot-90/op-b3-hero'];
+  assert(centerX(b2) < centerX(b1) - 40,'unflipped wide-left pose shifts box center left to keep torso aligned');
+  assert(centerX(b4) > centerX(b3) + 40,'flipped wide-left pose shifts box center right to keep torso aligned');
+});

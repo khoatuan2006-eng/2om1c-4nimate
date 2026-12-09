@@ -22,7 +22,7 @@ Chỉ theo một cursor phù hợp với công việc. Không ghép revision gi�
 | Trình tự dựng và hợp đồng đầu ra | video-system/PRODUCTION-WORKFLOW.md | khi dựng/tiếp tục chuỗi |
 | Điều kiện kỹ thuật của mẫu diễn | visual-editor/performance-recipes.json + production-contract.mjs | khi chọn/kiểm tra recipe |
 | Sở thích/identity/giọng và id dự án | video-system/profiles/<project>.json | đầu lượt làm việc |
-| Phản hồi sáng tạo theo ngữ cảnh | creative-memory/STYLE-HANDBOOK.md + feedback.json | khi quyết định cách thể hiện |
+| Thẻ luật sáng tạo (luật đang hiệu lực, có mã A–G) | creative-memory/STYLE-HANDBOOK.md; lịch sử ở creative-memory/archive/ + feedback.json | đọc trước khi viết scene plan (Chặng 4) |
 | API và nguồn lưu của editor | visual-editor/SCRIPT-PLANS.md, SOURCE-AUTHORITY.md | khi tích hợp/thay đổi lưu trữ |
 | Luồng tạo tập dành cho người dùng | story_workflow_ui/visual-editor/EPISODE-BUILDER.md | khi tạo tập hoặc tiếp tục nháp trong UI |
 | Việc đang làm, vấn đề và liên kết review | checkpoint trong projects.json | đầu lượt làm việc; không phải nơi đặt rule |

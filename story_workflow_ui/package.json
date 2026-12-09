@@ -35,6 +35,7 @@
     "video:edit:e2e": "npm.cmd run video:edit:build && playwright test -c visual-editor/playwright.config.mjs",
     "agent:run": "node visual-editor/agent-runtime/orchestrator.mjs",
     "agent:eval": "node visual-editor/evals/run-eval.mjs",
+    "agent:eval:agent": "node visual-editor/evals/agent-eval.mjs",
     "agent:metrics": "node visual-editor/pipeline/metrics.mjs",
     "agent:rag": "node visual-editor/memory/knowledge-rag.mjs",
     "agent:doctor": "node visual-editor/agent-runtime/doctor.mjs"

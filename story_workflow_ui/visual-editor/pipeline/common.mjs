@@ -39,6 +39,7 @@ export function episodePaths({series,episode,root=PREPRODUCTION_ROOT}){
     seriesBible:join(seriesDir,'series-bible.json'),
     seriesMetrics:join(seriesDir,'metrics.jsonl'),
     seriesMemory:join(seriesDir,'memory.sqlite'),
+    seriesGoldSnippets:join(seriesDir,'gold-snippets.json'),
     config:join(episodeDir,'pipeline.json'),
     storyBeats:join(episodeDir,'story-beats.json'),
     beatsReview:join(episodeDir,'01-beats-review.md'),
@@ -49,6 +50,7 @@ export function episodePaths({series,episode,root=PREPRODUCTION_ROOT}){
     timingLock:join(episodeDir,'timing-lock.json'),
     audioHints:join(episodeDir,'audio-hints.json'),
     timingReport:join(episodeDir,'03-timing-report.md'),
+    episodeArc:join(episodeDir,'episode-arc.json'),
     scenesDir:join(episodeDir,'scenes'),
     directReport:join(episodeDir,'04-direction-report.md'),
     qaReport:join(episodeDir,'05-qa-report.md'),
@@ -119,7 +121,7 @@ export class StudioClient{
 
 export function loadEpisodeConfig(paths){
   const cfg=readJson(paths.config,{});
-  return {voiceId:'voice.capcut.mai.v1',fps:30,padFrames:10,speed:1.5,...cfg};
+  return {voiceId:'voice.capcut.mai.v1',fps:30,padFrames:10,speed:1.25,...cfg};
 }
 
 export const EMPTY_SERIES_BIBLE=Object.freeze({

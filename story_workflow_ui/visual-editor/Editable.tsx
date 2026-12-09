@@ -1,15 +1,18 @@
 import {parallaxMatrix} from './parallax.mjs';
 import {multiply,hierarchy} from './scene-graph.mjs';
-import {worldMatrix,visibleInHierarchy} from './scene-graph.mjs';
+import {inverse,worldMatrix,visibleInHierarchy} from './scene-graph.mjs';
 import React,{createContext,useContext,useRef,useLayoutEffect} from 'react';
 import {Img,useCurrentFrame,staticFile} from 'remotion';
 import {layerRole,effectiveZ} from './layer-order.mjs';
 import {valueAt} from './model.mjs';
+import {microMotionAt} from './fx-presets.mjs';
 import {legacySavedEdits as saved} from '@legacy-scenes';
 
 export type EditDocument={version:number;revision:number;layers:Record<string,any>;casting?:{characterId:string;name:string;source:string;images:Record<string,any>}};
 export type LayerInfo={id:string;label:string;element:HTMLElement;start:number;end:number;role:string;authoredZ:number};
 export const EditorContext=createContext<any>(null);
+/** layerId -> active `microMotion` effect (idle breathing / pose-pop). Provided by CreatedScene; empty elsewhere. */
+export const MicroMotionContext=createContext<Record<string,any>>({});
 export function editorKey(value:unknown){if(value&&typeof value==='object'){const v=value as any;return String(v.id??`${v.name??'item'}-${v.x0??v.x??''}`)}return String(value)}
 const Scope=createContext<{scene:string;frame:number;start:number;end:number;path:string}>({scene:'',frame:0,start:0,end:1,path:''});
 export const IdentityScope=({id,children}:{id:string;children:React.ReactNode})=>{const p=useContext(Scope);return <Scope.Provider value={{...p,path:p.path+'/'+id}}>{children}</Scope.Provider>};
@@ -22,7 +25,7 @@ export function SceneScope({scene,shots,children}:{scene:string;shots:Array<{fro
  return <Scope.Provider value={{scene,frame,start:shot?.from??0,end:shot?.to??1,path:`${scene}/shot-${shot?.from??0}`}}><div className={replacement?"scene-library-replacement":undefined} style={{position:'absolute',inset:0}}>{replacement&&<style>{`.scene-library-replacement > div:not([data-edit-id]) {background:transparent !important;}`}</style>}<AddedAssets background/>{children}<AddedAssets/></div></Scope.Provider>;
 }
 function useEdit(id:string,label:string,style:React.CSSProperties|undefined,ref:React.RefObject<any>,tag:string){
- const scope=useContext(Scope),editor=useContext(EditorContext),fullId=id.startsWith(scope.scene+'/shot-')?id:scope.path+'/'+id;
+ const scope=useContext(Scope),editor=useContext(EditorContext),micro=useContext(MicroMotionContext),fullId=id.startsWith(scope.scene+'/shot-')?id:scope.path+'/'+id;
  const doc=editor?.scene===scope.scene?editor.document:(saved as any)[scope.scene];
  const role=doc?.layers?.[fullId]?.asset?.type==='backgrounds'?'background':layerRole(tag,style),authoredZ=Number(style?.zIndex)||0;
  const layer=doc?.layers?.[fullId],v=valueAt(layer,scope.frame);
@@ -39,7 +42,11 @@ function useEdit(id:string,label:string,style:React.CSSProperties|undefined,ref:
  const next=neutral?(hasOpacity?{...style,opacity}:style):{...style,translate:`${v.x}px ${v.y}px`,scale:`${v.scale*(v.flipX?-1:1)} ${v.scale*(v.flipY?-1:1)}`,rotate:`${v.rotation}deg`,...(hasOpacity?{opacity}:{}),...(layer.base?.z!==undefined||layer.keys?.z?.length?{zIndex:v.z}:{})};
  const replacement=role==='background'&&!layer?.asset&&Object.values(doc?.layers??{}).some((l:any)=>l.asset?.type==='backgrounds'&&scope.frame>=l.asset.from&&scope.frame<l.asset.to);
  const ordered=role!=='object'||layer?.base?.z!==undefined||layer?.keys?.z?.length?{...next,zIndex:effectiveZ(role,layer,v.z,authoredZ)}:next;
- if(layer?.asset&&(layer.parentId||hierarchy(doc.layers,fullId).some((id:string)=>doc.layers[id].camera?.enabled))){const m=multiply(parallaxMatrix(doc.layers,fullId,scope.frame),worldMatrix(doc.layers,fullId,scope.frame));Object.assign(ordered!,{left:0,top:0,translate:'none',scale:'none',rotate:'none',transformOrigin:'0 0',transform:`matrix(${m.join(',')})`});}
+ // Idle breathing / pose-pop: a scale about the feet (bottom-center). It is multiplied on top of the authored transform, never written into keyframes.
+ const mm=layer?.asset&&micro[fullId]?microMotionAt(micro[fullId],scope.frame):null,micro_=mm&&(mm.sx!==1||mm.sy!==1)?mm:null;
+ if(micro_&&!neutral){const a=layer.asset;Object.assign(ordered!,{translate:`${v.x}px ${v.y-(a.height*v.scale*(micro_.sy-1))/2}px`,scale:`${v.scale*(v.flipX?-1:1)*micro_.sx} ${v.scale*(v.flipY?-1:1)*micro_.sy}`});}
+ // A child (blood, a wound, a held item) also follows the breathing / pose-pop of the character it is attached to.
+ if(layer?.asset&&(layer.parentId||hierarchy(doc.layers,fullId).some((id:string)=>doc.layers[id].camera?.enabled))){let world=worldMatrix(doc.layers,fullId,scope.frame);for(const up of hierarchy(doc.layers,fullId).slice(1)){const um=micro[up]?microMotionAt(micro[up],scope.frame):null;if(!um||(um.sx===1&&um.sy===1))continue;const pa=doc.layers[up].asset,pw=worldMatrix(doc.layers,up,scope.frame);world=multiply(multiply(multiply(pw,[um.sx,0,0,um.sy,pa.width/2*(1-um.sx),pa.height*(1-um.sy)]),inverse(pw)),world);}let m=multiply(parallaxMatrix(doc.layers,fullId,scope.frame),world);if(micro_){const fx0=layer.asset.width/2,fy0=layer.asset.height;m=multiply(m,[micro_.sx,0,0,micro_.sy,fx0*(1-micro_.sx),fy0*(1-micro_.sy)]);}Object.assign(ordered!,{left:0,top:0,translate:'none',scale:'none',rotate:'none',transformOrigin:'0 0',transform:`matrix(${m.join(',')})`});}
  return {style:replacement?{...ordered,visibility:'hidden' as const}:ordered,'data-edit-id':fullId,'data-edit-label':label};
 }
 export function EditImg({editorId,editorLabel,characterVariant,...props}:React.ComponentProps<typeof Img>&{editorId:string;editorLabel?:string;characterVariant?:string}){

@@ -3,6 +3,7 @@
 import {readFileSync,statSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fold} from './asset-index.mjs';
+import {ambientGradeError,FOREGROUND_NAMES} from './fx-presets.mjs';
 
 const DEFAULT_TRANSLATIONS_FILE=resolve(import.meta.dirname,'asset-name-translations.txt');
 const DEFAULT_REGISTRY_FILE=resolve(import.meta.dirname,'semantic-registry.json');
@@ -39,12 +40,12 @@ export function loadSemanticRegistry(file=DEFAULT_REGISTRY_FILE){
     let mtime=0;
     try{mtime=statSync(file).mtimeMs;}catch{}
     if(cachedRegistry&&mtime===cachedRegistryMtime)return cachedRegistry;
-    let data={version:1,poseFacing:{},fxMeta:{},locationStages:{},characterMeta:{}};
+    let data={version:1,poseFacing:{},fxMeta:{},propMeta:{},locationStages:{},characterMeta:{}};
     try{data=JSON.parse(readFileSync(file,'utf8').replace(/^\uFEFF/,''));}catch{}
     cachedRegistry=data;cachedRegistryMtime=mtime;
     return data;
   }
-  let data={version:1,poseFacing:{},fxMeta:{},locationStages:{},characterMeta:{}};
+  let data={version:1,poseFacing:{},fxMeta:{},propMeta:{},locationStages:{},characterMeta:{}};
   try{data=JSON.parse(readFileSync(file,'utf8').replace(/^\uFEFF/,''));}catch{}
   return data;
 }
@@ -135,6 +136,28 @@ export function locationStageFor(locationName,registry=loadSemanticRegistry()){
   return registry.locationStages[locationName];
 }
 
+/** Optional per-location ambient grade (brightness/contrast/saturate/tint/rimLight/shadowOpacity); undefined when absent or malformed. */
+export function ambientGradeFor(locationName,registry=loadSemanticRegistry()){
+  const grade=locationStageFor(locationName,registry)?.ambientGrade;
+  if(!grade||ambientGradeError(grade))return undefined;
+  return grade;
+}
+
+/** Optional per-location default foreground parallax preset name. */
+export function foregroundPresetFor(locationName,registry=loadSemanticRegistry()){
+  const preset=locationStageFor(locationName,registry)?.foregroundPreset;
+  return FOREGROUND_NAMES.includes(preset)?preset:undefined;
+}
+
+/** Pose names that must never be picked for a character asset (known-bad art such as two right hands). */
+export function poseBlacklistFor(assetName,registry=loadSemanticRegistry()){
+  const table=registry.poseBlacklist;
+  if(!assetName||!table||typeof table!=='object')return [];
+  const base=String(assetName).split('·')[0].trim();
+  const hit=[...(table[assetName]??[]),...(base!==assetName?(table[base]??[]):[]),...(table['*']??[])];
+  return [...new Set(hit.filter(x=>typeof x==='string'))];
+}
+
 export function characterMetaFor(assetName,registry=loadSemanticRegistry()){
   if(!assetName||!registry.characterMeta)return undefined;
   if(registry.characterMeta[assetName])return registry.characterMeta[assetName];
@@ -145,4 +168,11 @@ export function characterMetaFor(assetName,registry=loadSemanticRegistry()){
 export function fxMetaFor(effectName,registry=loadSemanticRegistry()){
   if(!effectName||!registry.fxMeta)return undefined;
   return registry.fxMeta[effectName];
+}
+
+export function propMetaFor(propName,registry=loadSemanticRegistry()){
+  if(!propName||!registry.propMeta)return undefined;
+  if(registry.propMeta[propName])return registry.propMeta[propName];
+  const base=String(propName).split('·')[0].trim();
+  return registry.propMeta[base];
 }

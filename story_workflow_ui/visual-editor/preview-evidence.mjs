@@ -1,6 +1,6 @@
 import {compositionVersionSync,productionInputsDigest} from './production-inputs.mjs';
 import {randomUUID} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir,stat,rm,writeFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {createRequire} from 'node:module';
 import {storyHash} from './story-chain.mjs';
@@ -14,6 +14,12 @@ export function sceneEvidenceFingerprint(scene){
  const {revision,storyChains,operationBatches,...visual}=document;
  return storyHash({source,document:visual});
 }
+/** Cheap fingerprint of every renderer source file (name+size+mtime): a work directory built from older code must not be reused. */
+export async function rendererSourceStamp(directory=import.meta.dirname){
+ const parts=[];
+ for(const name of (await readdir(directory)).filter(n=>/\.(tsx?|m?js|css|json)$/.test(n)&&!/\.test\./.test(n)).sort()){const st=await stat(resolve(directory,name));parts.push(name+':'+st.size+':'+Math.floor(st.mtimeMs));}
+ return storyHash(parts.join('|'));
+}
 // Same entry/composition, media preparation and Remotion engine as the existing export path.
 export async function captureCompositionFrames({project,scene,frames,workDirectory,mediaDirectory}){
  const require=createRequire(resolve(import.meta.dirname,'../../motion_intro/package.json'));
@@ -21,7 +27,13 @@ export async function captureCompositionFrames({project,scene,frames,workDirecto
  const only={...project,scenes:[{...scene,from:0,to:scene.duration}],sceneOrder:[scene.id],duration:scene.duration};
  const frozen=resolve(workDirectory,'media'),files=await freezeExportMedia(only,mediaDirectory,frozen);
  const aliases=Object.fromEntries(['react','react-dom','remotion'].map(name=>[name,dirname(require.resolve(name+'/package.json'))]));
- const serveUrl=await bundle({entryPoint:resolve(import.meta.dirname,'export-entry.tsx'),outDir:resolve(workDirectory,'bundle'),publicDir:frozen,webpackOverride:config=>({...config,resolve:{...config.resolve,alias:{...config.resolve?.alias,...aliases}}})});
+ // A reused work directory (fixed path) may hold a bundle compiled from older renderer code: tag it with the source stamp and
+ // rebuild from scratch (bundle dir wiped, webpack cache off) whenever the stamp changed, so nobody has to delete work/ by hand.
+ const bundleDir=resolve(workDirectory,'bundle'),stampFile=resolve(workDirectory,'bundle.stamp'),stamp=await rendererSourceStamp();
+ const previousStamp=await readFile(stampFile,'utf8').catch(()=>null),stale=previousStamp!==null&&previousStamp!==stamp;
+ if(previousStamp!==stamp)await rm(bundleDir,{recursive:true,force:true});
+ const serveUrl=await bundle({entryPoint:resolve(import.meta.dirname,'export-entry.tsx'),outDir:bundleDir,enableCaching:!stale,publicDir:frozen,webpackOverride:config=>({...config,resolve:{...config.resolve,alias:{...config.resolve?.alias,...aliases}}})});
+ await writeFile(stampFile,stamp);
  await verifyExportMedia(resolve(workDirectory,'bundle/public'),files);
  const inputProps={project:only},composition=await selectComposition({serveUrl,id:'ProjectFilm',inputProps}),images=[];
  for(const frame of frames){const output=resolve(workDirectory,frame+'.png');await renderStill({composition,serveUrl,inputProps,frame,imageFormat:'png',output,overwrite:false});images.push(await readFile(output));}

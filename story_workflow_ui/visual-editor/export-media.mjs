@@ -12,7 +12,7 @@ function safePath(root,path){
  const target=resolve(root,path);if(!within(resolve(root),target))throw Error('Tài nguyên xuất nằm ngoài kho.');return target;
 }
 async function nativePaths(root,path,paths,selection){
- let entries;try{entries=await readdir(resolve(root,path),{withFileTypes:true});}catch(error){if(error.code==='ENOENT')throw Error('Thiếu thư mục tài nguyên dựng gốc: '+path);throw error;}
+ let entries;try{entries=await readdir(resolve(root,path),{withFileTypes:true});}catch(error){if(error.code==='ENOENT'){if(selection)return;throw Error('Thiếu thư mục tài nguyên dựng gốc: '+path);}throw error;}
  for(const entry of entries){const child=path+'/'+entry.name;if(entry.isSymbolicLink()){if(!selection||selection.includes(child)||selection.mayDescend(child))throw Error('Không xuất tài nguyên qua symbolic link: '+child);continue;}if(entry.isDirectory()){if(!selection||selection.mayDescend(child))await nativePaths(root,child,paths,selection);}else if(entry.isFile()&&!paths.has(child)&&(!selection||selection.includes(child)))paths.set(child,null);}
 }
 export async function freezeExportMedia(project,mediaRoot,targetRoot){

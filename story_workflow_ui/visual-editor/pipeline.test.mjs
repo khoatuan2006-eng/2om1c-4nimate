@@ -592,7 +592,7 @@ test('stage 5 report carries an independent-reviewer checklist per scene',()=>{
   assert.doesNotMatch(report,/- \[x\]/i,'never ticks on the reviewer\'s behalf');
 });
 
-test('TTS speed 1.5x default: stage 3 passes speed and invalidates reuse on speed change, timing-resolver & scene-plan accept speed',async()=>{
+test('TTS speed 1.25x default: stage 3 passes speed and invalidates reuse on speed change, timing-resolver & scene-plan accept speed',async()=>{
   const ctx=setup('ep01'),out=quiet();
   await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}));
   await stage1.main(ctx.args({approve:true}));
@@ -603,16 +603,16 @@ test('TTS speed 1.5x default: stage 3 passes speed and invalidates reuse on spee
   };
   await stage3.main(ctx.args({}),{prepareAudio,log:out.log});
   const lock=readJson(ctx.paths.timingLock);
-  assert.equal(lock.speed,1.5,'pipeline stage 3 defaults to 1.5x speed');
-  assert.ok(seenSpeeds.every(s=>s===1.5));
-  assert.match(readFileSync(ctx.paths.timingReport,'utf8'),/tốc độ 1\.5x/);
+  assert.equal(lock.speed,1.25,'pipeline stage 3 defaults to 1.25x speed');
+  assert.ok(seenSpeeds.every(s=>s===1.25));
+  assert.match(readFileSync(ctx.paths.timingReport,'utf8'),/tốc độ 1\.25x/);
 
   // Changing speed overrides default and invalidates cached beats from old speed
   seenSpeeds.length=0;
-  const {stats}=await stage3.main(ctx.args({speed:'1.25'}),{prepareAudio,log:out.log});
+  const {stats}=await stage3.main(ctx.args({speed:'1.5'}),{prepareAudio,log:out.log});
   assert.equal(stats.synthesised,6);
-  assert.equal(readJson(ctx.paths.timingLock).speed,1.25);
-  assert.ok(seenSpeeds.every(s=>s===1.25));
+  assert.equal(readJson(ctx.paths.timingLock).speed,1.5);
+  assert.ok(seenSpeeds.every(s=>s===1.5));
 
   // scene-plan + resolvePlanTiming validation
   const basePlan={version:1,id:'S1',location:{asset:'film/forest'},cast:{naruto:{asset:'film/naruto'}},

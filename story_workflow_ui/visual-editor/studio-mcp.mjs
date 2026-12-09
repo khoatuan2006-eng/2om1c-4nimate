@@ -1,9 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { requireStudioProtocol } from './studio-protocol.mjs';
+import { retrieveSceneContext, queryKnowledge, openMemoryDb } from './memory/knowledge-rag.mjs';
+import { episodePaths, loadSeriesBible } from './pipeline/common.mjs';
 
 const id = z.string().regex(/^[a-zA-Z0-9-]+$/).max(150), revision = z.number().int().nonnegative();
 const object = z.record(z.string(), z.unknown());
@@ -19,6 +22,7 @@ export const WORKING_LAYER_V2_TOOLS = Object.freeze([
     'studio_scene_read',
     'studio_preview_capture',
     'studio_capture_image',
+    'studio_rag_query',
     'studio_export_request',
 ]);
 export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, sessionCookie, fetchImpl = fetch, mode = 'full' } = {}) {
@@ -130,6 +134,58 @@ export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, 
     tool('studio_export_jobs', 'Read export jobs for the bound project.', {}, () => api('/api/exports?project=' + projectId), true);
     tool('studio_export_request', 'Submit/replay a stable export request. A new job requires current production review AND separate trusted-host owner authorization for this exact request ID and scale. This tool cannot grant that authorization.', { requestId: z.string().uuid(), scale: z.union([z.literal(1), z.literal(.5)]) }, args => api('/api/exports', { projectId, ...args }));
     tool('studio_preview_location', 'Get the existing Studio URL and saved revision to inspect. This tool does not watch playback or issue evidence.', {}, async () => ({ url: base.origin, projectId, projectRevision: (await api(projectPath)).revision, action: 'Open this project in Studio, play the relevant ranges and record actual observations; opening the page is not review.' }), true);
+    rawTool('studio_rag_query', {
+        description: 'Query local 3-tier Knowledge RAG (continuity/creative/capability) from preproduction/<series>/memory.sqlite. Enforces beforeEpisode anti-spoiler guard, balanced creative craft/anti-pattern quotas, and series-bible audioPolicy.',
+        inputSchema: {
+            series: z.string().regex(/^[a-zA-Z0-9-]+$/).max(80),
+            query: z.string().max(1200),
+            tier: z.enum(['all', 'continuity', 'creative', 'capability']).default('all'),
+            episode: z.string().regex(/^[a-zA-Z0-9-]+$/).max(40).optional(),
+            cast: z.array(z.string().max(60)).max(12).optional(),
+            limit: z.number().int().min(1).max(12).default(5),
+        },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+    }, async ({ series, query, tier, episode, cast, limit }) => {
+        try {
+            const paths = episodePaths({ series, episode: episode ?? 'ep99' });
+            if (!existsSync(paths.seriesMemory)) {
+                const err = { error: `RAG index not found for "${series}"; run npm run agent:rag -- --series=${series} --index` };
+                return { isError: true, content: [{ type: 'text', text: JSON.stringify(err) }], structuredContent: err };
+            }
+            if (tier === 'all') {
+                const bible = loadSeriesBible(paths);
+                const result = retrieveSceneContext(paths.seriesMemory, {
+                    series,
+                    episode,
+                    sceneText: query,
+                    cast: cast ?? [],
+                    excludePresets: bible?.forbiddenSfx ?? [],
+                    audioPolicy: bible?.audioPolicy ?? null,
+                });
+                const payload = { value: { series, episode: episode ?? null, ...result } };
+                return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
+            }
+            const db = openMemoryDb(paths.seriesMemory, { readonly: true });
+            try {
+                const hits = queryKnowledge(db, {
+                    tier,
+                    query,
+                    series,
+                    excludeEpisode: episode,
+                    beforeEpisode: tier === 'continuity' ? episode : undefined,
+                    cast: cast ?? [],
+                    limit,
+                });
+                const payload = { value: { series, episode: episode ?? null, tier, hits } };
+                return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
+            } finally {
+                db.close();
+            }
+        } catch (e) {
+            const err = { error: e.message };
+            return { isError: true, content: [{ type: 'text', text: JSON.stringify(err) }], structuredContent: err };
+        }
+    });
     return server;
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -26,7 +26,7 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
   let prev = null, hook = false;
   for (const { beat, cut, label } of flat) {
     // [E3] text drawn in the picture must be Vietnamese
-    for (const t of [cut.speech?.text, typeof cut.sfxText === 'string' ? cut.sfxText : cut.sfxText?.text]) if (t && CJK.test(t)) errors.push(`${label}: [E3] chữ trong hình có ký tự Trung "${t.slice(0, 20)}" — Việt hóa`);
+    for (const t of [cut.speech?.text, cut.reactionCorner?.label, typeof cut.sfxText === 'string' ? cut.sfxText : cut.sfxText?.text]) if (t && CJK.test(t)) errors.push(`${label}: [E3] chữ trong hình có ký tự Trung "${t.slice(0, 20)}" — Việt hóa`);
     // [E6] series-bible forbidden SFX
     if (forbiddenSfx.size) {
       for (const preset of sfxPresetsOf(cut)) {

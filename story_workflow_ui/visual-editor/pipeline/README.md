@@ -178,8 +178,10 @@ Báo cáo QA đọc document đã biên dịch và cảnh báo hai lỗi ngườ
   npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --source=ch07-source.txt --provider=gemini --director-model=gemini-2.5-pro --repair-model=gemini-2.5-flash --reviewer-model=gemini-2.5-flash --concurrency=3
   npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --status
   ```
-- **Bộ nhớ liên tập & Knowledge RAG 3 tầng (`agent:rag`)**: lập chỉ mục vào `preproduction/<series>/memory.sqlite` (SQLite FTS5 bỏ dấu + khe Hybrid Embedding) gồm: **Tầng 1 Continuity** (trạng thái trang phục/đạo cụ/sự kiện liên tập + `series-bible.json`), **Tầng 2 Creative** (`feedback.json` + các cảnh đã dựng tốt), và **Tầng 3 Capability** (camera, animation, FX, kho âm thanh, plugin tương lai). Khi `memory.sqlite` tồn tại, `stage4-direct.mjs --brief` tự động tiêm top gợi ý vào các mục `2d`, `2e`, `2f` (chặn leak tập tương lai bằng `beforeEpisode`):
+- **Bộ nhớ liên tập & Knowledge RAG 3 tầng (`agent:rag`)**: lập chỉ mục vào `preproduction/<series>/memory.sqlite` (SQLite FTS5 bỏ dấu + khe Hybrid Embedding) gồm: **Tầng 1 Continuity** (trạng thái trang phục/đạo cụ/sự kiện liên tập + `series-bible.json`), **Tầng 2 Creative** (`feedback.json` + 8 thủ pháp `jianbiqiji-craft.json` + 6 lỗi kỵ `anti-patterns.json` + cut vàng `gold-snippets.json` + các cảnh đã dựng tốt), và **Tầng 3 Capability** (camera, animation, FX, kho âm thanh gắn từ điển Foley tiếng Việt `foley-vi-tags.json` và tự lọc bỏ `forbiddenSfx`, plugin tương lai). Khi `memory.sqlite` tồn tại, `stage4-direct.mjs --brief` tự động tiêm top gợi ý vào các mục `2d`, `2e`, `2f` (chặn leak tập tương lai bằng `beforeEpisode`) và tiêm đường cong cảm xúc cả tập (`episode-arc.json` qua `--arc`) vào mục `1c`:
   ```powershell
   npm.cmd run agent:rag -- --series=naruto-hac-hoa --index
-  npm.cmd run agent:rag -- --series=naruto-hac-hoa --query="Naruto áo đen" --tier=continuity --before=ep08
+  npm.cmd run agent:rag -- --series=naruto-hac-hoa --query="đập bàn đặt chén trà" --tier=capability --limit=5
+  npm.cmd run agent:rag -- --series=naruto-hac-hoa --save-gold --episode=ep07 --scene=S01 --beat=b1 --cut=0 --title="Mở cảnh mưa" --why="Gợi không khí nặng trĩu ngay 3s đầu"
+  node visual-editor/pipeline/stage4-direct.mjs --series=naruto-hac-hoa --episode=ep07 --arc
   ```

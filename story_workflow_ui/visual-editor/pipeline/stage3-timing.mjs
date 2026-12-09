@@ -1,5 +1,5 @@
 // Stage 3 — Audio & Timing Lock.
-//   node visual-editor/pipeline/stage3-timing.mjs --series=<s> --episode=<e> [--voice=voice.capcut.mai.v1] [--speed=1.5] [--pad=10]
+//   node visual-editor/pipeline/stage3-timing.mjs --series=<s> --episode=<e> [--voice=voice.capcut.mai.v1] [--speed=1.25] [--pad=10]
 //        [--beat=b3,b4] [--force] [--dry-run]        → timing-lock.json + 03-timing-report.md
 // Runs TTS once per beat (narration-cache + retry on quota/network errors), records exact audio frames, pauses and
 // suggested bgm/ambience/sfx. Stages 4–5 then use `timing.mode: "timing-lock"`, so visual edits never call TTS again.
@@ -124,7 +124,7 @@ const clampPause = (value, fallback, id, key) => {
  * Returns {lock, stats:{synthesised,reused}}.
  */
 export async function buildTimingLock({ storyBeats, previousLock, config, prepareAudio, hints = {}, only, force = false, concurrency = DEFAULT_TTS_CONCURRENCY, sleep, before, log = () => { }, fileExists = () => true }) {
-  const fps = config.fps ?? 30, voiceId = config.voiceId, speed = Number((config.speed ?? 1.5).toFixed(3));
+  const fps = config.fps ?? 30, voiceId = config.voiceId, speed = Number((config.speed ?? 1.25).toFixed(3));
   if (!Number.isFinite(speed) || speed < 0.5 || speed > 2.0) fail(`--speed (${speed}) cần nằm trong khoảng 0.5–2.0`);
   const lock = { version: TIMING_LOCK_VERSION, kind: 'timing-lock', series: storyBeats.series, episode: storyBeats.episode, generatedAt: nowIso(), voiceId, speed, fps, padFrames: config.padFrames ?? 10, beats: {}, scenes: {} };
   const stats = { synthesised: 0, reused: 0 };
@@ -216,7 +216,7 @@ export async function main({ flags }, { prepareAudio, log = console.log } = {}) 
   let audio = prepareAudio, before;
   if (flags['dry-run']) {
     // Estimates only: no TTS, no lock file. Useful to size scenes before spending TTS quota.
-    const spd = Number(config.speed ?? 1.5) || 1.5;
+    const spd = Number(config.speed ?? 1.25) || 1.25;
     audio = async text => ({ publicPath: 'audio/dry-run.mp3', sha256: '0'.repeat(64), durationSec: Math.max(0.7, text.length / (14 * spd)) });
   } else if (!audio) {
     const { prepareNarration } = await import('../narration-cache.mjs'), { mediaRoot } = await import('../project-store.mjs'), fs = await import('node:fs/promises'), path = await import('node:path');

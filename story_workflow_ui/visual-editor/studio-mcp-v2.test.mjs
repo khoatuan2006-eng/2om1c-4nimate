@@ -49,6 +49,11 @@ test('MCP mode=v2 exposes only the compact Working Layer v2 toolset (no legacy b
     assert.equal(applied.isError,true);
     assert.equal(applied.structuredContent.code,'SCENE_DETACHED');
     assert.equal(applied.structuredContent.httpStatus,409);
+
+    // studio_rag_query handles missing RAG index cleanly without HTTP
+    const ragMissing=await client.callTool({name:'studio_rag_query',arguments:{series:'missing-demo-series',query:'Naruto áo đen'}});
+    assert.equal(ragMissing.isError,true);
+    assert.match(ragMissing.content[0].text,/RAG index not found/);
   }finally{
     await close();
   }
