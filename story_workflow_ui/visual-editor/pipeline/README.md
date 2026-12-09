@@ -54,7 +54,7 @@ node visual-editor/pipeline/stage3-timing.mjs --series=naruto-hac-hoa --episode=
 node visual-editor/pipeline/stage3-timing.mjs --series=naruto-hac-hoa --episode=ep07 --beat=b12 --force
 ```
 
-- Chạy TTS qua `narration-cache.mjs` **có retry** (quota CapCut/lỗi mạng, back-off tăng dần, dọn receipt dở). Chỉ beat có `quote`/giọng đổi hoặc thiếu file âm thanh mới gọi lại TTS.
+- Chạy TTS qua `narration-cache.mjs` **song song có giới hạn** (mặc định `--concurrency=3`, có retry/back-off khi gặp quota CapCut/lỗi mạng và dọn receipt cũ). Chỉ beat có `quote`/giọng đổi hoặc thiếu file âm thanh mới gọi lại TTS.
 - Ghi `timing-lock.json`: mỗi beat có `quoteSha256`, `publicPath`, `durationSec`, `audioFrames`, `pauseBefore`/`pauseAfter` (0–45f) và gợi ý `suggestedSfx`; mỗi cảnh có `bgm`/`ambience` gợi ý. `audio-hints.json` ghi đè: `{"beats":{"b12":{"pauseBefore":20,"sfx":"tension-hit"}},"scenes":{"S03":{"bgm":"tension","ambience":"ambience-forest"}}}`.
 - `03-timing-report.md`: tổng thời lượng từng cảnh, beat dài > 15s kèm số cut tối thiểu (mỗi cut ≈ 3.5s).
 - Từ đây plan dùng `timing: { mode: "timing-lock", lockFile }`: **sửa hình không gọi lại TTS**.
@@ -173,8 +173,13 @@ Báo cáo QA đọc document đã biên dịch và cảnh báo hai lỗi ngườ
   ```powershell
   npm.cmd run agent:doctor
   ```
-- **Chạy Agent Runtime khép kín (`agent:run`)**: bọc toàn bộ Chặng 1 → 5 bằng state machine bền vững tại `preproduction/<series>/<episode>/agent-run.json`, kiểm soát ngân sách token/chi phí (`--max-cost`, `--max-calls`, `--max-rounds`) và tự dừng đúng 3 cổng người dùng duyệt (`awaiting-beat-approval` → `awaiting-asset-approval` → `awaiting-final-review`, giữ nguyên Detach Guard 409 & không tự export MP4 theo Luật A1):
+- **Chạy Agent Runtime khép kín (`agent:run`)**: bọc toàn bộ Chặng 1 → 5 bằng state machine bền vững tại `preproduction/<series>/<episode>/agent-run.json`, kiểm soát ngân sách token/chi phí (`--max-cost`, `--max-calls`, `--max-rounds`) và tự dừng đúng 3 cổng người dùng duyệt (`awaiting-beat-approval` → `awaiting-asset-approval` → `awaiting-final-review`, giữ nguyên Detach Guard 409 & không tự export MP4 theo Luật A1). Mặc định tối ưu token & tốc độ: tách `systemInstruction` ăn Prompt Caching, **Model Routing** (`--director-model=gemini-2.5-pro`, `--repair-model=gemini-2.5-flash`, `--reviewer-model=gemini-2.5-flash`), **Patch Mode** ở vòng sửa lỗi, nén/chỉ gửi 1 board ảnh cho Vision Reviewer, và **hàng đợi Capture tuần tự 1 slot** (`createSerialQueue`) để tránh lỗi `429 busy` khi nhiều cảnh chạy song song:
   ```powershell
-  npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --source=ch07-source.txt --provider=gemini --model=gemini-2.5-pro --concurrency=3
+  npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --source=ch07-source.txt --provider=gemini --director-model=gemini-2.5-pro --repair-model=gemini-2.5-flash --reviewer-model=gemini-2.5-flash --concurrency=3
   npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --status
+  ```
+- **Bộ nhớ liên tập & Knowledge RAG 3 tầng (`agent:rag`)**: lập chỉ mục vào `preproduction/<series>/memory.sqlite` (SQLite FTS5 bỏ dấu + khe Hybrid Embedding) gồm: **Tầng 1 Continuity** (trạng thái trang phục/đạo cụ/sự kiện liên tập + `series-bible.json`), **Tầng 2 Creative** (`feedback.json` + các cảnh đã dựng tốt), và **Tầng 3 Capability** (camera, animation, FX, kho âm thanh, plugin tương lai). Khi `memory.sqlite` tồn tại, `stage4-direct.mjs --brief` tự động tiêm top gợi ý vào các mục `2d`, `2e`, `2f` (chặn leak tập tương lai bằng `beforeEpisode`):
+  ```powershell
+  npm.cmd run agent:rag -- --series=naruto-hac-hoa --index
+  npm.cmd run agent:rag -- --series=naruto-hac-hoa --query="Naruto áo đen" --tier=continuity --before=ep08
   ```

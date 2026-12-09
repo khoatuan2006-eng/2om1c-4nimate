@@ -1,9 +1,10 @@
 // Thin Agent Core Runtime wrapping the 5-stage Studio 3022 pipeline:
 //   Sequential Gates (Beats -> Asset A2 -> Timing/Prepare) -> Parallel Scene Directing <-> Vision QA Loop -> Final Human Review (Rule A1).
 //   node visual-editor/agent-runtime/orchestrator.mjs --series=<s> --episode=<e> [--source=<txt>] [--provider=mock|gemini|openai] [--model=...] [--concurrency=3] [--max-rounds=2] [--max-cost=5] [--status]
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import sharp from 'sharp';
 import { StudioClient, episodePaths, fail, loadEpisodeConfig, nowIso, readJson, runCli, writeJson } from '../pipeline/common.mjs';
 import * as stage1 from '../pipeline/stage1-beats.mjs';
 import * as stage2 from '../pipeline/stage2-casting.mjs';
@@ -30,20 +31,35 @@ export async function runWithConcurrency(items, concurrency = 3, worker) {
   return results;
 }
 
-function loadBoardImages(paths, packet) {
-  const images = [];
-  for (const relPath of [packet?.boards?.tier2, packet?.boards?.cuts]) {
-    if (!relPath) continue;
+/** Serialize Studio preview-evidence captures (1 slot at a time) so parallel LLM workers avoid 429 busy retries. */
+export function createSerialQueue() {
+  let tail = Promise.resolve();
+  return {
+    run(fn) {
+      const next = tail.then(() => fn());
+      tail = next.catch(() => {});
+      return next;
+    },
+  };
+}
+
+/** Load Vision board image (prefers `cuts` over `tier2` to avoid duplicate frames) and downscale for token efficiency. */
+export async function loadBoardImages(paths, packet, { maxWidth = 1440, quality = 78 } = {}) {
+  const candidates = [packet?.boards?.cuts, packet?.boards?.tier2].filter(Boolean);
+  for (const relPath of candidates) {
     const abs = join(paths.episodeDir, relPath);
-    if (existsSync(abs)) {
-      images.push({
-        label: relPath,
-        mimeType: relPath.endsWith('.png') ? 'image/png' : 'image/jpeg',
-        base64: readFileSync(abs).toString('base64'),
-      });
-    }
+    if (!existsSync(abs)) continue;
+    const buf = await sharp(abs)
+      .resize({ width: maxWidth, withoutEnlargement: true })
+      .jpeg({ quality })
+      .toBuffer();
+    return [{
+      label: relPath,
+      mimeType: 'image/jpeg',
+      base64: buf.toString('base64'),
+    }];
   }
-  return images;
+  return [];
 }
 
 export async function runAgentEpisode(options, { client, prepareAudio, provider, log = console.log } = {}) {
@@ -65,6 +81,9 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
     maxTotalCalls = 60,
     providerName = 'mock',
     model,
+    directorModel,
+    repairModel,
+    reviewerModel,
     apiKey,
     baseUrl,
   } = options;
@@ -134,7 +153,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
   const projectId = options.projectId ?? epCfg.projectId;
   if (!projectId) fail('Không tìm thấy projectId sau bước prepare');
 
-  const activeProvider = provider ?? resolveProvider({ provider: providerName, apiKey, baseUrl, model });
+  const activeProvider = provider ?? resolveProvider({ provider: providerName, apiKey, baseUrl, model, directorModel, repairModel, reviewerModel });
 
   const allSceneIds = storyBeats.scenes.map(s => s.id);
   const wantedIds = onlyScenes ? String(onlyScenes).split(',').map(s => s.trim()).filter(Boolean) : allSceneIds;
@@ -145,6 +164,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
   });
 
   saveState({ state: 'directing', projectId, nextCommand: null });
+  const captureQueue = createSerialQueue();
 
   await runWithConcurrency(targetIds, concurrency, async sceneId => {
     const dirFile = join(paths.scenesDir, `${sceneId}.json`);
@@ -160,6 +180,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
         const briefRes = await stage4.main({ flags: makeFlags({ brief: sceneId }) }, { log });
         const currentDirection = readJson(dirFile, null);
         const storyboard = readJson(sbFile, null);
+        const reviewDefects = readJson(revFile, null)?.defects ?? [];
 
         budget.assertWithinBudget();
         const dirOut = await activeProvider.directScene({
@@ -168,11 +189,12 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
           currentDirection,
           storyboard,
           guardErrors,
+          reviewDefects,
           round,
           attempt,
         });
         budget.recordCall({
-          role: 'director',
+          role: (attempt >= 2 || round >= 2) ? 'director-repair' : 'director',
           scene: sceneId,
           model: dirOut.model ?? activeProvider.model ?? 'default',
           inputTokens: dirOut.usage?.inputTokens ?? 0,
@@ -208,10 +230,10 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
         throw err;
       }
 
-      // Stage 5 Tier-2 capture + review-packet
-      await stage5.main({ flags: makeFlags({ project: projectId, scene: sceneId, 'no-shim': true }) }, { client, log });
+      // Stage 5 Tier-2 capture + review-packet (serialized 1 slot at a time to avoid 429 busy)
+      await captureQueue.run(() => stage5.main({ flags: makeFlags({ project: projectId, scene: sceneId, 'no-shim': true }) }, { client, log }));
       const packet = readJson(join(paths.scenesDir, `${sceneId}.review-packet.json`));
-      const boardImages = loadBoardImages(paths, packet);
+      const boardImages = await loadBoardImages(paths, packet);
 
       budget.assertWithinBudget();
       const revOut = await activeProvider.reviewScene({ sceneId, packet, boardImages, round });
@@ -287,6 +309,9 @@ export async function main({ flags }, deps = {}) {
     maxTotalCalls: flags['max-calls'] !== undefined ? Number(flags['max-calls']) : 60,
     providerName: flags.provider ?? 'mock',
     model: flags.model,
+    directorModel: flags['director-model'],
+    repairModel: flags['repair-model'],
+    reviewerModel: flags['reviewer-model'],
     baseUrl: flags['base-url'],
   }, deps);
 }

@@ -8,9 +8,10 @@ import sharp from 'sharp';
 import { StudioClient, episodePaths, readJson, writeJson } from './pipeline/common.mjs';
 import * as stage1 from './pipeline/stage1-beats.mjs';
 import * as stage2 from './pipeline/stage2-casting.mjs';
+import { buildTimingLock } from './pipeline/stage3-timing.mjs';
 import { BudgetTracker, estimateCostUsd } from './agent-runtime/budget.mjs';
-import { createGeminiProvider, createMockProvider, createOpenAICompatibleProvider, extractJsonObject } from './agent-runtime/providers.mjs';
-import { runAgentEpisode, runStatePath, runWithConcurrency } from './agent-runtime/orchestrator.mjs';
+import { createGeminiProvider, createMockProvider, createOpenAICompatibleProvider, extractJsonObject, applyDirectionPatches } from './agent-runtime/providers.mjs';
+import { createSerialQueue, loadBoardImages, runAgentEpisode, runStatePath, runWithConcurrency } from './agent-runtime/orchestrator.mjs';
 import { formatDoctorReport, runDoctor } from './agent-runtime/doctor.mjs';
 
 const quiet = () => { const lines = []; return { log: m => lines.push(String(m)), lines }; };
@@ -57,7 +58,7 @@ test('Phase 3.2 providers parse fenced JSON and format multimodal Gemini/OpenAI 
     boardImages: [{ mimeType: 'image/jpeg', base64: 'QUJD' }],
   });
   assert.equal(gemRes.usage.inputTokens, 120);
-  assert.equal(gemRes.review.reviewer, 'vision-reviewer:gemini-2.5-pro');
+  assert.equal(gemRes.review.reviewer, 'vision-reviewer:gemini-2.5-flash');
   assert.equal(calls[0].body.contents[0].parts[1].inlineData.data, 'QUJD');
 
   const openai = createOpenAICompatibleProvider({
@@ -234,4 +235,120 @@ test('Phase 3.4 doctor reports runtime checks and counts stale leases read-only'
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('Phase 3.5 token optimizations: systemInstruction caching, model routing, patch mode, and board dedup/resize', async () => {
+  // 1. Patch mode unit tests + full-direction fallback
+  const baseDir = {
+    version: 1, scene: 'S01', location: 'street',
+    beats: [{ ref: 'b1', cuts: [{ _intent: 'Cũ', shot: 'wide', camera: 'drift', tmpKey: 1 }] }],
+  };
+  const patched = applyDirectionPatches(baseDir, {
+    sceneSet: { flatCamera: true },
+    patches: [{ ref: 'b1', cutIndex: 0, set: { shot: 'close', _intent: 'Mới đã sửa' }, remove: ['tmpKey'] }],
+  });
+  assert.equal(patched.flatCamera, true);
+  assert.equal(patched.beats[0].cuts[0].shot, 'close');
+  assert.equal(patched.beats[0].cuts[0]._intent, 'Mới đã sửa');
+  assert.equal('tmpKey' in patched.beats[0].cuts[0], false);
+  const fullFallback = applyDirectionPatches(baseDir, { ...baseDir, location: 'forest' });
+  assert.equal(fullFallback.location, 'forest');
+
+  // 2. Gemini & OpenAI routing + systemInstruction / role:system + Patch Mode on attempt >= 2
+  const gemCalls = [];
+  const gem = createGeminiProvider({
+    apiKey: 'k', model: 'gemini-2.5-pro', repairModel: 'gemini-2.5-flash', reviewerModel: 'gemini-2.5-flash',
+    fetchImpl: async (url, init) => {
+      const body = JSON.parse(init.body);
+      gemCalls.push({ url, body });
+      const text = url.includes('gemini-2.5-flash') && body.systemInstruction.parts[0].text.includes('PATCH')
+        ? JSON.stringify({ patches: [{ ref: 'b1', cutIndex: 0, set: { _intent: 'Đã vá bằng flash' } }] })
+        : JSON.stringify({ version: 1, scene: 'S01', documentRevision: 1, verdict: 'pass', checklist: [true, true, true, true], defects: [] });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 } }), { status: 200 });
+    },
+  });
+  const gemRepair = await gem.directScene({ briefMarkdown: '# B', currentDirection: baseDir, guardErrors: ['thiếu _intent'], attempt: 2, round: 1 });
+  assert.equal(gemRepair.model, 'gemini-2.5-flash');
+  assert.equal(gemRepair.direction.beats[0].cuts[0]._intent, 'Đã vá bằng flash');
+  assert.ok(gemCalls[0].body.systemInstruction.parts[0].text.length > 20);
+  const gemRev = await gem.reviewScene({ packet: { sceneKey: 'S01', documentRevision: 1 }, boardImages: [] });
+  assert.equal(gemRev.model, 'gemini-2.5-flash');
+
+  const oaiCalls = [];
+  const oai = createOpenAICompatibleProvider({
+    apiKey: 'k', model: 'gpt-4.1', repairModel: 'gpt-4.1-mini', reviewerModel: 'gpt-4.1-mini',
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      oaiCalls.push(body);
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ patches: [{ ref: 'b1', cutIndex: 0, set: { shot: 'medium' } }] }) } }],
+        usage: { prompt_tokens: 40, completion_tokens: 15 },
+      }), { status: 200 });
+    },
+  });
+  const oaiRepair = await oai.directScene({ briefMarkdown: '# B', currentDirection: baseDir, reviewDefects: [{ cutId: 'b1.1' }], attempt: 1, round: 2 });
+  assert.equal(oaiRepair.model, 'gpt-4.1-mini');
+  assert.equal(oaiRepair.direction.beats[0].cuts[0].shot, 'medium');
+  assert.equal(oaiCalls[0].messages[0].role, 'system');
+
+  // 3. Board deduplication (prefer cuts over tier2) + resize down to <= 1440px
+  const epDir = mkdtempSync(join(tmpdir(), 'board-opt-'));
+  try {
+    mkdirSync(join(epDir, 'boards'), { recursive: true });
+    const big = await sharp({ create: { width: 2400, height: 1200, channels: 3, background: '#112233' } }).jpeg().toBuffer();
+    writeFileSync(join(epDir, 'boards/S01-tier2.jpg'), big);
+    writeFileSync(join(epDir, 'boards/S01-cuts.jpg'), big);
+    const imgs = await loadBoardImages({ episodeDir: epDir }, { boards: { tier2: 'boards/S01-tier2.jpg', cuts: 'boards/S01-cuts.jpg' } });
+    assert.equal(imgs.length, 1, 'deduplicates to single cuts board');
+    assert.equal(imgs[0].label, 'boards/S01-cuts.jpg');
+    const meta = await sharp(Buffer.from(imgs[0].base64, 'base64')).metadata();
+    assert.equal(meta.width, 1440);
+  } finally {
+    rmSync(epDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 3.6 speed optimizations: bounded parallel TTS preserves deterministic order and createSerialQueue prevents capture collisions', async () => {
+  // 1. Bounded parallel TTS
+  let activeTts = 0, maxTts = 0;
+  const storyBeats = {
+    series: 'demo', episode: 'ep01',
+    scenes: [
+      { id: 'S01', title: 'S1', beats: [{ id: 'b1', quote: 'Một.' }, { id: 'b2', quote: 'Hai.' }, { id: 'b3', quote: 'Ba.' }] },
+      { id: 'S02', title: 'S2', beats: [{ id: 'b4', quote: 'Bốn.' }, { id: 'b5', quote: 'Năm.' }] },
+    ],
+  };
+  const { lock, stats } = await buildTimingLock({
+    storyBeats,
+    config: { voiceId: 'v1', speed: 1.5, fps: 30, padFrames: 10 },
+    concurrency: 3,
+    prepareAudio: async quote => {
+      activeTts++;
+      maxTts = Math.max(maxTts, activeTts);
+      await new Promise(r => setTimeout(r, 25));
+      activeTts--;
+      return { publicPath: 'audio/x.mp3', sha256: 'a'.repeat(64), durationSec: quote.length * 0.2 };
+    },
+  });
+  assert.ok(maxTts >= 2 && maxTts <= 3, `expected 2..3 concurrent TTS calls, got ${maxTts}`);
+  assert.equal(stats.synthesised, 5);
+  assert.deepEqual(Object.keys(lock.beats), ['b1', 'b2', 'b3', 'b4', 'b5'], 'deterministic beat order preserved');
+  assert.deepEqual(Object.keys(lock.scenes), ['S01', 'S02']);
+
+  // 2. Serialized capture queue (max 1 in-flight, recovers after error)
+  const queue = createSerialQueue();
+  let activeCap = 0, maxCap = 0;
+  const runTask = (id, failFirst = false) => queue.run(async () => {
+    activeCap++;
+    maxCap = Math.max(maxCap, activeCap);
+    await new Promise(r => setTimeout(r, 15));
+    activeCap--;
+    if (failFirst) throw new Error('boom');
+    return id;
+  });
+  const settled = await Promise.allSettled([runTask('c1'), runTask('c2', true), runTask('c3')]);
+  assert.equal(maxCap, 1, 'capture queue strictly limits concurrency to 1');
+  assert.equal(settled[0].value, 'c1');
+  assert.equal(settled[1].status, 'rejected');
+  assert.equal(settled[2].value, 'c3', 'queue recovers cleanly after a rejected task');
 });

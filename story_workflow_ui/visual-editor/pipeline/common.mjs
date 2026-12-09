@@ -38,6 +38,7 @@ export function episodePaths({series,episode,root=PREPRODUCTION_ROOT}){
     seriesCasting:join(seriesDir,'series-casting.json'),
     seriesBible:join(seriesDir,'series-bible.json'),
     seriesMetrics:join(seriesDir,'metrics.jsonl'),
+    seriesMemory:join(seriesDir,'memory.sqlite'),
     config:join(episodeDir,'pipeline.json'),
     storyBeats:join(episodeDir,'story-beats.json'),
     beatsReview:join(episodeDir,'01-beats-review.md'),

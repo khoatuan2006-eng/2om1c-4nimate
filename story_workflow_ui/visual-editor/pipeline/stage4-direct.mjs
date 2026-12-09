@@ -21,6 +21,7 @@ import { contactSheet } from './board.mjs';
 import { ruleChecks } from './rule-guards.mjs';
 import { appendMetric, extractRuleCodes } from './metrics.mjs';
 import { storyboardPath, scaffoldStoryboard, validateStoryboard, renderStoryboardBriefSection } from './storyboard.mjs';
+import { retrieveSceneContext } from '../memory/knowledge-rag.mjs';
 import { validatePlan, expandBeatCuts, DEFAULT_STAGE, propsOverFeet, propOverFeetMessage } from '../scene-plan.mjs';
 import { loadSemanticRegistry, locationStageFor, poseBlacklistFor, propMetaFor } from '../semantic-catalog.mjs';
 
@@ -390,7 +391,7 @@ const cell = text => String(text ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/
 const paletteLine = (palette = {}) => Object.entries(palette).map(([k, v]) => k === v ? k : `${k} (${v})`).join(' · ') || '—';
 
 /** One-scene director brief: beats + real timing + recommended cuts, trimmed asset menu, rules and a JSON template. */
-export function renderBrief({ sceneId, episode, series, storyBeats, castingLock, timingLock, registry, direction, seriesBible, storyboard, reviewReport, fps = 30 }) {
+export function renderBrief({ sceneId, episode, series, storyBeats, castingLock, timingLock, registry, direction, seriesBible, storyboard, reviewReport, ragContext, fps = 30 }) {
   const scene = storyBeats.scenes.find(s => s.id === sceneId);
   if (!scene) fail(`Không có cảnh "${sceneId}" trong story-beats.json (có: ${storyBeats.scenes.map(s => s.id).join(', ')})`);
   const text = scene.beats.map(b => b.quote).join('\n');
@@ -466,6 +467,24 @@ export function renderBrief({ sceneId, episode, series, storyBeats, castingLock,
     for (const [k, rule] of shownCharRules) L.push(`- **Nhân vật \`${k}\`:** ${rule}`);
     for (const r of seriesBible.rules ?? []) L.push(`- ${r}`);
   }
+  if (ragContext?.continuity?.length) {
+    L.push('', '## 2d. Ký ức liên tập (Continuity RAG)', '');
+    for (const item of ragContext.continuity) {
+      L.push(`- **[${item.episode || item.category}${item.scene ? `/${item.scene}` : ''}] ${item.title}:** ${item.body}`);
+    }
+  }
+  if (ragContext?.creative?.length) {
+    L.push('', '## 2e. Gợi ý đạo diễn từ bộ nhớ sáng tạo (Creative RAG)', '');
+    for (const item of ragContext.creative) {
+      L.push(`- **[${item.category}] ${item.title}:** ${item.body}`);
+    }
+  }
+  if (ragContext?.capability?.length) {
+    L.push('', '## 2f. Công cụ & Animation gợi ý cho cảnh (Capability RAG)', '');
+    for (const item of ragContext.capability) {
+      L.push(`- **[${item.category}] ${item.title}** — ${item.body}`);
+    }
+  }
   const first = shownCast[0], fe = first ? castingLock.cast[first] : undefined, pose = Object.keys(fe?.posePalette ?? {})[0] ?? '<pose>', faces = fe?.omitFace ? [] : Object.keys(fe?.facePalette ?? {}), face = faces[0];
   const sample = {
     version: 1, scene: sceneId, planId: `${episode.toUpperCase()}-${sceneId}`, title: scene.title, location: wanted[0] ?? '<khóa bối cảnh>', persistStage: true, flatCamera: true, lockedStage: true, cast: shownCast.slice(0, 3),
@@ -522,6 +541,26 @@ export function tier1Frames(plan, timingLock, max = 8) {
   if (mids.length <= max) return mids;
   return Array.from({ length: max }, (_, i) => mids[Math.round(i * (mids.length - 1) / (max - 1))]);
 }
+
+const safeRetrieveRag = (paths, { series, episode, sceneStory, direction, castingLock }) => {
+  if (!existsSync(paths.seriesMemory) || !sceneStory) return null;
+  try {
+    const sceneText = (sceneStory.beats ?? []).map(b => b.quote).join(' ');
+    const cast = [...new Set([...(direction?.cast ?? []), ...Object.keys(castingLock?.cast ?? {}).filter(a => {
+      const e = castingLock.cast[a];
+      return countMentions(sceneText, [e.name, ...(e.names ?? []), a].filter(Boolean)) > 0;
+    })])];
+    return retrieveSceneContext(paths.seriesMemory, {
+      series,
+      episode,
+      sceneText,
+      cast,
+      location: direction?.location ?? '',
+    });
+  } catch {
+    return null;
+  }
+};
 
 export async function main({ flags }, { client, prepareAudio, log = console.log } = {}) {
   const paths = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
@@ -580,7 +619,8 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
       const existing = readJson(sFile, undefined);
       const storyboard = readJson(storyboardPath(paths, scene.id), null);
       const reviewReport = readJson(join(paths.scenesDir, `${scene.id}.review.json`), null);
-      writeText(join(paths.scenesDir, `${scene.id}.brief.md`), renderBrief({ sceneId: scene.id, episode: flags.episode, series: flags.series, storyBeats, castingLock, timingLock, registry, direction: existing, seriesBible, storyboard, reviewReport, fps }));
+      const ragContext = safeRetrieveRag(paths, { series: flags.series, episode: flags.episode, sceneStory: scene, direction: existing, castingLock });
+      writeText(join(paths.scenesDir, `${scene.id}.brief.md`), renderBrief({ sceneId: scene.id, episode: flags.episode, series: flags.series, storyBeats, castingLock, timingLock, registry, direction: existing, seriesBible, storyboard, reviewReport, ragContext, fps }));
       if (!existing || flags.force) {
         writeJson(sFile, scaffoldDirection({ storyBeats, sceneId: scene.id, planId: `${flags.episode.toUpperCase()}-${scene.id}`, castingLock, timingLock, seriesBible, fps }));
       }
@@ -603,7 +643,9 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
     const direction = readJson(join(paths.scenesDir, `${sceneId}.json`), undefined);
     const storyboard = readJson(storyboardPath(paths, sceneId), null);
     const reviewReport = readJson(join(paths.scenesDir, `${sceneId}.review.json`), null);
-    const md = renderBrief({ sceneId, episode: flags.episode, series: flags.series, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, timingLock: ctx.timingLock, registry: loadSemanticRegistry(), direction, seriesBible: ctx.seriesBible, storyboard, reviewReport, fps: ctx.timingLock.fps ?? 30 });
+    const sceneStory = ctx.storyBeats.scenes.find(s => s.id === sceneId);
+    const ragContext = safeRetrieveRag(paths, { series: flags.series, episode: flags.episode, sceneStory, direction, castingLock: ctx.castingLock });
+    const md = renderBrief({ sceneId, episode: flags.episode, series: flags.series, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, timingLock: ctx.timingLock, registry: loadSemanticRegistry(), direction, seriesBible: ctx.seriesBible, storyboard, reviewReport, ragContext, fps: ctx.timingLock.fps ?? 30 });
     writeText(file, md);
     log(`✓ Hồ sơ đạo diễn ${sceneId}: ${md.split('\n').length} dòng → ${file}`);
     return { file, markdown: md };
