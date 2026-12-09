@@ -38,7 +38,10 @@
     "agent:eval:agent": "node visual-editor/evals/agent-eval.mjs",
     "agent:metrics": "node visual-editor/pipeline/metrics.mjs",
     "agent:rag": "node visual-editor/memory/knowledge-rag.mjs",
-    "agent:doctor": "node visual-editor/agent-runtime/doctor.mjs"
+    "agent:doctor": "node visual-editor/agent-runtime/doctor.mjs",
+    "agent:ontology": "node visual-editor/ontology/index.mjs",
+    "agent:check": "node visual-editor/ontology/index.mjs && node visual-editor/evals/run-eval.mjs && node visual-editor/evals/agent-eval.mjs && npm run video:edit:test",
+    "agent:review-agreement": "node visual-editor/evals/review-agreement.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

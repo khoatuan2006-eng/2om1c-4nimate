@@ -1,4 +1,7 @@
 // Auto-Guard checks derived from creative-memory rules (rule ids in [brackets]).
+// Rules added after the ontology registry (B5, B7, C7, E2, E4, E5, E7, F1) take their severity from ontology/rules.json.
+import { ruleSeverity } from '../ontology/index.mjs';
+import { DEFAULT_STAGE, FRONT_PROP_Z } from '../scene-compiler/constants.mjs';
 const CJK = /[㐀-鿿]/;
 const camType = c => typeof c.camera === 'string' ? c.camera : c.camera?.type;
 const ZOOM_DIR = { 'push-in': 1, 'zoom-punch': 1, 'push-snap': 1, 'pull-out': -1 };
@@ -18,6 +21,127 @@ const sfxPresetsOf = cut => {
   }
   return out;
 };
+
+const PHYSICAL_ACTION_PATTERNS = [
+  { label: 'kéo/mở khóa', re: /\b(?:kéo|mở)\s+khóa\b/i },
+  { label: 'cởi/kéo áo', re: /\b(?:cởi|kéo|phanh)\s+áo\b/i },
+  { label: 'siết/nắm chặt', re: /\b(?:siết|nắm)\s+chặt\b/i },
+  { label: 'rút vũ khí/vật', re: /\brút\s+(?:kiếm|dao|kunai|vũ khí|phi tiêu|bùa|thẻ)\b/i },
+  { label: 'xé rách', re: /\bxé\s+(?:toạc|rách|nát|giấy|lá thư)\b/i },
+  { label: 'đập/vỗ mạnh', re: /\b(?:đập|vỗ)\s+(?:bàn|tay|cửa|tường)\b/i },
+  { label: 'mở/đóng cửa', re: /\b(?:mở|đóng)\s+(?:sầm\s+)?cửa\b/i },
+  { label: 'đòn đánh', re: /\b(?:tung\s+cú\s+đấm|tung\s+cước|đấm\s+mạnh|vung\s+tay|chém\s+ngang)\b/i },
+  { label: 'kết ấn', re: /\bkết\s+ấn\b/i },
+  { label: 'Sharingan/ảo thuật', re: /\b(?:sharingan|mangekyou|ảo\s+thuật)\b/i },
+];
+
+export function detectPhysicalActions(quote) {
+  const q = String(quote ?? '');
+  if (!q.trim()) return [];
+  return PHYSICAL_ACTION_PATTERNS.filter(p => p.re.test(q)).map(p => p.label);
+}
+
+// Unicode-aware word boundary: JS word boundaries treat Vietnamese letters like đ/ơ as non-word characters.
+const W = src => new RegExp(`(?<!\\p{L})(?:${src})(?!\\p{L})`, 'iu');
+const REACTION_PATTERNS = [
+  { label: 'giật mình/sững sờ', re: W(String.raw`giật\s+mình|sững\s+(?:sờ|người)|chết\s+lặng|bàng\s+hoàng|kinh\s+ngạc|sửng\s+sốt`) },
+  { label: 'run rẩy/sợ', re: W(String.raw`run\s+rẩy|run\s+lên|sợ\s+hãi|hoảng\s+sợ|tái\s+mặt`) },
+  { label: 'thở dài', re: W(String.raw`thở\s+dài`) },
+  { label: 'gật/lắc/cúi đầu', re: W(String.raw`(?:gật|lắc|cúi)\s+đầu`) },
+  { label: 'cau mày/nghiến răng', re: W(String.raw`cau\s+mày|nhíu\s+mày|nghiến\s+răng|mím\s+môi`) },
+  { label: 'cười/khóc', re: W(String.raw`mỉm\s+cười|bật\s+cười|cười\s+khẩy|bật\s+khóc|rơi\s+nước\s+mắt|nức\s+nở`) },
+  { label: 'ngơ ngác/bối rối', re: W(String.raw`ngơ\s+ngác|bối\s+rối|lúng\s+túng|đỏ\s+mặt`) },
+];
+export function detectReactions(quote) {
+  const q = String(quote ?? '');
+  return q.trim() ? REACTION_PATTERNS.filter(p => p.re.test(q)).map(p => p.label) : [];
+}
+const STRONG_ACTION_RE = W(String.raw`đánh|đấm|đá|chém|đâm|nổ|bùng|va|đập|sét|lửa|tấn\s+công|lao|tung|bắn|phóng|xé|vỡ|gầm|hét|thét|nhẫn\s+thuật|chiêu|chakra|sharingan|ảo\s+thuật|biến\s+mất|xuất\s+hiện|rực\s+sáng|sáng\s+rực|phát\s+sáng|lóe|chớp|bừng|đẩy\s+lùi|bùa|phong\s+ấn`);
+const TABLE_RE = /bàn|quầy|table|desk|counter|桌|柜台|台/i;
+const NAME_PREFIX_RE = /^\s*[\p{Lu}][\p{L}]{0,14}(?:\s[\p{Lu}][\p{L}]{0,14})?\s*[:：]\s*\S/u;
+const QUOTE_RE = /["“”「」『』]/;
+const HUD_RE = /[█▓▒░■□▰▱]|\b\d{1,3}\s?%|\b(?:HP|MP|EXP|LV|Lv)\b/;
+const LOUD_TITLE_STYLES = new Set(['hero-title', 'faction-banner', 'chapter-flash']);
+const GENERATED_SRC_RE = /(?:^|[\\/])(?:generated|ai[-_]?gen(?:erated)?|midjourney|dall-?e|sdxl|flux)(?:[\\/._-]|$)/i;
+const clauseStops = quote => {
+  const q = String(quote ?? ''), n = q.length, out = [];
+  for (const m of q.matchAll(/[,.;:!?…—]+["”」』]?\s/g)) { const at = (m.index + m[0].length) / n; if (at > 0.08 && at < 0.92) out.push(at); }
+  return out;
+};
+const xOf = at => typeof at === 'number' ? at : DEFAULT_STAGE.slots[at];
+
+/** Guards for rules measurable from plan JSON that joined after the registry (severity from ontology). */
+export function ontologyRuleChecks(plan, flat) {
+  const errors = [], warnings = [];
+  const emit = (code, msg) => (ruleSeverity(code) === 'error' ? errors : warnings).push(msg);
+  const cutsByBeat = new Map();
+  for (const item of flat) { if (!cutsByBeat.has(item.beat.id)) cutsByBeat.set(item.beat.id, []); cutsByBeat.get(item.beat.id).push(item); }
+  for (const beat of plan.beats ?? []) {
+    const items = cutsByBeat.get(beat.id) ?? [];
+    // [B5] described reactions must be acted (faceSteps, emote, acting motion, face change, reaction corner, eye cut)
+    const reactions = detectReactions(beat.quote);
+    if (reactions.length && items.length) {
+      const faces = new Set();
+      let acted = false;
+      for (const { cut } of items) {
+        if (cut.reactionCorner || cut.eyeCut) acted = true;
+        for (const a of cut.actors ?? []) {
+          if (a.face) faces.add(`${a.who}|${a.face}`);
+          if (a.faceSteps?.length || a.emote || a.motion) acted = true;
+        }
+      }
+      const whoCount = new Set([...faces].map(f => f.split('|')[0])).size;
+      if (!acted && faces.size <= whoCount) emit('B5', `beat ${beat.id}: [B5] lời kể có phản ứng "${reactions.join(', ')}" nhưng nhân vật không đổi mặt/tư thế — thêm faceSteps, emote hoặc motion diễn xuất (nod/shake/tremble/sigh/recoil/jump-shock)`);
+    }
+    // [B7] cut points should land on a clause boundary of the narration
+    const ratios = (beat.cuts ?? []).map(c => c.ratio);
+    if (ratios.length >= 2 && ratios.every(r => Number.isFinite(r)) && String(beat.quote ?? '').length >= 40) {
+      const stops = clauseStops(beat.quote);
+      if (stops.length) {
+        const sum = ratios.reduce((a, b) => a + b, 0);
+        let acc = 0;
+        for (let i = 0; i < ratios.length - 1; i++) {
+          acc += ratios[i] / sum;
+          const nearest = Math.min(...stops.map(p => Math.abs(p - acc)));
+          if (nearest > 0.22) emit('B7', `beat ${beat.id}[${i + 1}]: [B7] điểm cắt ở ${Math.round(acc * 100)}% lời đọc lệch xa mọi chỗ ngắt câu (${stops.map(p => Math.round(p * 100) + '%').join(', ')}) — chỉnh ratio để hình bung đúng mệnh đề`);
+        }
+      }
+    }
+    // [E2] big flashes/explosions need an action in the narration
+    if (!detectPhysicalActions(beat.quote).length && !STRONG_ACTION_RE.test(String(beat.quote ?? ''))) {
+      for (const { cut, label } of items) {
+        const loud = [cut.impactFrame && 'impactFrame', cut.impact && 'impact', cut.flash && 'flash', cut.lightning && 'lightning'].filter(Boolean);
+        if (loud.length && String(beat.quote ?? '').trim()) emit('E2', `${label}: [E2] ${loud.join('+')} nhưng lời kể không có hành động mạnh — hiệu ứng phải gắn với một hành động thấy được, không nổ/chớp để tăng số`);
+      }
+    }
+    // [E4] bubbles only for quoted speech
+    if (beat.quote !== undefined && !QUOTE_RE.test(String(beat.quote))) {
+      for (const { cut, label } of items) if (cut.speech && (typeof cut.speech === 'object' ? (cut.speech.text || cut.speech.fromQuote) : true)) emit('E4', `${label}: [E4] bong bóng thoại trên beat thuần lời dẫn (không có "…") — lời dẫn để phụ đề classic`);
+    }
+  }
+  for (const { cut, label } of flat) {
+    // [E4] no speaker name inside a bubble
+    const text = typeof cut.speech === 'object' ? cut.speech?.text : undefined;
+    if (typeof text === 'string' && NAME_PREFIX_RE.test(text)) emit('E4', `${label}: [E4] bong bóng ghi tên người nói "${text.slice(0, 24)}" — bỏ tên, đuôi bóng đã chỉ người nói`);
+    // [C7] a table/counter between camera and actors is a front layer (z >= FRONT_PROP_Z)
+    for (const p of cut.props ?? []) {
+      if (p.attach || !TABLE_RE.test(`${p.id ?? ''} ${p.prop ?? ''} ${p.item ?? ''}`)) continue;
+      const px = xOf(p.at);
+      if ((p.z ?? 0) >= FRONT_PROP_Z || !Number.isFinite(px)) continue;
+      const near = (cut.actors ?? []).find(a => Number.isFinite(xOf(a.at)) && Math.abs(xOf(a.at) - px) < 360);
+      if (near) emit('C7', `${label}: [C7] "${p.id ?? p.prop}" là bàn/quầy cạnh ${near.who} nhưng z=${p.z ?? 0} — đặt z ≥ ${FRONT_PROP_Z} để thành lớp trước, nhân vật đứng sau`);
+    }
+    // [E5] system panels as picture, not fake HUD telemetry
+    const panel = cut.panel;
+    const panelText = typeof panel === 'string' ? panel : [panel?.title, panel?.text, ...(panel?.chunks ?? [])].filter(Boolean).join(' ');
+    if (panelText && HUD_RE.test(panelText)) emit('E5', `${label}: [E5] bảng có thanh tiến độ/chỉ số kiểu HUD — minh họa bằng hình và hành động, chữ ngắn`);
+    // [E7] cinematic title type, not pill/neon
+    if (cut.titleCard && LOUD_TITLE_STYLES.has(cut.titleCard.style ?? 'hero-title')) emit('E7', `${label}: [E7] titleCard "${cut.titleCard.style ?? 'hero-title'}" là kiểu banner/neon — dùng cinema-title/cinema-tag hoặc soft-title/soft-tag`);
+    // [F1] generated media must be a tracked gap-filler, never the first choice
+    for (const c of cut.clips ?? []) if (typeof c.src === 'string' && GENERATED_SRC_RE.test(c.src)) emit('F1', `${label}: [F1] clip "${c.src}" là ảnh/video tạo sinh — dùng kho PSD trước; nếu bắt buộc, phải có asset-request đã duyệt`);
+  }
+  return { errors, warnings };
+}
 
 export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
   const errors = [], warnings = [];
@@ -62,6 +186,14 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
       if (hidden.length) warnings.push(`${label}: [C1] cut solo làm ${hidden.join(', ')} biến mất khỏi bối cảnh đang đứng — dùng focus/angle thay vì solo`);
     }
     if (!cut.solo) for (const w of who) onStage.add(w);
+    // [C9] reactionCorner is for off-screen reactors, not actors already visible in the main frame
+    if (cut.reactionCorner?.who) {
+      const rcWho = cut.reactionCorner.who;
+      const inMainFrame = who.includes(rcWho) || (Boolean(plan.persistStage) && !cut.solo && onStage.has(rcWho));
+      if (inMainFrame) {
+        warnings.push(`${label}: [C9] reactionCorner cho "${rcWho}" bị thừa vì nhân vật này đã hiện trong khung chính — chỉ dùng reactionCorner cho nhân vật ngoài khung (off-screen)`);
+      }
+    }
     for (const w of [].concat(cut.leave ?? [])) onStage.delete(w);
     // [C2] shot sizes per location
     if (!cut.solo) { if (!sizes.has(loc)) sizes.set(loc, { set: new Set(), n: 0 }); const z = sizes.get(loc); z.n++; z.set.add(cut.angle ? 'angle:' + cut.angle : cut.shot ?? 'medium'); }
@@ -108,5 +240,28 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
     if (stage.size > 1 && sections(plan.ambience) === 1) warnings.push(`[E6] ${stage.size} bối cảnh nhưng ambience không đổi — chia "ambience" theo bối cảnh`);
     if (!flat.some(f => f.cut.sfx)) warnings.push('[E6] cảnh không có tiếng động nào gắn với hành động');
   }
+  // [A5-action-gap] physical actions described in beat quote should be staged or substituted cleanly
+  const cutsByBeat = new Map();
+  for (const item of flat) {
+    if (!cutsByBeat.has(item.beat.id)) cutsByBeat.set(item.beat.id, []);
+    cutsByBeat.get(item.beat.id).push(item.cut);
+  }
+  for (const beat of plan.beats ?? []) {
+    const actions = detectPhysicalActions(beat.quote);
+    if (!actions.length) continue;
+    const cuts = cutsByBeat.get(beat.id) ?? [];
+    const staged = cuts.some(c =>
+      (c.actors ?? []).some(a => a.motion || a.actionMark || a.emote)
+      || (c.props ?? []).length > 0
+      || (c.clips ?? []).length > 0
+      || Boolean(c.signatureFx || c.eyeCut || c.impact || c.slashWave || c.cameraShake || c.shake || c.lines || c.impactFrame)
+      || Boolean(c.sfx && (c.sfxText || c.popText || c.shot === 'close' || ['push-snap', 'zoom-punch'].includes(camType(c)))),
+    );
+    if (!staged) {
+      warnings.push(`beat ${beat.id}: [A5-action-gap] lời kể có hành động "${actions.join(', ')}" nhưng các cut đang tĩnh — bổ sung motion / SFX+popText / close-up hoặc chèn video/GIF vào cut.clips[] / signatureFx`);
+    }
+  }
+  const extra = ontologyRuleChecks(plan, flat);
+  errors.push(...extra.errors); warnings.push(...extra.warnings);
   return { errors, warnings };
 }

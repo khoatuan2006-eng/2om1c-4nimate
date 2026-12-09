@@ -13,6 +13,12 @@ import { StudioClient, episodePaths, fail, loadEpisodeConfig, nowIso, readJson, 
 import { contactSheet } from './board.mjs';
 import { appendMetric } from './metrics.mjs';
 import { valueAt } from '../model.mjs';
+import { pixelFindings } from './pixel-checks.mjs';
+import { rules as ontologyRules } from '../ontology/index.mjs';
+import sharp from 'sharp';
+
+/** Rules the vision reviewer must judge from frames (ontology: measurability=frames or checked by the reviewer). */
+export const reviewRubric = () => ontologyRules().filter(r => r.measurability === 'frames' || (r.checks ?? []).includes('reviewer')).map(r => ({ code: r.code, title: r.title, severity: r.severity }));
 
 export const STUDIO_ROOT = resolve(import.meta.dirname, '../..');
 export const SHIM_SOURCE = "export * from '../visual-editor/legacy-scenes.ts';\n";
@@ -153,7 +159,10 @@ export function buildReviewPacket({ series, episode, projectId, scene, sceneKey,
     boards: {
       tier2: row.board ?? null,
       cuts: row.cutsBoard ?? null,
+      cutImages: row.cutImages ?? [],
     },
+    pixelFindings: row.pixelFindings ?? [],
+    rubric: reviewRubric(),
     storyboard: storyboardFile && episodeDir ? rel(episodeDir, storyboardFile) : storyboardFile ?? null,
     stats: row.stats,
     warnings: row.stats?.warnings ?? [],
@@ -195,6 +204,10 @@ export function validateReviewReport(review, { packet, currentRevision } = {}) {
 
   if (!['pass', 'revise'].includes(review.verdict)) {
     errors.push(`review.verdict "${review.verdict ?? ''}" phải là "pass" hoặc "revise"`);
+  }
+  const pixelBlockers = (packet?.pixelFindings ?? []).filter(f => f.severity === 'blocker');
+  if (review.verdict === 'pass' && pixelBlockers.length) {
+    errors.push(`[A5] pixel-check có ${pixelBlockers.length} lỗi blocker (${pixelBlockers.map(f => `${f.cutId}: ${f.check}`).join(', ')}) nhưng verdict=pass — xem lại khung hoặc giải thích trong defects`);
   }
 
   if (!Array.isArray(review.checklist) || review.checklist.length !== REVIEW_CHECKLIST.length) {
@@ -352,9 +365,18 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
             const cap = await captureWithRetry(client, projectId, { sceneId: scene.id, documentRevision: row.documentRevision, frames: batch.map(m => m.frame) }, { sleep });
             for (const record of cap.evidence) {
               const { bytes } = await client.bytes(`/api/preview-evidence/${encodeURIComponent(projectId)}/${record.captureId}`);
-              cutShots.push({ buffer: bytes, label: `cut ${batch.find(m => m.frame === record.frame)?.label ?? '?'} · f${record.frame}` });
+              const cutId = batch.find(m => m.frame === record.frame)?.label ?? '?';
+              cutShots.push({ buffer: bytes, cutId, label: `cut ${cutId} · f${record.frame}` });
             }
           }
+          row.pixelFindings = await pixelFindings(cutShots.map(c => ({ buffer: c.buffer, cutId: c.cutId })));
+          row.cutImages = [];
+          for (const [ci, c] of cutShots.entries()) {
+            const cutFile = join(paths.boardsDir, `${scene.id}-cut-${String(ci + 1).padStart(2, '0')}.jpg`);
+            writeBytes(cutFile, await sharp(c.buffer).resize({ width: 640, withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer());
+            row.cutImages.push({ cutId: c.cutId, file: rel(paths.episodeDir, cutFile) });
+          }
+          if (row.pixelFindings.length) log(`  ⚠ pixel-check ${scene.id}: ${row.pixelFindings.map(f => `${f.cutId} ${f.check}`).join(', ')}`);
           const cutsFile = join(paths.boardsDir, `${scene.id}-cuts.jpg`);
           writeBytes(cutsFile, await contactSheet(cutShots, { cols: 4, thumbWidth: 640, thumbHeight: 360, quality: 88 }));
           row.cutsBoard = rel(paths.episodeDir, cutsFile);

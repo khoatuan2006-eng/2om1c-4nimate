@@ -1,5 +1,29 @@
-// Pluggable LLM + Vision provider adapters (Gemini, OpenAI-compatible, Mock) with Prompt Caching, Model Routing, and Patch Mode.
-import { fail } from '../pipeline/common.mjs';
+// Pluggable LLM + Vision provider adapters (Gemini, OpenAI-compatible, Mock) with Model Routing and Patch Mode.
+// Caching: no explicit cache API is used. The director system instruction = fixed rules + the static ontology guide,
+// byte-identical across scenes, so provider-side implicit prefix caching (Gemini 2.5 / OpenAI) can apply.
+import { fail, fetchWithRetry } from '../pipeline/common.mjs';
+import { structureGuardMessages } from '../pipeline/structured-errors.mjs';
+import { directorPatchSchema, geminiSchemaConfig, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema } from './output-schemas.mjs';
+
+/** Pick the response schema for a director call: full-scene schema, or its PATCH variant on repair rounds. */
+export function directorSchemaFor(input, isRepair) {
+  if (!input?.outputSchema) return null;
+  return isRepair ? (input.patchSchema ?? directorPatchSchema(input.outputSchema)) : input.outputSchema;
+}
+
+/** Send with a response schema while the provider accepts it; if the API rejects the schema itself (HTTP 400),
+ *  turn schemas off for this provider and resend once without one. Returns the call result + `structured`. */
+async function sendWithSchema(state, schema, send) {
+  const use = Boolean(schema) && state.enabled;
+  try {
+    return { ...(await send(use ? schema : null)), structured: use ? 'schema' : 'off' };
+  } catch (err) {
+    if (!use || err?.code !== 'SCHEMA_REJECTED') throw err;
+    state.enabled = false;
+    state.rejection = err.message;
+    return { ...(await send(null)), structured: 'fallback' };
+  }
+}
 
 export const DIRECTOR_SYSTEM_PROMPT = [
   'Bạn là Đạo diễn hình ảnh Studio 3022. Chỉ trả về DUY NHẤT một JSON object hợp lệ.',
@@ -15,6 +39,12 @@ export const REVIEWER_SYSTEM_PROMPT = [
   '{"version":1,"scene":"<sceneKey>","documentRevision":<int>,"reviewer":"vision-reviewer","verdict":"pass"|"revise","checklist":[bool,bool,bool,bool],"defects":[{"cutId":"b1.1","ruleId":"C4","severity":"blocker"|"major"|"minor","observed":">=6 chars","fixHint":">=6 chars"}]}',
   'Nếu còn blocker hoặc checklist có false, bắt buộc verdict="revise" và liệt kê đủ defects[]. Không đặt reviewer="director".',
 ].join('\n');
+
+/** Director system instruction: fixed rules + optional static guide (rules §3 + ontology menu §3b). */
+export const directorSystemPrompt = ({ systemGuide } = {}) => systemGuide ? `${DIRECTOR_SYSTEM_PROMPT}
+
+# Hướng dẫn cố định (giống nhau cho mọi cảnh)
+${systemGuide}` : DIRECTOR_SYSTEM_PROMPT;
 
 /** Parse JSON from plain or ```json fenced LLM output. */
 export function extractJsonObject(text) {
@@ -45,10 +75,10 @@ export function compactDirectionForPrompt(direction) {
   };
 }
 
-/** Strip redundant fields from review-packet before serializing to Vision Reviewer. */
+/** Strip redundant fields (stats detail, board paths, checklist/rubric which go in their own prompt blocks) before the Vision Reviewer. */
 export function compactPacketForPrompt(packet) {
   if (!packet || typeof packet !== 'object') return packet;
-  const { checklist, stats, ...rest } = packet;
+  const { checklist, rubric, boards, pixelFindings, stats, ...rest } = packet;
   const compactStats = stats ? { durationFrames: stats.durationFrames, beats: stats.beats, cuts: stats.cuts } : undefined;
   return { ...rest, ...(compactStats ? { stats: compactStats } : {}) };
 }
@@ -83,7 +113,7 @@ export function buildDirectorPrompt({ briefMarkdown, currentDirection, guardErro
     parts.push('', 'CURRENT_JSON:' + JSON.stringify(compactDirectionForPrompt(currentDirection)));
   }
   if (guardErrors.length) {
-    parts.push('', 'GUARD_ERRORS:' + JSON.stringify(guardErrors));
+    parts.push('', 'GUARD_ERRORS:' + JSON.stringify(structureGuardMessages(guardErrors)));
   }
   return parts.join('\n');
 }
@@ -93,13 +123,24 @@ export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], 
     'CHẾ ĐỘ PATCH: chỉ sửa đúng phần lỗi bên dưới và trả JSON {"sceneSet"?:{...},"patches":[{"ref":"b1","cutIndex":0,"set":{...},"remove"?:[...]}]}.',
     'CURRENT_JSON:' + JSON.stringify(compactDirectionForPrompt(currentDirection)),
   ];
-  if (guardErrors.length) parts.push('GUARD_ERRORS:' + JSON.stringify(guardErrors));
+  if (guardErrors.length) parts.push('GUARD_ERRORS:' + JSON.stringify(structureGuardMessages(guardErrors)));
   if (reviewDefects.length) parts.push('REVIEW_DEFECTS:' + JSON.stringify(reviewDefects));
   return parts.join('\n');
 }
 
-export function buildReviewerPrompt({ packet }) {
-  return 'REVIEW_PACKET:' + JSON.stringify(compactPacketForPrompt(packet));
+/** Reviewer prompt: numbered checklist (answer checklist[i] for item i), frame rubric from the ontology,
+ *  pixel-check findings, per-cut image order, and the validator errors of the previous attempt if any. */
+export function buildReviewerPrompt({ packet, boardImages = [], validationErrors = [] }) {
+  const parts = [];
+  const checklist = packet?.checklist ?? [];
+  if (checklist.length) parts.push('CHECKLIST (trả checklist[i] = true/false theo đúng thứ tự):\n' + checklist.map((c, i) => `${i}. ${c}`).join('\n'));
+  if (packet?.rubric?.length) parts.push('RUBRIC (mã luật đo từ khung hình — dùng làm ruleId của defects):\n' + packet.rubric.map(r => `- [${r.code}] ${r.title}`).join('\n'));
+  if (packet?.pixelFindings?.length) parts.push('PIXEL_FINDINGS (kiểm máy, cần xác nhận bằng mắt):' + JSON.stringify(packet.pixelFindings));
+  const labelled = boardImages.filter(img => img.cutId);
+  if (labelled.length) parts.push('IMAGES (theo thứ tự đính kèm): ' + labelled.map((img, i) => `#${i + 1}=${img.cutId}`).join(', '));
+  if (validationErrors.length) parts.push('PREVIOUS_REVIEW_INVALID (sửa các lỗi này trong JSON mới):' + JSON.stringify(validationErrors));
+  parts.push('REVIEW_PACKET:' + JSON.stringify(compactPacketForPrompt(packet)));
+  return parts.join('\n\n');
 }
 
 export function createGeminiProvider({
@@ -108,29 +149,43 @@ export function createGeminiProvider({
   repairModel = 'gemini-2.5-flash',
   reviewerModel = 'gemini-2.5-flash',
   fetchImpl = globalThis.fetch,
+  retry = {},
+  structuredOutput = true,
 } = {}) {
+  const schemaState = { enabled: Boolean(structuredOutput), rejection: null };
   if (!apiKey) fail('Thiếu GEMINI_API_KEY cho provider "gemini"', { code: 'MISSING_API_KEY' });
 
-  async function callGemini({ activeModel, systemPrompt, parts }) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  async function callGemini({ activeModel, systemPrompt, parts, schema = null }) {
+    // key in the x-goog-api-key header (never in the URL, which ends up in logs/proxies)
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent`;
     const t0 = Date.now();
-    const res = await fetchImpl(endpoint, {
+    let attempts = 0;
+    const res = await fetchWithRetry(fetchImpl, endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.3, ...geminiSchemaConfig(schema) },
       }),
-    });
+    }, { ...retry, onRetry: () => { attempts++; } });
     const data = await res.json();
-    if (!res.ok) fail(`Gemini HTTP ${res.status}: ${data?.error?.message ?? JSON.stringify(data).slice(0, 200)}`, { code: 'PROVIDER_HTTP' });
+    if (!res.ok) {
+      const message = data?.error?.message ?? JSON.stringify(data).slice(0, 200);
+      fail(`Gemini HTTP ${res.status}: ${message}`, { code: schema && isSchemaRejection(res.status, message) ? 'SCHEMA_REJECTED' : 'PROVIDER_HTTP' });
+    }
     const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
     const usageMeta = data?.usageMetadata ?? {};
     return {
       json: extractJsonObject(text),
-      usage: { inputTokens: usageMeta.promptTokenCount ?? 0, outputTokens: usageMeta.candidatesTokenCount ?? 0 },
+      usage: {
+        inputTokens: usageMeta.promptTokenCount ?? 0,
+        outputTokens: usageMeta.candidatesTokenCount ?? 0,
+        cachedInputTokens: usageMeta.cachedContentTokenCount ?? 0,
+        thoughtsTokens: usageMeta.thoughtsTokenCount ?? 0, // billed as output, not included in candidatesTokenCount
+      },
       durationMs: Date.now() - t0,
+      attempts: attempts + 1,
       model: activeModel,
     };
   }
@@ -144,19 +199,19 @@ export function createGeminiProvider({
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
-      const res = await callGemini({ activeModel, systemPrompt: DIRECTOR_SYSTEM_PROMPT, parts: [{ text: prompt }] });
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }], schema }));
       const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, usage: res.usage, durationMs: res.durationMs, model: res.model };
+      return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
     },
-    async reviewScene({ packet, boardImages = [] }) {
-      const parts = [{ text: buildReviewerPrompt({ packet }) }];
+    async reviewScene({ packet, boardImages = [], validationErrors = [] }) {
+      const parts = [{ text: buildReviewerPrompt({ packet, boardImages, validationErrors }) }];
       for (const img of boardImages) {
         parts.push({ inlineData: { mimeType: img.mimeType ?? 'image/jpeg', data: img.base64 } });
       }
-      const res = await callGemini({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, parts });
+      const res = await sendWithSchema(schemaState, reviewerOutputSchema({ sceneKey: packet?.sceneKey ?? packet?.sceneId, documentRevision: packet?.documentRevision }), schema => callGemini({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, parts, schema }));
       const review = res.json;
       if (!review.reviewer) review.reviewer = `vision-reviewer:${reviewerModel}`;
-      return { review, usage: res.usage, durationMs: res.durationMs, model: res.model };
+      return { review, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
     },
   };
 }
@@ -168,33 +223,46 @@ export function createOpenAICompatibleProvider({
   repairModel = 'gpt-4.1-mini',
   reviewerModel = 'gpt-4.1-mini',
   fetchImpl = globalThis.fetch,
+  retry = {},
+  structuredOutput = true,
 } = {}) {
+  const schemaState = { enabled: Boolean(structuredOutput), rejection: null };
   if (!apiKey) fail('Thiếu OPENAI_API_KEY cho provider "openai"', { code: 'MISSING_API_KEY' });
   const endpoint = `${String(baseUrl).replace(/\/$/, '')}/chat/completions`;
 
-  async function callChat({ activeModel, systemPrompt, content }) {
+  async function callChat({ activeModel, systemPrompt, content, schema = null, strict = false }) {
     const t0 = Date.now();
-    const res = await fetchImpl(endpoint, {
+    let attempts = 0;
+    const res = await fetchWithRetry(fetchImpl, endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model: activeModel,
-        response_format: { type: 'json_object' },
+        response_format: openAIResponseFormat(schema, { strict }),
         temperature: 0.3,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content },
         ],
       }),
-    });
+    }, { ...retry, onRetry: () => { attempts++; } });
     const data = await res.json();
-    if (!res.ok) fail(`OpenAI-compatible HTTP ${res.status}: ${data?.error?.message ?? JSON.stringify(data).slice(0, 200)}`, { code: 'PROVIDER_HTTP' });
+    if (!res.ok) {
+      const message = data?.error?.message ?? JSON.stringify(data).slice(0, 200);
+      fail(`OpenAI-compatible HTTP ${res.status}: ${message}`, { code: schema && isSchemaRejection(res.status, message) ? 'SCHEMA_REJECTED' : 'PROVIDER_HTTP' });
+    }
     const text = data?.choices?.[0]?.message?.content ?? '';
     const usage = data?.usage ?? {};
     return {
       json: extractJsonObject(text),
-      usage: { inputTokens: usage.prompt_tokens ?? 0, outputTokens: usage.completion_tokens ?? 0 },
+      usage: {
+        inputTokens: usage.prompt_tokens ?? 0,
+        outputTokens: usage.completion_tokens ?? 0, // already includes reasoning tokens
+        cachedInputTokens: usage.prompt_tokens_details?.cached_tokens ?? 0,
+        thoughtsTokens: 0,
+      },
       durationMs: Date.now() - t0,
+      attempts: attempts + 1,
       model: activeModel,
     };
   }
@@ -208,19 +276,20 @@ export function createOpenAICompatibleProvider({
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
-      const res = await callChat({ activeModel, systemPrompt: DIRECTOR_SYSTEM_PROMPT, content: [{ type: 'text', text: prompt }] });
+      // director schema keeps rare effect fields open and keys optional, so it cannot use strict mode
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }], schema }));
       const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, usage: res.usage, durationMs: res.durationMs, model: res.model };
+      return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
     },
-    async reviewScene({ packet, boardImages = [] }) {
-      const content = [{ type: 'text', text: buildReviewerPrompt({ packet }) }];
+    async reviewScene({ packet, boardImages = [], validationErrors = [] }) {
+      const content = [{ type: 'text', text: buildReviewerPrompt({ packet, boardImages, validationErrors }) }];
       for (const img of boardImages) {
         content.push({ type: 'image_url', image_url: { url: `data:${img.mimeType ?? 'image/jpeg'};base64,${img.base64}` } });
       }
-      const res = await callChat({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, content });
+      const res = await sendWithSchema(schemaState, reviewerOutputSchema({ sceneKey: packet?.sceneKey ?? packet?.sceneId, documentRevision: packet?.documentRevision }), schema => callChat({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, content, schema, strict: true }));
       const review = res.json;
       if (!review.reviewer) review.reviewer = `vision-reviewer:${reviewerModel}`;
-      return { review, usage: res.usage, durationMs: res.durationMs, model: res.model };
+      return { review, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
     },
   };
 }
@@ -271,6 +340,8 @@ export function resolveProvider({
   repairModel,
   reviewerModel,
   fetchImpl,
+  retry,
+  structuredOutput,
 } = {}) {
   const key = String(provider).toLowerCase();
   const dirM = directorModel ?? model;
@@ -282,6 +353,8 @@ export function resolveProvider({
       ...(repairModel ? { repairModel } : {}),
       ...(reviewerModel ? { reviewerModel } : {}),
       fetchImpl,
+      ...(retry ? { retry } : {}),
+      ...(structuredOutput !== undefined ? { structuredOutput } : {}),
     });
   }
   if (key === 'openai' || key === 'openai-compatible') {
@@ -292,6 +365,8 @@ export function resolveProvider({
       ...(repairModel ? { repairModel } : {}),
       ...(reviewerModel ? { reviewerModel } : {}),
       fetchImpl,
+      ...(retry ? { retry } : {}),
+      ...(structuredOutput !== undefined ? { structuredOutput } : {}),
     });
   }
   fail(`Provider "${provider}" không hỗ trợ (chọn: mock, gemini, openai)`, { code: 'UNKNOWN_PROVIDER' });

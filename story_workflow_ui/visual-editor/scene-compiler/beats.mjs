@@ -10,9 +10,9 @@ export function expandBeatCuts(beat) {
       cutTransition: beat.cutTransition, filmBurn: beat.filmBurn, halftone: beat.halftone, letterbox: beat.letterbox, portalGlow: beat.portalGlow, swarm: beat.swarm, dof: beat.dof, sfx: beat.sfx,
       impactFrame: beat.impactFrame, lighting: beat.lighting, splitPanel: beat.splitPanel,
       titleCard: beat.titleCard, slashWave: beat.slashWave, beatPulse: beat.beatPulse, beatPunch: beat.beatPunch,
-      ambientGrade: beat.ambientGrade, contactShadow: beat.contactShadow, foreground: beat.foreground, eyeCut: beat.eyeCut, reactionCorner: beat.reactionCorner, focusRack: beat.focusRack,
+      ambientGrade: beat.ambientGrade, contactShadow: beat.contactShadow, foreground: beat.foreground, eyeCut: beat.eyeCut, reactionCorner: beat.reactionCorner, focusRack: beat.focusRack, signatureFx: beat.signatureFx,
       focus: beat.focus, focusProp: beat.focusProp, solo: beat.solo, leave: beat.leave, leaveProps: beat.leaveProps,
-      actors: beat.actors ?? [], props: beat.props ?? [], panel: beat.panel, fx: beat.fx ?? [],
+      actors: beat.actors ?? [], props: beat.props ?? [], clips: beat.clips ?? [], panel: beat.panel, fx: beat.fx ?? [],
     }];
   }
   const weights = beat.cuts.map(c => c.ratio ?? 1), sum = weights.reduce((a, b) => a + b, 0);
@@ -38,6 +38,7 @@ export function expandBeatCuts(beat) {
     focus: c.focus ?? beat.focus, focusProp: c.focusProp ?? beat.focusProp, solo: c.solo ?? beat.solo, leave: c.leave ?? (i === 0 ? beat.leave : undefined), leaveProps: c.leaveProps ?? (i === 0 ? beat.leaveProps : undefined),
     ambientGrade: c.ambientGrade !== undefined ? c.ambientGrade : beat.ambientGrade, contactShadow: c.contactShadow !== undefined ? c.contactShadow : beat.contactShadow,
     foreground: c.foreground !== undefined ? c.foreground : beat.foreground, eyeCut: c.eyeCut ?? (i === 0 ? beat.eyeCut : undefined), reactionCorner: c.reactionCorner ?? (i === 0 ? beat.reactionCorner : undefined), focusRack: c.focusRack ?? (i === 0 ? beat.focusRack : undefined),
-    actors: c.actors ?? [], props: c.props ?? [], panel: c.panel ?? (i === 0 ? beat.panel : undefined), fx: c.fx ?? [],
+    signatureFx: c.signatureFx ?? (i === 0 ? beat.signatureFx : undefined),
+    actors: c.actors ?? [], props: c.props ?? [], clips: c.clips ?? [], panel: c.panel ?? (i === 0 ? beat.panel : undefined), fx: c.fx ?? [],
   }));
 }

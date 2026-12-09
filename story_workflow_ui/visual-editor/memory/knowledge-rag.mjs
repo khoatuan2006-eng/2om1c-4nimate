@@ -10,7 +10,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { resolveEmbedder } from './embedder.mjs';
 import { episodePaths, fail, loadSeriesBible, nowIso, runCli, writeJson } from '../pipeline/common.mjs';
+import { loadOntology, LOOPING_MOTIONS } from '../ontology/index.mjs';
+import { detectPhysicalActions, detectReactions } from '../pipeline/rule-guards.mjs';
 
 export const WORKSPACE_ROOT = resolve(import.meta.dirname, '../../..');
 export const DEFAULT_FEEDBACK_FILE = join(WORKSPACE_ROOT, 'creative-memory/feedback.json');
@@ -171,6 +174,10 @@ export const CORE_CAPABILITIES = Object.freeze([
   { id: 'comp:prop-grade', category: 'compositing', title: 'prop.ambientGrade / prop.contactShadow', body: 'Đạo cụ tự hòa sắc đồng nhất theo ánh sáng bối cảnh (prop attach kế thừa người cầm); đặt ambientGrade: false cho vật phát sáng, contactShadow: true cho đạo cụ đặt trên nền.', tags: ['compositing', 'prop', 'ambientGrade', 'contactShadow', 'hoa sac', 'dao cu', 'light'] },
   { id: 'comp:depth-atmosphere', category: 'compositing', title: 'depth: "near" | "mid" | "far"', body: 'Tự phân tách chiều sâu khí quyển (giảm nhẹ contrast/saturate, hòa tint nền cho mid/far) và tầng Z đa lớp cho nhân vật + đạo cụ, luôn giữ opacity: 1 đúng luật C1.', tags: ['compositing', 'depth', 'atmosphere', 'near', 'mid', 'far', 'chieu sau', 'da lop'] },
   { id: 'fx:swarm', category: 'fx', title: 'swarm { mode, who }', body: 'Đàn bọ chấm đen chuyển động sống (scatter, gather, tornado, burst, rope, wall).', tags: ['swarm', 'shino', 'bo', 'fx'] },
+  { id: 'comp:behind-prop', category: 'compositing', title: 'actor.behindProp / actor.clipBottom', body: 'Cắt gọn phần chân nhân vật khi đứng/ngồi sau bàn hoặc quầy để không lộ chân dưới gầm bàn, tự ẩn contactShadow nổi.', tags: ['compositing', 'table', 'ban', 'clip', 'behindProp', 'clipBottom', 'occlusion'] },
+  { id: 'media:clips', category: 'media', title: 'cut.clips[] (Video / GIF cutaway & overlay)', body: 'Chèn clip MP4/WebM/GIF từ clips/|video/|media/ ở chế độ fullscreen, khung phụ manga PiP (side), hoặc overlay hòa trộn screen/add cho VFX.', tags: ['video', 'gif', 'clip', 'cutaway', 'pip', 'overlay', 'vfx', 'trích dẫn'] },
+  { id: 'fx:signatureFx', category: 'fx', title: 'signatureFx: "sharingan" | "mangekyou" | "genjutsu-crimson" | "genjutsu-vortex" | "genjutsu-shatter"', body: 'Hiệu ứng hook đặc trưng cho cao trào nhẫn thuật/ảo thuật: dải mắt Sharingan/Mangekyou xoay 3 câu ngọc hoặc không gian ảo thuật đỏ đen/quạ/xoáy/vỡ kính.', tags: ['sharingan', 'mangekyou', 'genjutsu', 'ao thuat', 'hook', 'naruto'] },
+  { id: 'speech:whisper', category: 'dialogue', title: 'speech.variant: "whisper" + highlightWords', body: 'Bong bóng thì thầm viền nét đứt kèm badge tên người nói và làm nổi từng chữ theo nhịp đọc đủ thời lượng.', tags: ['speech', 'whisper', 'thi tham', 'bubble', 'thoai'] },
 ]);
 
 /** Tier 1: Index continuity facts from ep01..ep0N (episode-memory.json, story-beats, casting, scenes, series-bible). */
@@ -319,6 +326,19 @@ export function indexCreativeMemory(db, {
     });
     count++;
   }
+  for (const r of loadOntology().rulesDoc.rules ?? []) {
+    upsertDocument(db, {
+      id: `creative:rule:${r.code}`,
+      tier: 'creative',
+      series,
+      category: 'rule-card',
+      title: `[${r.code}] ${r.title}`,
+      body: `${r.title}. Mức: ${r.severity}; đo từ: ${r.measurability}${r.checks?.length ? `; kiểm bởi: ${r.checks.join(', ')}` : ''}.`,
+      tags: ['rule', r.code, r.code.toLowerCase(), r.measurability],
+      metadata: r,
+    });
+    count++;
+  }
   const antiItems = tryReadJson(antiPatternsFile, []);
   for (const ap of Array.isArray(antiItems) ? antiItems : []) {
     if (!ap?.id || !ap?.body) continue;
@@ -426,14 +446,45 @@ export function indexCreativeMemory(db, {
   return count;
 }
 
+/** Ontology classes that become one capability doc per term (curated CORE_CAPABILITIES cards win when they already cover a name). */
+export const ONTOLOGY_CAPABILITY_CLASSES = Object.freeze({
+  camera: 'camera', angle: 'angle', motion: 'actor-motion', propMotion: 'prop-motion', mood: 'mood', lighting: 'fx', particles: 'fx',
+  foreground: 'fx', cutTransition: 'fx', impactFrame: 'fx', filmBurn: 'fx', slashWave: 'fx', signatureFx: 'fx', titleCard: 'fx',
+  emote: 'acting', speechVariant: 'dialogue', actionMark: 'acting', eyeCut: 'fx', lines: 'fx',
+});
+const FIELD_OF_CLASS = { motion: 'motion', propMotion: 'prop.motion', speechVariant: 'speech.variant', titleCard: 'titleCard.style', slashWave: 'slashWave.style', eyeCut: 'eyeCut.style' };
+
+/** Capability docs generated from the ontology so every valid name is retrievable, never hand-copied. */
+export function ontologyCapabilities({ ontology = loadOntology(), curated = CORE_CAPABILITIES } = {}) {
+  const covered = new Set();
+  for (const c of curated) for (const m of String(c.title).matchAll(/"([^"]+)"/g)) for (const part of m[1].split('|')) covered.add(part.trim());
+  const out = [];
+  for (const [cls, category] of Object.entries(ONTOLOGY_CAPABILITY_CLASSES)) {
+    const desc = ontology.classes[cls]?.description ?? cls;
+    for (const t of ontology.terms.values()) {
+      if (t.cls !== cls || covered.has(t.name)) continue;
+      const kinds = ontology.edges.filter(e => e.from === t.id && e.type === 'kind').map(e => e.to.split(':')[1]);
+      out.push({
+        id: `onto:${cls}:${t.name}`, category,
+        title: `${FIELD_OF_CLASS[cls] ?? cls}: "${t.name}"`,
+        body: `${desc} "${t.name}"${kinds.length ? ` (${kinds.join(', ')})` : ''}.`,
+        tags: [cls, t.name, t.name.replace(/-/g, ' '), ...kinds],
+        metadata: { ontologyId: t.id },
+      });
+    }
+  }
+  return out;
+}
+
 /** Tier 3: Index Studio 3022 animations, camera/FX primitives, Vietnamese-tagged audio library, and future tool plugins. */
 export function indexCapabilities(db, {
   audioManifestFile = DEFAULT_AUDIO_MANIFEST,
   foleyTagsFile = DEFAULT_FOLEY_TAGS_FILE,
   extraCapabilities = [],
+  ontologyTerms = true,
 } = {}) {
   let count = 0;
-  for (const cap of [...CORE_CAPABILITIES, ...extraCapabilities]) {
+  for (const cap of [...CORE_CAPABILITIES, ...(ontologyTerms ? ontologyCapabilities() : []), ...extraCapabilities]) {
     upsertDocument(db, {
       id: `cap:${cap.id}`,
       tier: 'capability',
@@ -562,6 +613,35 @@ function dedupPush(target, list, max) {
   return target;
 }
 
+/** Ontology-driven query expansion: cast/location names + aliases, and capability names implied by the narration. */
+export function expandRagQuery({ sceneText = '', cast = [], castingLock = null, location = '' } = {}) {
+  const out = new Set();
+  for (const a of cast) {
+    const e = castingLock?.cast?.[a];
+    for (const n of [e?.name, ...(e?.names ?? []), e?.assetName]) if (n) out.add(String(n));
+  }
+  const loc = castingLock?.locations?.[location];
+  for (const n of [loc?.name, ...(loc?.names ?? []), loc?.assetName]) if (n) out.add(String(n));
+  const o = loadOntology();
+  const kindOf = kind => o.edges.filter(e => e.type === 'kind' && e.to === `motionKind:${kind}`).map(e => e.from.split(':')[1]);
+  if (detectReactions(sceneText).length) for (const m of [...kindOf('acting'), 'faceSteps', 'emote']) out.add(m);
+  if (detectPhysicalActions(sceneText).length) for (const m of [...kindOf('strong'), 'sfx', 'impact', 'trail']) out.add(m);
+  for (const m of LOOPING_MOTIONS) out.delete(m);
+  return [...out];
+}
+
+/** Fill embedding_json for documents that have none (pluggable embedder; never called unless --embed). */
+export async function embedMissingDocuments(db, embedder, { batch = 32 } = {}) {
+  const rows = db.prepare('SELECT id, title, body, tags FROM documents WHERE embedding_json IS NULL').all();
+  const update = db.prepare('UPDATE documents SET embedding_json = ? WHERE id = ?');
+  for (let i = 0; i < rows.length; i += batch) {
+    const chunk = rows.slice(i, i + batch);
+    const vectors = await embedder.embed(chunk.map(r => `${r.title}\n${r.body}\n${r.tags ?? ''}`));
+    chunk.forEach((r, j) => { if (Array.isArray(vectors[j])) update.run(JSON.stringify(vectors[j]), r.id); });
+  }
+  return rows.length;
+}
+
 /** Convenience helper for Stage 4 `--brief`: retrieves balanced hits across all 3 tiers and closes DB. */
 export function retrieveSceneContext(dbPath, {
   series,
@@ -574,9 +654,10 @@ export function retrieveSceneContext(dbPath, {
   audioPolicy = null,
   limits = { continuity: 5, creative: 4, capability: 8 },
   queryVector = null,
+  expansions = [],
 } = {}) {
   if (!dbPath || !existsSync(dbPath)) return null;
-  const query = [sceneText, location, ...cast].filter(Boolean).join(' ');
+  const query = [sceneText, location, ...cast, ...expansions].filter(Boolean).join(' ');
   const blocked = new Set(excludePresets.map(String));
   const blockedCategories = new Set(excludeCategories.map(String));
   if (audioPolicy?.mode === 'voice-sfx-only') {
@@ -598,12 +679,12 @@ export function retrieveSceneContext(dbPath, {
       const craftQuota = Math.max(1, creativeLimit - 2);
       const craftHits = queryKnowledge(db, {
         tier: 'creative', query, series, excludeEpisode: episode, cast: [],
-        categories: ['gold-snippet', 'jianbiqiji-craft', 'feedback'],
+        categories: ['gold-snippet', 'jianbiqiji-craft', 'feedback', 'user-feedback'],
         limit: craftQuota + 2, queryVector,
       });
       const antiHits = queryKnowledge(db, {
         tier: 'creative', query, series, excludeEpisode: episode, cast: [],
-        categories: ['anti-pattern'],
+        categories: ['anti-pattern', 'rule-card'],
         limit: 2, queryVector,
       });
       const sceneHits = queryKnowledge(db, {
@@ -746,7 +827,9 @@ export async function main({ flags }, { log = console.log } = {}) {
       const capability = indexCapabilities(db, {
         audioManifestFile: flags['audio-manifest'] ? resolve(String(flags['audio-manifest'])) : DEFAULT_AUDIO_MANIFEST,
       });
-      const summary = { dbPath: paths.seriesMemory, continuity, creative, capability, total: continuity + creative + capability };
+      const embedder = resolveEmbedder(flags.embed);
+      const embedded = embedder ? await embedMissingDocuments(db, embedder) : 0;
+      const summary = { dbPath: paths.seriesMemory, continuity, creative, capability, total: continuity + creative + capability, embedded, embedder: embedder?.name ?? null };
       log(flags.json ? JSON.stringify(summary, null, 2) : `✓ Đã đánh chỉ mục RAG (${paths.seriesMemory}): continuity=${continuity}, creative=${creative}, capability=${capability}`);
       return summary;
     } finally {
@@ -761,6 +844,8 @@ export async function main({ flags }, { log = console.log } = {}) {
       const tiers = flags.tier ? [String(flags.tier)] : RAG_TIERS;
       const limit = flags.limit ? Number(flags.limit) : 5;
       const cast = flags.cast ? String(flags.cast).split(',').map(s => s.trim()).filter(Boolean) : [];
+      const embedder = resolveEmbedder(flags.embed);
+      const queryVector = embedder ? (await embedder.embed([String(flags.query)]))[0] : null;
       const out = {};
       for (const tier of tiers) {
         out[tier] = queryKnowledge(db, {
@@ -770,6 +855,7 @@ export async function main({ flags }, { log = console.log } = {}) {
           beforeEpisode: flags.before ? String(flags.before) : undefined,
           cast,
           limit,
+          queryVector,
         });
       }
       if (flags.json) {

@@ -100,5 +100,7 @@
   "paper-slap": { "desc": "Tiếng vỗ nhẹ hoặc đặt xấp giấy/tiền xuống bàn", "tags": ["dat xap giay", "tien", "vo giay", "ban"] },
   "body-thud": { "desc": "Tiếng cơ thể ngã gục hoặc quỵ xuống đất bịch một tiếng", "tags": ["nga guc", "quy xuong", "roi xuong dat", "bat tinh"] },
   "bowl-clink": { "desc": "Tiếng bát đĩa gốm sứ va nhẹ trên bàn ăn", "tags": ["bat", "dia", "quan an", "mi"] },
-  "footsteps": { "desc": "Tiếng bước chân dồn dập tiến lại gần hoặc chạy", "tags": ["buoc chan", "tien lai", "chay"] }
+  "footsteps": { "desc": "Tiếng bước chân dồn dập tiến lại gần hoặc chạy", "tags": ["buoc chan", "tien lai", "chay"] },
+  "stomach-growl": { "desc": "Tiếng bụng sôi réo vì đói, hài hước nhẹ", "tags": ["bung soi", "doi bung", "doi", "hai huoc", "an uong"] },
+  "insect-swarm": { "desc": "Tiếng bầy côn trùng vo ve bay tới dày đặc", "tags": ["con trung", "bay ong", "vo ve", "bay toi", "rung"] }
 }

@@ -140,7 +140,7 @@ export function scopedCompositionDependencies(graph,sceneIds,{directory=import.m
  }
  function references(file,path){
   const m=modules.get(file);
-  const ownedDocumentMedia=file===at('Editable.tsx')||file===at('CreatedScene.tsx')&&storyHash(graph.get(file))==='8b601aa6db2df2e47a53de40e5cf662bedbb058cb0eb05608e12fe33ea2cf8ca';
+  const ownedDocumentMedia=file===at('Editable.tsx')||file===at('CreatedScene.tsx')&&storyHash(graph.get(file))==='605c5d5a9c94b5578320703c3e625244213335680a51c547fb6259c98c131d86';
   const use=p=>{
    activeReferences.add(p.node);
    const b=p.scope.getBinding(p.node.name);

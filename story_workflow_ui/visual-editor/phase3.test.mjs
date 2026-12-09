@@ -11,7 +11,8 @@ import * as stage2 from './pipeline/stage2-casting.mjs';
 import { buildTimingLock } from './pipeline/stage3-timing.mjs';
 import { BudgetTracker, estimateCostUsd } from './agent-runtime/budget.mjs';
 import { createGeminiProvider, createMockProvider, createOpenAICompatibleProvider, extractJsonObject, applyDirectionPatches } from './agent-runtime/providers.mjs';
-import { createSerialQueue, loadBoardImages, runAgentEpisode, runStatePath, runWithConcurrency } from './agent-runtime/orchestrator.mjs';
+import { agentEventsPath, createSerialQueue, formatRunStatus, loadBoardImages, runAgentEpisode, runStatePath, runWithConcurrency } from './agent-runtime/orchestrator.mjs';
+import { readFileSync } from 'node:fs';
 import { formatDoctorReport, runDoctor } from './agent-runtime/doctor.mjs';
 
 const quiet = () => { const lines = []; return { log: m => lines.push(String(m)), lines }; };
@@ -93,7 +94,9 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
     { id: 'eval/street', name: 'Đường phố', type: 'backgrounds', collection: 'eval', canvas: [1920, 1080], groups: { layers: [item('1', 'nền')] } },
     { id: 'eval/hero', name: 'Minh', type: 'characters', collection: 'eval', canvas: [900, 1200], groups: { poses: [item('2', '站立'), item('3', '双手抱胸')], faces: [item('4', '认真', { style: 'detailed' })] } },
   ];
-  const png = await sharp({ create: { width: 96, height: 54, channels: 3, background: '#334455' } }).png().toBuffer();
+  // a frame with real detail (horizontal gradient) so Stage 5 pixel-checks do not flag it as a blank render
+  const gradient = Buffer.alloc(96 * 54 * 3); for (let i = 0; i < 96 * 54; i++) { const v = Math.round((i % 96) * 255 / 95); gradient.fill(v, i * 3, i * 3 + 3); }
+  const png = await sharp(gradient, { raw: { width: 96, height: 54, channels: 3 } }).png().toBuffer();
 
   const studioCalls = [];
   const server = createServer(async (req, res) => {
@@ -155,11 +158,12 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
     await stage2.main({ flags: { series: 'demo-series', episode: 'ep01', root, lock: true, 'no-images': true }, getAll: () => [] }, { client, log: out.log });
 
     // 3. Run orchestrator with mock provider testing guard self-heal + vision loop + 409 detached
+    const events0 = () => readFileSync(agentEventsPath(paths), 'utf8').trim().split(/\r?\n/).map(l => JSON.parse(l));
     const s1Briefs = [];
     let s1ReviewCount = 0;
     const provider = createMockProvider({
-      onDirect: async ({ sceneId, currentDirection, round, attempt, briefMarkdown }) => {
-        if (sceneId === 'S01') s1Briefs.push({ round, attempt, briefMarkdown });
+      onDirect: async ({ sceneId, currentDirection, round, attempt, briefMarkdown, outputSchema }) => {
+        if (sceneId === 'S01') s1Briefs.push({ round, attempt, briefMarkdown, outputSchema });
         const doc = structuredClone(currentDirection);
         doc.location = 'street';
         doc.cast = ['minh'];
@@ -203,9 +207,45 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
     assert.equal(finalRun.scenes.S01.rounds, 2);
     assert.equal(finalRun.scenes.S02.status, 'detached');
     assert.ok(s1Briefs.some(b => b.round === 2 && /## 0\. Phản hồi từ Reviewer Độc lập/.test(b.briefMarkdown)), 'round 2 brief receives Vision QA defects');
+    assert.ok(s1Briefs.every(b => b.outputSchema?.properties?.scene?.enum?.[0] === 'S01'), 'every director call carries the per-scene output schema');
+    assert.deepEqual(s1Briefs[0].outputSchema.properties.cast.items.enum, Object.keys(readJson(paths.castingLock).cast));
     assert.ok(existsSync(runStatePath(paths)), 'agent-run.json persisted');
+    assert.deepEqual([finalRun.continuity?.errors, finalRun.continuity?.warnings], [0, 0], 'episode continuity pass ran after directing');
+    assert.ok(events0().some(e => e.type === 'continuity'));
     assert.ok(finalRun.budget.totalCalls >= 4);
     assert.equal(studioCalls.some(c => c.path.includes('export')), false, 'Rule A1: never auto-export');
+
+    // Step 7: append-only event log, readable status
+    const events = readFileSync(agentEventsPath(paths), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    for (const sc of ['S01', 'S02']) assert.ok(events.some(e => e.type === 'scene-end' && e.scene === sc), `scene-end for ${sc}`);
+    assert.ok(events.some(e => e.type === 'llm-call' && e.role === 'vision-reviewer'));
+    assert.ok(events.filter(e => e.type === 'review' && e.scene === 'S01').length >= 2, 'per-round review history survives');
+    const status = formatRunStatus(readJson(runStatePath(paths)));
+    assert.match(status, /S01\s+ready-for-human-review/);
+    assert.match(status, /S02\s+detached/);
+    const prepareAudio = async () => ({ publicPath: 'audio/p.mp3', sha256: 'c'.repeat(64), durationSec: 2.0 });
+
+    // Step 6+7: a CLI cap given on resume wins over the saved one; running out pauses the run instead of crashing
+    const calls0 = readJson(runStatePath(paths)).budget.totalCalls;
+    const paused = await runAgentEpisode(
+      { series: 'demo-series', episode: 'ep01', root, studio: studioUrl, force: true, scenes: 'S01', maxTotalCalls: calls0 + 1 },
+      { client, prepareAudio, provider, log: out.log },
+    );
+    assert.equal(paused.budget.maxTotalCalls, calls0 + 1, 'CLI cap overrides the saved cap');
+    assert.equal(paused.state, 'paused-budget');
+    assert.equal(paused.scenes.S01.status, 'paused-budget');
+    assert.match(paused.nextCommand, /--retry-failed --max-calls=/);
+
+    // --retry-failed only touches retryable scenes; one scene throwing never takes down the run
+    const boom = createMockProvider({ onDirect: async () => { throw Object.assign(new Error('provider down'), { code: 'PROVIDER_HTTP' }); } });
+    const retried = await runAgentEpisode(
+      { series: 'demo-series', episode: 'ep01', root, studio: studioUrl, retryFailed: true, maxTotalCalls: 999 },
+      { client, prepareAudio, provider: boom, log: out.log },
+    );
+    assert.equal(retried.state, 'awaiting-final-review');
+    assert.equal(retried.scenes.S01.status, 'failed');
+    assert.deepEqual(retried.scenes.S01.error, { code: 'PROVIDER_HTTP', message: 'provider down' });
+    assert.equal(retried.scenes.S02.status, 'detached', 'detached scene was not retried');
 
     // Bounded concurrency utility check
     const order = await runWithConcurrency([10, 20, 30], 2, async x => x * 2);

@@ -1,5 +1,5 @@
 import React,{useContext} from 'react';
-import {Audio,Freeze,Img,Sequence,spring,staticFile,useCurrentFrame,useVideoConfig} from 'remotion';
+import {Audio,Freeze,Img,OffthreadVideo,Sequence,spring,staticFile,useCurrentFrame,useVideoConfig} from 'remotion';
 import {SceneScope,EditDiv,EditorContext,MicroMotionContext} from './Editable';
 import {BackdropOverlay,ComicFxOverlays,LetterboxOverlay,ComicPanelBox,EyeCutFrame,EYE_CUT_HEIGHT,EYE_CUT_WIDTH,ReactionCornerFrame,REACTION_CORNER_WIDTH,REACTION_CORNER_HEIGHT} from './ComicFxOverlays';
 import {valueAt} from './model.mjs';
@@ -131,6 +131,44 @@ function MangaPanelFrame({fx,frame,doc}:{fx:any;frame:number;doc:any}){
 }
 
 const noop=()=>{};
+/** Render an external MP4/WebM/GIF clip as a fullscreen cutaway, manga Picture-in-Picture, or blend-mode VFX overlay. */
+function MediaClipOverlay({fx,silent}:{fx:any;silent:boolean}){
+  const src=staticFile(String(fx.src??'').replace(/^\//,''));
+  const dur=Math.max(1,(fx.to??1)-(fx.from??0));
+  const mode=fx.mode??'fullscreen';
+  const sidePos:Record<string,{left:number;top:number}>={
+    left:{left:64,top:170},
+    right:{left:1236,top:170},
+    center:{left:560,top:220},
+    'top-left':{left:64,top:72},
+    'top-right':{left:1236,top:72},
+    'bottom-left':{left:64,top:580},
+    'bottom-right':{left:1236,top:580},
+  };
+  const defPos=sidePos[fx.side??'top-right']??sidePos['top-right'];
+  const w=fx.width??(mode==='pip'?620:1920);
+  const h=fx.height??(mode==='pip'?350:1080);
+  const left=fx.x??(mode==='pip'?defPos.left:0);
+  const top=fx.y??(mode==='pip'?defPos.top:0);
+  const mediaStyle:React.CSSProperties={width:'100%',height:'100%',objectFit:fx.fit??'cover',display:'block'};
+  const mediaNode=fx.isGif
+    ?<Img src={src} style={mediaStyle}/>
+    :<Sequence from={fx.from} durationInFrames={dur} layout="none">
+      <OffthreadVideo src={src} startFrom={fx.startFrom??0} playbackRate={fx.playbackRate??1} volume={silent||fx.muted?0:(fx.volume??0.85)} muted={Boolean(silent||fx.muted)} style={mediaStyle}/>
+    </Sequence>;
+  return <div style={{
+    position:'absolute',left,top,width:w,height:h,zIndex:fx.z??8500,pointerEvents:'none',
+    opacity:fx.opacity??1,mixBlendMode:(fx.blendMode??'normal') as any,overflow:'hidden',
+    ...(fx.border?{border:'5px solid #0f172a',boxShadow:'8px 10px 0 rgba(15,23,42,0.85)',borderRadius:12,background:'#09090b'}:{}),
+  }}>
+    {mediaNode}
+    {fx.label&&<div style={{
+      position:'absolute',left:14,bottom:12,padding:'4px 12px',borderRadius:8,
+      background:'rgba(15,23,42,0.88)',color:'#fde047',border:'2px solid #fde047',
+      fontSize:24,fontWeight:800,fontFamily:'"System Vietnamese", "Segoe UI", Arial, sans-serif',
+    }}>{fx.label}</div>}
+  </div>;
+}
 /** How the outgoing and the new cut move against each other at progress p (0..1) of a soft cut transition. */
 function softTransition(preset:string,p:number):{out:React.CSSProperties;live:React.CSSProperties}{
   const smooth=p*p*(3-2*p),glide=1-Math.pow(1-p,3);
@@ -223,6 +261,7 @@ function CreatedSceneFrame({scene,side}:{scene:string;side?:'live'|'out'}){
     }
   }
   const trailFx=activeFx.filter((fx:any)=>fx.kind==='trail');
+  const mediaClipFx=activeFx.filter((fx:any)=>fx.kind==='mediaClip');
   const eyeCutFx=activeFx.filter((fx:any)=>fx.kind==='eyeCut');
   const reactionCornerFx=activeFx.filter((fx:any)=>fx.kind==='reactionCorner');
   const mangaPanelFx=activeFx.filter((fx:any)=>fx.kind==='mangaPanel');
@@ -231,7 +270,7 @@ function CreatedSceneFrame({scene,side}:{scene:string;side?:'live'|'out'}){
   const microByLayer:Record<string,any>={};
   for(const fx of activePolish)if(fx.kind==='microMotion')microByLayer[fx.layerId]=fx;
   const overlayFx=[...activeFx,...activePolish.filter((fx:any)=>fx.kind!=='microMotion')].map((fx:any)=>side&&(fx.kind==='mood'||fx.kind==='dof')?{...fx,side}:fx);
-  const subSegments=splitSubtitleSegments(cue?.text??'',72);
+  const subSegments=splitSubtitleSegments(cue?.text??'',84);
   const chunks=subSegments.map((s)=>s.text);
   const cueDur=Math.max(1,(cue?.to??1)-(cue?.from??0));
   const cueProgress=Math.max(0,Math.min(0.999999,(frame-(cue?.from??0))/cueDur));
@@ -255,6 +294,7 @@ function CreatedSceneFrame({scene,side}:{scene:string;side?:'live'|'out'}){
       </Sequence>;
     })}
     {trailFx.map((fx:any)=><ActorTrailOverlay key={fx.id} fx={fx} frame={frame} doc={doc}/>)}
+    {mediaClipFx.map((fx:any)=><MediaClipOverlay key={fx.id} fx={fx} silent={silent}/>)}
     <ComicFxOverlays effects={overlayFx} frame={frame} doc={doc}/>
     {eyeCutFx.map((fx:any)=><EyeCutFrame key={fx.id} fx={fx} frame={frame}><EyeCutImage fx={fx} doc={doc}/></EyeCutFrame>)}
     {reactionCornerFx.map((fx:any)=><ReactionCornerFrame key={fx.id} fx={fx} frame={frame}><ReactionCornerImage fx={fx} doc={doc}/></ReactionCornerFrame>)}

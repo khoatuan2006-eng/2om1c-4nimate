@@ -40,6 +40,7 @@ Cột **Kiểm** cho biết luật được máy giữ hay phải nhìn: `Guard`
 | C7 | Bàn/quầy nằm giữa máy quay và nhân vật phải là lớp riêng phía trước (`prop` có `z` ≥ 500), nhân vật ngồi/đứng sau; không ai giẫm lên bàn. Sau hồi ức ở bối cảnh khác phải đặt lại lớp này. | Mắt |
 | C6 | Không cắt ghép tay chân để ép tư thế; giữ silhouette nguyên vẹn. Không đè chữ lên mặt; nhân vật đối đầu không quay ra ngoài. | Mắt |
 | C8 | Nền có nhân vật đứng phải thấy mặt đất thật; chân thấp hơn bệ cửa sổ và bậc cửa. Nền bị cắt ngang chân tường thì vẽ thêm vỉa hè trước khi dùng. | Mắt |
+| C9 | Chỉ dùng `reactionCorner` cho nhân vật đang ở ngoài khung hình (off-screen); không gắn `reactionCorner` trùng mặt nhân vật đã hiện rõ trong khung chính. | Guard |
 
 ## D. Camera và nhịp
 
@@ -69,6 +70,18 @@ Cột **Kiểm** cho biết luật được máy giữ hay phải nhìn: `Guard`
 | F1 | Dùng kho PSD trước. Tạo ảnh chỉ cho khoảng trống cụ thể, có tham chiếu nét vẽ; nhân vật mới = pose mặt trống + bộ face kho; ưu tiên kho thô `D:\tài nguyên\oss` hơn ảnh AI. | Mắt |
 | F2 | Không bịa tên pose/face; chọn đúng layer trong palette casting. | Guard |
 | F3 | Thumbnail dựng bằng tool dự án (không imagegen), giống khung phim chứ không giống màn chọn game, không bảng tên phe, chữ mềm đủ dấu. | Mắt |
+
+## W. Liên tục giữa các cảnh (World State)
+
+Kiểm bằng `world-state.mjs`: trạng thái cuối cảnh trước (ai có mặt, vị trí, hướng nhìn, đạo cụ đang cầm, chỗ đứng sau bàn) so với cut mở đầu cảnh sau cùng bối cảnh. Hồi ức được bỏ qua; lời dẫn có nhắc thay đổi (thay áo, đặt đồ, đứng dậy…) thì không báo.
+
+| Mã | Luật | Kiểm |
+|---|---|---|
+| W1 | Một nhân vật giữ đúng biến thể (alias/asset) sang cảnh sau; chỉ đổi khi lời dẫn có thay trang phục hoặc là hồi ức. | Guard |
+| W2 | Đạo cụ đang cầm/gắn ở cuối cảnh trước không tự biến mất ở cảnh sau cùng bối cảnh; muốn bỏ phải có `leaveProps` hoặc lời dẫn. | Guard |
+| W3 | Cùng bối cảnh, nhân vật không nhảy vị trí ≥ 300px giữa hai cảnh nếu không có chuyển động vào/chạy, đổi trục (`reverse`/`ots`) hoặc đã ra khỏi khung. | Guard |
+| W4 | Nhân vật đang đứng sau bàn/quầy (`behindProp`) vẫn giữ quan hệ đó ở cut đầu cảnh sau nếu còn đứng trong vùng bàn. | Guard |
+| W5 | Nhân vật đã rời bối cảnh (`leave`) muốn quay lại phải có lối vào (`enter` hoặc motion đi vào), không xuất hiện sẵn ở cut đầu. | Guard |
 
 ## G. Ghi chú theo series
 

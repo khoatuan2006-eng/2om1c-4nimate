@@ -26,6 +26,7 @@ export async function freezeExportMedia(project,mediaRoot,targetRoot){
    const {path,expected}=audioReference(cue);if(paths.has(path)&&paths.get(path)!==expected)throw Error('Cùng một audio có hai hash khác nhau.');paths.set(path,expected);
   }
   for(const track of scene.audioTracks??[]){const {path,expected}=audioReference(track);if(paths.has(path)&&paths.get(path)!==expected)throw Error('Cùng một audio có hai hash khác nhau.');paths.set(path,expected);}
+  for(const fx of scene.effects??[])if(fx?.kind==='mediaClip'&&typeof fx.src==='string'){const path=relativeProductionMedia(fx.src);paths.set(path,expectedProductionMediaHash(path));}
   for(const image of Object.values(scene.document?.casting?.images??{}))if(image.src){const path=relativeProductionMedia(image.src);paths.set(path,expectedProductionMediaHash(path));}
  }
  const selection=legacyMediaSelection(project);

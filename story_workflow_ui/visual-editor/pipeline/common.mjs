@@ -28,6 +28,41 @@ export function parseArgs(argv){
 export class PipelineError extends Error{constructor(message,{code='PIPELINE_ERROR',details}={}){super(message);this.code=code;this.details=details;}}
 export const fail=(message,options)=>{throw new PipelineError(message,options);};
 
+/** Generic retry with back-off. `isTransient(error)` decides retryability; `delayMs(attempt, error)` the wait. */
+export async function retryAsync(task,{attempts=4,isTransient=()=>true,delayMs=attempt=>1000*2**(attempt-1),sleep=ms=>new Promise(r=>setTimeout(r,ms)),before,onRetry}={}){
+  let lastError;
+  for(let attempt=1;attempt<=attempts;attempt++){
+    try{await before?.(attempt);return await task(attempt);}
+    catch(error){
+      lastError=error;
+      if(attempt>=attempts||!isTransient(error))throw error;
+      const waitMs=Math.max(0,Number(delayMs(attempt,error))||0);
+      onRetry?.({attempt,waitMs,error});
+      await sleep(waitMs);
+    }
+  }
+  throw lastError;
+}
+
+const RETRY_STATUS=new Set([408,425,429,500,502,503,504]);
+/** fetch with per-attempt timeout (AbortSignal) and retry on 408/429/5xx/network errors; honours Retry-After (seconds). */
+export async function fetchWithRetry(fetchImpl,url,init={},{attempts=4,timeoutMs=120000,sleep,baseDelayMs=1500,onRetry}={}){
+  return retryAsync(async()=>{
+    let res;
+    try{res=await fetchImpl(url,{...init,signal:AbortSignal.timeout(timeoutMs)});}
+    catch(e){throw new PipelineError(`Lỗi mạng/timeout: ${e?.message??e}`,{code:'PROVIDER_NETWORK',details:{transient:true}});}
+    if(RETRY_STATUS.has(res.status)){
+      const retryAfter=Number(res.headers?.get?.('retry-after'));
+      throw new PipelineError(`HTTP ${res.status} tạm thời`,{code:'PROVIDER_HTTP_TRANSIENT',details:{transient:true,status:res.status,retryAfterMs:Number.isFinite(retryAfter)&&retryAfter>0?retryAfter*1000:null,response:res}});
+    }
+    return res;
+  },{attempts,sleep,onRetry,isTransient:e=>Boolean(e?.details?.transient),delayMs:(attempt,e)=>e?.details?.retryAfterMs??baseDelayMs*2**(attempt-1)}).catch(e=>{
+    // after the last attempt hand back the transient HTTP response so callers report the real status/body
+    if(e?.details?.response)return e.details.response;
+    throw e;
+  });
+}
+
 /** Resolve every path of one episode. `root` defaults to story_workflow_ui/preproduction and is overridable for tests. */
 export function episodePaths({series,episode,root=PREPRODUCTION_ROOT}){
   if(!/^[a-zA-Z0-9_-]{1,60}$/.test(series??''))fail('--series không hợp lệ (chữ, số, _ hoặc -)');

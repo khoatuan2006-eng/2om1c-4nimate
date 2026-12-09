@@ -1,0 +1,194 @@
+// Structured outputs: JSON Schemas the providers send with each request so the model decodes into the right shape.
+//   • Director (full scene / repair patch): built per scene from the ontology (shot, angle, camera, motion, slot,
+//     depth, sfx, bgm, ambience) + the casting lock (cast aliases, locations, props) + the
+//     scene's beat refs. Object keys are closed to the validator's own key lists; rare effect fields stay free-form.
+//   • Reviewer: a small, fully closed schema (every key required) that OpenAI can enforce in strict mode.
+// A schema is a decoding aid, not a replacement for validatePlanAll / Auto-Guard / visual QA: those still run.
+import { rules, terms } from '../ontology/index.mjs';
+import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS, PROP_KEYS, SPEECH_KEYS } from '../scene-compiler/validate.mjs';
+
+/** Enums longer than this become plain strings (provider schema size limits; the guard still checks the value). */
+export const MAX_ENUM_VALUES = 150;
+const DIRECTION_TOP_KEYS = Object.freeze(['version', 'scene', 'planId', 'title', 'location', 'captionStyle', 'persistStage', 'flatCamera', 'lockedStage', 'camera', 'transitions', 'bgm', 'ambience', 'ambientGrade', 'cast', 'beats']);
+const FORBIDDEN_BEAT_KEYS = new Set(['id', 'quote', 'frames']);
+export const MIN_INTENT_CHARS = 8;
+
+const ANY = Object.freeze({});
+const uniq = values => [...new Set(values.filter(v => typeof v === 'string' && v))];
+const str = (values, extra = {}) => {
+  const list = uniq(values);
+  return list.length && list.length <= MAX_ENUM_VALUES ? { type: 'string', enum: list, ...extra } : { type: 'string', ...extra };
+};
+const OBJ = Object.freeze({ type: 'object' });
+const closed = (keys, typed = {}, required = []) => ({
+  type: 'object',
+  properties: Object.fromEntries(keys.map(k => [k, typed[k] ?? ANY])),
+  ...(required.length ? { required } : {}),
+  additionalProperties: false,
+});
+
+/** Per-scene JSON Schema for the director's full direction file (scenes/<id>.json). */
+export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) {
+  const scene = storyBeats?.scenes?.find(s => s.id === sceneId);
+  const beatIds = (scene?.beats ?? []).map(b => b.id);
+  const cast = castingLock.cast ?? {};
+  const aliases = Object.keys(cast);
+  const locations = Object.keys(castingLock.locations ?? {});
+  const props = Object.keys(castingLock.props ?? {});
+
+  const sfxName = str(terms('sfx'));
+  const sfx = { anyOf: [sfxName, { type: 'array', maxItems: 4, items: { anyOf: [sfxName, closed(['preset', 'at', 'volume'], { preset: sfxName, at: { type: 'number' }, volume: { type: 'number' } }, ['preset'])] } }] };
+  const camera = { anyOf: [str(terms('camera')), OBJ] };
+  const motion = { anyOf: [str(terms('motion')), { type: 'object', properties: { type: str(terms('motion')) }, required: ['type'] }] };
+  const at = { anyOf: [str([...terms('slot'), 'keep']), { type: 'number' }] };
+  const location = { anyOf: [str(locations), OBJ] };
+  const audio = cls => ({ anyOf: [str([...terms(cls), 'auto']), OBJ, { type: 'array', items: { type: 'object', properties: { preset: str([...terms(cls), 'off']), at: { type: 'string' } }, required: ['preset'] } }] });
+  // pose/face stay free strings: palettes are a curated subset of each asset and the guard only warns outside them
+  const pose = { type: 'string' }, face = { type: 'string' };
+
+  const actor = closed(ACTOR_KEYS, {
+    who: str(aliases), pose, face, at, depth: str(terms('depth')), motion,
+    flip: { type: 'boolean' }, look: str(['left', 'right']), framing: str(['full', 'bust', 'portrait']),
+    faceSteps: { type: 'array', items: closed(['atRatio', 'face', 'pose', 'emote'], { atRatio: { type: 'number' }, face, pose }) },
+  }, ['who']);
+  const prop = closed(PROP_KEYS, {
+    prop: str(props), at, depth: str(terms('depth')),
+    motion: { anyOf: [str(terms('propMotion')), OBJ] },
+    attach: closed(['who', 'point', 'dx', 'dy', 'pivot'], { who: str(aliases) }, ['who']),
+  }, ['prop']);
+  const speech = { anyOf: [closed(SPEECH_KEYS, { text: { type: 'string' }, fromQuote: { type: 'boolean' } }), { type: 'boolean' }] };
+  const visual = {
+    _intent: { type: 'string', minLength: MIN_INTENT_CHARS },
+    ratio: { type: 'number', exclusiveMinimum: 0 },
+    shot: str(terms('shot')), angle: str(terms('angle')), camera, sfx, speech, location,
+    actors: { type: 'array', items: actor },
+    props: { type: 'array', items: prop },
+    solo: { type: 'boolean' },
+  };
+  const cut = closed(['_intent', ...CUT_KEYS], visual, ['_intent']);
+  const beatKeys = ['ref', '_intent', '_quote', '_durationSec', '_speechNote', ...BEAT_KEYS.filter(k => !FORBIDDEN_BEAT_KEYS.has(k))];
+  const beat = closed(beatKeys, { ...visual, ref: str(beatIds), cuts: { type: 'array', minItems: 1, items: cut } }, ['ref']);
+
+  return {
+    title: `scene_direction_${sceneId}`,
+    ...closed(DIRECTION_TOP_KEYS, {
+      version: { type: 'integer', enum: [1] },
+      scene: { type: 'string', enum: [sceneId] },
+      planId: { type: 'string' },
+      title: { type: 'string' },
+      location,
+      persistStage: { type: 'boolean' }, flatCamera: { type: 'boolean' }, lockedStage: { type: 'boolean' },
+      camera,
+      bgm: audio('bgm'), ambience: audio('ambience'),
+      cast: { type: 'array', items: str(aliases) },
+      beats: { type: 'array', items: beat, ...(beatIds.length ? { minItems: beatIds.length, maxItems: beatIds.length } : {}) },
+    }, ['version', 'scene', 'location', 'cast', 'beats']),
+  };
+}
+
+/** Repair-round (PATCH mode) schema derived from the full direction schema: {sceneSet?, patches:[{ref, cutIndex?, set?, remove?}]}. */
+export function directorPatchSchema(fullSchema) {
+  const top = fullSchema?.properties ?? {};
+  const beat = top.beats?.items?.properties ?? {};
+  const cut = beat.cuts?.items?.properties ?? {};
+  const settable = { ...cut, ...beat };
+  delete settable.ref; delete settable.cuts;
+  const sceneSetKeys = Object.keys(top).filter(k => !['version', 'scene', 'beats'].includes(k));
+  return {
+    title: `${fullSchema?.title ?? 'scene_direction'}_patch`,
+    type: 'object',
+    properties: {
+      sceneSet: { type: 'object', properties: Object.fromEntries(sceneSetKeys.map(k => [k, top[k]])), additionalProperties: false },
+      patches: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            ref: beat.ref ?? { type: 'string' },
+            cutIndex: { type: 'integer', minimum: 0 },
+            set: { type: 'object', properties: settable, additionalProperties: false },
+            remove: { type: 'array', items: str(Object.keys(settable).filter(k => k !== '_intent')) },
+          },
+          required: ['ref'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['patches'],
+    additionalProperties: false,
+  };
+}
+
+/** Vision reviewer schema: closed, every key required (valid for OpenAI strict mode and Gemini). */
+export function reviewerOutputSchema({ sceneKey, documentRevision } = {}) {
+  const codes = rules().map(r => r.code);
+  const defect = {
+    type: 'object',
+    properties: {
+      cutId: { type: 'string' },
+      ruleId: codes.length ? { type: 'string', enum: codes } : { type: 'string' },
+      severity: { type: 'string', enum: ['blocker', 'major', 'minor'] },
+      observed: { type: 'string' },
+      fixHint: { type: 'string' },
+    },
+    required: ['cutId', 'ruleId', 'severity', 'observed', 'fixHint'],
+    additionalProperties: false,
+  };
+  return {
+    title: 'scene_review',
+    type: 'object',
+    properties: {
+      version: { type: 'integer', enum: [1] },
+      scene: sceneKey ? { type: 'string', enum: [String(sceneKey)] } : { type: 'string' },
+      documentRevision: Number.isInteger(documentRevision) ? { type: 'integer', enum: [documentRevision] } : { type: 'integer' },
+      reviewer: { type: 'string' },
+      verdict: { type: 'string', enum: ['pass', 'revise'] },
+      checklist: { type: 'array', items: { type: 'boolean' } },
+      defects: { type: 'array', items: defect },
+    },
+    required: ['version', 'scene', 'documentRevision', 'reviewer', 'verdict', 'checklist', 'defects'],
+    additionalProperties: false,
+  };
+}
+
+/** Request body fragments per provider. `strict` only where the schema is fully closed with every key required. */
+export const geminiSchemaConfig = schema => schema ? { responseJsonSchema: stripTitle(schema) } : {};
+export const openAIResponseFormat = (schema, { strict = false } = {}) => schema
+  ? { type: 'json_schema', json_schema: { name: safeName(schema.title), schema: stripTitle(schema), strict } }
+  : { type: 'json_object' };
+const safeName = t => String(t ?? 'output').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
+function stripTitle(schema) { const { title, ...rest } = schema; return rest; }
+
+/** True when an HTTP error says the provider refused the schema itself (then retry once without it). */
+export const isSchemaRejection = (status, message) => status === 400 && /schema|response_format|responseJsonSchema|json_schema|additionalProperties|enum/i.test(String(message ?? ''));
+
+/** Minimal validator for the keyword subset these schemas use. Returns [{path, message}] (empty = valid). */
+export function validateAgainstSchema(value, schema, path = '$') {
+  if (!schema || schema === true || !Object.keys(schema).length) return [];
+  if (schema.anyOf) {
+    const branches = schema.anyOf.map(s => validateAgainstSchema(value, s, path));
+    return branches.some(b => !b.length) ? [] : branches.sort((a, b) => a.length - b.length)[0];
+  }
+  const errs = [];
+  const typeOk = t => t === 'integer' ? Number.isInteger(value) : t === 'number' ? typeof value === 'number' && Number.isFinite(value)
+    : t === 'array' ? Array.isArray(value) : t === 'object' ? value !== null && typeof value === 'object' && !Array.isArray(value) : typeof value === t;
+  if (schema.type && !typeOk(schema.type)) return [{ path, message: `phải là ${schema.type}` }];
+  if (schema.enum && !schema.enum.includes(value)) errs.push({ path, message: `"${value}" không thuộc enum (${schema.enum.slice(0, 8).join(', ')}${schema.enum.length > 8 ? ', …' : ''})` });
+  if (typeof value === 'string' && schema.minLength && value.trim().length < schema.minLength) errs.push({ path, message: `ngắn hơn ${schema.minLength} ký tự` });
+  if (typeof value === 'number') {
+    if (schema.minimum !== undefined && value < schema.minimum) errs.push({ path, message: `< ${schema.minimum}` });
+    if (schema.exclusiveMinimum !== undefined && value <= schema.exclusiveMinimum) errs.push({ path, message: `phải > ${schema.exclusiveMinimum}` });
+  }
+  if (Array.isArray(value)) {
+    if (schema.minItems !== undefined && value.length < schema.minItems) errs.push({ path, message: `cần ≥ ${schema.minItems} phần tử` });
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) errs.push({ path, message: `cần ≤ ${schema.maxItems} phần tử` });
+    if (schema.items) value.forEach((v, i) => errs.push(...validateAgainstSchema(v, schema.items, `${path}[${i}]`)));
+  } else if (value && typeof value === 'object') {
+    for (const k of schema.required ?? []) if (!(k in value)) errs.push({ path, message: `thiếu "${k}"` });
+    for (const [k, v] of Object.entries(value)) {
+      if (schema.properties?.[k]) errs.push(...validateAgainstSchema(v, schema.properties[k], `${path}.${k}`));
+      else if (schema.additionalProperties === false) errs.push({ path: `${path}.${k}`, message: 'trường không có trong schema' });
+    }
+  }
+  return errs;
+}

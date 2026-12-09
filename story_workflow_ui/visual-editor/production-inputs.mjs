@@ -64,6 +64,7 @@ export function productionInputsDigest(project,mediaDirectory){
   }
   for(const cue of scene.cues??[]){if(scene.kind==='authored'&&!cue.publicPath&&!cue.contentHash)continue;const ref=audioReference(cue);paths.set(ref.path,ref.expected);}
   for(const track of scene.audioTracks??[]){const ref=audioReference(track);paths.set(ref.path,ref.expected);}
+  for(const fx of scene.effects??[])if(fx?.kind==='mediaClip'&&typeof fx.src==='string'){const path=relativeProductionMedia(fx.src);paths.set(path,expectedProductionMediaHash(path));}
   for(const image of Object.values(scene.document.casting?.images??{}))if(image.src){const path=relativeProductionMedia(image.src);paths.set(path,expectedProductionMediaHash(path));}
  }
  // Authored legacy composition also uses staticFile assets outside document.layers.

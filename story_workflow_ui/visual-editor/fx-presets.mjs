@@ -87,7 +87,7 @@ export const LIGHTING_PRESETS = Object.freeze({
 
 export const CAPTION_STYLE_NAMES = Object.freeze(['classic', 'highlight', 'comic']);
 export const EMOTE_NAMES = Object.freeze(['shock', 'question', 'anger', 'sweat', 'spark', 'silence']);
-export const SPEECH_VARIANT_NAMES = Object.freeze(['normal', 'shout', 'thought']);
+export const SPEECH_VARIANT_NAMES = Object.freeze(['normal', 'shout', 'thought', 'whisper']);
 export const CAMERA_ANGLE_NAMES = Object.freeze(['standard', 'reverse', 'ots', 'hero-low', 'dutch-left', 'dutch-right']);
 
 export const IMPACT_COLORS = Object.freeze({
@@ -321,6 +321,46 @@ export function splitSpeechChunks(text, maxChars = 58) {
 }
 
 /**
+ * Allocate speech-bubble spans tuned for human reading speed:
+ * merges adjacent chunks when a slice would flash below `minChunkFrames` (~1.4s at 30fps)
+ * and holds the final tail cleanly up to `holdTailFrames` inside `windowMaxTo`.
+ */
+export function computeReadableSpeechSpans(
+  chunks,
+  from,
+  to,
+  { fps = 30, minChunkFrames = Math.round(fps * 1.4), holdTailFrames = 14, gapFrames = 2, maxMergedChars = 128, windowMaxTo = to } = {},
+) {
+  const merged = (Array.isArray(chunks) ? chunks : []).map(c => String(c ?? '').trim()).filter(Boolean);
+  if (!merged.length || to <= from) return [];
+
+  while (merged.length > 1) {
+    const avail = Math.max(merged.length, (to - from) - gapFrames * (merged.length - 1));
+    const perChunk = avail / merged.length;
+    if (perChunk >= minChunkFrames) break;
+    let bestIdx = -1, bestLen = Infinity;
+    for (let i = 0; i < merged.length - 1; i++) {
+      const combined = merged[i].length + 1 + merged[i + 1].length;
+      if (combined <= maxMergedChars && combined < bestLen) {
+        bestLen = combined;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) break;
+    merged.splice(bestIdx, 2, `${merged[bestIdx]} ${merged[bestIdx + 1]}`);
+  }
+
+  const spans = allocateChunkSpans(merged, from, to, gapFrames);
+  if (spans.length && holdTailFrames > 0 && windowMaxTo > spans[spans.length - 1].to) {
+    spans[spans.length - 1] = {
+      ...spans[spans.length - 1],
+      to: Math.min(windowMaxTo, spans[spans.length - 1].to + holdTailFrames),
+    };
+  }
+  return spans;
+}
+
+/**
  * Character-weighted lookup returning `{ index, localProgress }` across chunks
  * so subtitle chunk transitions match `allocateChunkSpans` TTS timing.
  */
@@ -507,7 +547,6 @@ export function splitSubtitleSegments(text, maxChars = 72) {
   }
   return out;
 }
-
 
 // ---------------------------------------------------------------------------------------------------------
 // Motion-comic polish (Trục A): ambient grade, contact shadow, micro motion, foreground, eye-cut, focus rack.
@@ -705,3 +744,16 @@ export function beatPunchAt(fx, frame) {
   const lift = c.zoom * k * 540 * 0.8;
   return { x, y: y + lift, rotate, scale: 1 + c.zoom * k + cover, rgb: p < 6 ? c.rgb * k : 0, flash: p < 4 ? c.flash * k : 0 };
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Extensible Signature Hook FX Registry (Sharingan, Mangekyou, Genjutsu crimson/vortex/shatter)
+// ---------------------------------------------------------------------------------------------------------
+
+export const SIGNATURE_FX_PRESETS = Object.freeze({
+  sharingan: { kind: 'eye', blades: 0, tomoe: 3, primary: '#dc2626', glow: '#ef4444', ink: '#09090b', band: true },
+  mangekyou: { kind: 'eye', blades: 3, tomoe: 0, primary: '#b91c1c', glow: '#f87171', ink: '#09090b', band: true },
+  'genjutsu-crimson': { kind: 'genjutsu', mode: 'crimson', primary: '#991b1b', accent: '#ef4444', crows: 9 },
+  'genjutsu-vortex': { kind: 'genjutsu', mode: 'vortex', primary: '#7e22ce', accent: '#ef4444', rings: 7 },
+  'genjutsu-shatter': { kind: 'genjutsu', mode: 'shatter', primary: '#f8fafc', accent: '#dc2626', shards: 10 },
+});
+export const SIGNATURE_FX_NAMES = Object.freeze(Object.keys(SIGNATURE_FX_PRESETS));

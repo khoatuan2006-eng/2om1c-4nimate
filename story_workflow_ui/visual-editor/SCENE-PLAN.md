@@ -77,6 +77,10 @@ Mọi trường dưới đây có thể vắng mặt; kế hoạch cũ biên d�
 | `beatPunch` (cut/beat) | Cú giật theo phách kiểu AMV: cả khung hình phóng, rung, nghiêng và tách màu rồi bật về trong ~10 khung; thanh đen `letterbox.hold` đứng yên. `{hits: [khung \| [khung, lực 0–1.5], …], zoom?: 0.1, shake?: 20, tilt?: 0.9, rgb?: 9, flash?: 0}`; khung tính từ đầu cut. Chỉ dùng cho intro/montage có nhạc, không dùng cho cảnh kể chuyện |
 | `beatPulse` (cut/beat) | Viền năng lượng nhịp phách anime OP: `true`, màu hoặc `{color?, interval?, intensity?, style?: "edge-glow"\|"chromatic-bars"\|"ember-frame"}` |
 | Kho âm thanh thật (`audio-library/manifest.json`) | **75 SFX** (19 Naruto/nhẫn thuật + 16 chiến đấu/kịch tính + 40 đời sống & foley) & **15 Ambience thu thực tế** (`ambience-sewer/forest/night/cave/fire/water/room/warm/mystic/rain/crow/tavern/village/wind/ocean`) & **10 BGM** (`BGM_PRESET_NAMES` / `SFX_PRESET_NAMES` trong `fx-presets.mjs`). Nguồn ưu tiên từ `audio-library/` (fallback `motion_intro/public/`) |
+| `actor.behindProp` / `actor.clipBottom` | Cắt gọn phần chân (`clip-path: inset(...)`) cho nhân vật đứng/ngồi sau bàn hoặc quầy để không lộ chân dưới gầm, tự ẩn `contactShadow` nổi; nhận `"<propId>"`, `{prop, margin?}` hoặc `clipBottom` (`0..0.85`) |
+| `speech.variant: "whisper"` & `highlightWords` | Bong bóng thì thầm viền nét đứt (`normal\|shout\|thought\|whisper`), làm nổi từng chữ theo nhịp đọc (`highlightWords`), tự gộp mảnh ngắn để mỗi bong bóng đủ thời lượng đọc (`minChunkFrames = 42f`) |
+| `cut.clips[]` (Video & GIF) | Chèn clip `.mp4/.webm/.mov/.gif/.webp` từ `clips/\|video/\|media/\|library-assets/`: `{src, mode?: "fullscreen"\|"pip"\|"overlay", side?, blendMode?, startFrom?, playbackRate?, muted?, loop?, label?}` |
+| `cut.signatureFx` | Hiệu ứng hook đặc trưng mở rộng được: `"sharingan"`, `"mangekyou"`, `"genjutsu-crimson"`, `"genjutsu-vortex"`, `"genjutsu-shatter"` (hoặc `{type, at?, frames?, intensity?, x?, y?, text?}`) |
 
 Pipeline 5 chặng cho cả tập: [`pipeline/README.md`](pipeline/README.md).
 

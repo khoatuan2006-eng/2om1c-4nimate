@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { requireStudioProtocol } from './studio-protocol.mjs';
 import { retrieveSceneContext, queryKnowledge, openMemoryDb } from './memory/knowledge-rag.mjs';
 import { episodePaths, loadSeriesBible } from './pipeline/common.mjs';
+import { loadOntology, term as ontologyTerm, terms as ontologyTerms, relations as ontologyRelations, suggest as ontologySuggest, rules as ontologyRules } from './ontology/index.mjs';
 
 const id = z.string().regex(/^[a-zA-Z0-9-]+$/).max(150), revision = z.number().int().nonnegative();
 const object = z.record(z.string(), z.unknown());
@@ -134,6 +135,26 @@ export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, 
     tool('studio_export_jobs', 'Read export jobs for the bound project.', {}, () => api('/api/exports?project=' + projectId), true);
     tool('studio_export_request', 'Submit/replay a stable export request. A new job requires current production review AND separate trusted-host owner authorization for this exact request ID and scale. This tool cannot grant that authorization.', { requestId: z.string().uuid(), scale: z.union([z.literal(1), z.literal(.5)]) }, args => api('/api/exports', { projectId, ...args }));
     tool('studio_preview_location', 'Get the existing Studio URL and saved revision to inspect. This tool does not watch playback or issue evidence.', {}, async () => ({ url: base.origin, projectId, projectRevision: (await api(projectPath)).revision, action: 'Open this project in Studio, play the relevant ranges and record actual observations; opening the page is not review.' }), true);
+    rawTool('studio_ontology_query', {
+        description: 'Read-only Studio ontology: list valid names of a class (camera, motion, sfx, mood, pose, location, rule…), look up one term with its relations (e.g. "pose:右手向前", "rule:C7", "sfx:whoosh"), or get did-you-mean suggestions. Use it before writing direction JSON instead of guessing names.',
+        inputSchema: {
+            id: z.string().max(200).optional(),
+            cls: z.string().regex(/^[a-zA-Z]+$/).max(40).optional(),
+            measurability: z.enum(['plan', 'frames', 'process']).optional(),
+        },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+    }, async ({ id: termId, cls, measurability }) => {
+        const o = loadOntology();
+        let value;
+        if (termId) {
+            const t = ontologyTerm(termId, o);
+            value = t ? { term: t, ...ontologyRelations(t.id, o) } : { term: null, suggestions: ontologySuggest(termId.split(':')[0], termId.split(':').slice(1).join(':'), { o }) };
+        } else if (cls === 'rule') value = { rules: ontologyRules(measurability ? { measurability } : {}, o) };
+        else if (cls) value = { cls, names: ontologyTerms(cls, o) };
+        else value = { classes: o.classes };
+        const data = { value };
+        return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data };
+    });
     rawTool('studio_rag_query', {
         description: 'Query local 3-tier Knowledge RAG (continuity/creative/capability) from preproduction/<series>/memory.sqlite. Enforces beforeEpisode anti-spoiler guard, balanced creative craft/anti-pattern quotas, and series-bible audioPolicy.',
         inputSchema: {

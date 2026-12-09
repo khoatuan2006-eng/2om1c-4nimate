@@ -234,6 +234,14 @@ Môi trường dựng hình trực quan chạy cục bộ trên nền React 19 +
 
 ---
 
+## Kiến Trúc AI Agent Harness
+
+<img src="docs/assets/harness-architecture.vi.svg" alt="AI Agent Harness: lõi LLM được bao bởi tám module harness và bốn cổng người duyệt, bên trong môi trường Studio 3022" width="100%" />
+
+Mô hình ngôn ngữ nằm ở lõi và chỉ đề xuất ý đồ dưới dạng JSON đạo diễn. Quanh nó, harness cung cấp tám thứ mà mô hình tự nó không có: ngữ cảnh, bộ nhớ, công cụ, rào chắn, kiểm chứng, eval, ngân sách và trạng thái có thể tiếp tục. Bốn cổng người duyệt nằm trên ranh giới harness. Studio 3022 là môi trường và luôn là nguồn sự thật duy nhất; harness chỉ thay đổi Studio qua HTTP API có phiên bản. File gốc để chỉnh sửa: [`harness-architecture.drawio`](docs/assets/harness-architecture.drawio), gồm trang tiếng Anh và tiếng Việt.
+
+---
+
 ## Sơ Đồ Kiến Trúc Hệ Thống
 
 ```mermaid

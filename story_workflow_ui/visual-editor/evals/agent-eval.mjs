@@ -13,6 +13,7 @@ import {
 import { buildScene, validatePlan } from '../scene-plan.mjs';
 import { resolveProvider, applyDirectionPatches } from '../agent-runtime/providers.mjs';
 import { BudgetTracker } from '../agent-runtime/budget.mjs';
+import { directorOutputSchema, validateAgainstSchema } from '../agent-runtime/output-schemas.mjs';
 import {
   openMemoryDb,
   upsertDocument,
@@ -220,9 +221,21 @@ export const AGENT_EVAL_CASES = Object.freeze([
   },
 ]);
 
+/** AE01's mock behaves like a director that reads RAG: it adopts one retrieved acting motion and one retrieved SFX. */
+function applyRagSuggestions(direction, ragContext, { forbidden = [] } = {}) {
+  const caps = ragContext?.capability ?? [];
+  const motion = caps.map(h => String(h.metadata?.ontologyId ?? '')).find(id => /^motion:(nod|shake|tremble|sigh|recoil|jump-shock|lean-in|slump|step-in)$/.test(id))?.split(':')[1];
+  const sfx = caps.find(h => h.category === 'audio-sfx' && h.metadata?.preset && !forbidden.includes(h.metadata.preset))?.metadata?.preset;
+  const b1 = direction.beats[0];
+  const hero = b1?.actors?.find(a => a.who === 'hero');
+  if (motion && hero && !hero.motion) hero.motion = motion;
+  if (sfx && b1) b1.sfx = sfx;
+  return direction;
+}
+
 function mockDirectForCase(evalCase, input) {
   if (evalCase.id === 'AE01-continuity-rag-voice') {
-    return {
+    return applyRagSuggestions({
       version: 1,
       scene: 'S01',
       planId: 'EP02-S01',
@@ -260,7 +273,7 @@ function mockDirectForCase(evalCase, input) {
           ],
         },
       ],
-    };
+    }, input?.ragContext, { forbidden: evalCase.seriesBible?.forbiddenSfx ?? [] });
   }
 
   if (evalCase.id === 'AE02-multi-quote-dialogue') {
@@ -389,22 +402,37 @@ function collectDirectionCorpus(direction) {
   return JSON.stringify(direction ?? {}).toLowerCase();
 }
 
-function extractRagSignals(ragContext) {
+const GENERIC_SIGNALS = new Set(['left', 'right', 'center', 'true', 'false', 'wide', 'medium', 'close', 'near', 'mid', 'far', 'off', 'keep']);
+
+/** Every concrete value a RAG hit suggests: all quoted values in its title ("a|b", "x" / "y", "leap-out-left|right"),
+ *  continuity props, audio presets and ontology term names. Generic slot/shot words are dropped. */
+export function extractRagSignals(ragContext) {
   if (!ragContext) return [];
   const signals = new Set();
+  const add = v => { const t = String(v ?? '').trim().toLowerCase(); if (t.length >= 3 && !GENERIC_SIGNALS.has(t)) signals.add(t); };
   for (const tier of ['continuity', 'creative', 'capability']) {
     for (const item of ragContext[tier] ?? []) {
-      const m = /:\s*"([^"]+)"/.exec(item.title ?? '');
-      if (m) signals.add(m[1].toLowerCase());
-      for (const p of item.metadata?.props ?? []) signals.add(String(p).toLowerCase());
-      if (item.metadata?.preset) signals.add(String(item.metadata.preset).toLowerCase());
+      for (const m of String(item.title ?? '').matchAll(/"([^"]+)"/g)) {
+        let prefix = '';
+        for (const part of m[1].split('|').map(p => p.trim())) {
+          if (part.includes('-')) { prefix = part.slice(0, part.lastIndexOf('-') + 1); add(part); }
+          else add(prefix ? prefix + part : part);
+        }
+      }
+      for (const p of item.metadata?.props ?? []) add(p);
+      if (item.metadata?.preset) add(item.metadata.preset);
+      if (item.metadata?.ontologyId) add(String(item.metadata.ontologyId).split(':').slice(1).join(':'));
     }
   }
   return [...signals];
 }
 
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A signal counts only as a whole JSON value/token, not as a substring of another name. */
+const usesSignal = (corpus, sig) => new RegExp(`(?<![a-z0-9-])${escapeRe(sig)}(?![a-z0-9-])`).test(corpus);
+
 /** Score Story Fidelity, Policy Compliance, and RAG Utilization on a finalized direction + guard/compile outcome. */
-export function scoreAgentDirection({ evalCase, direction, composed, guard, compileOk, ragContext, useRag = true }) {
+export function scoreAgentDirection({ evalCase, direction, composed, guard, compileOk, ragContext, useRag = true, outputSchema = null }) {
   const beats = Array.isArray(direction?.beats) ? direction.beats : [];
   const storyBeats = evalCase.storyBeats.scenes[0].beats;
   const corpus = collectDirectionCorpus(direction);
@@ -454,7 +482,10 @@ export function scoreAgentDirection({ evalCase, direction, composed, guard, comp
   }
   const hasForbiddenSfx = usedSfx.some(s => forbidden.has(s));
   const violatesVoiceOnly = Boolean(exp.voiceSfxOnly && (direction?.bgm || direction?.ambience));
+  // structured outputs: the final direction must decode under the same schema the providers send
+  const schemaErrors = outputSchema ? validateAgainstSchema(direction ?? {}, outputSchema) : [];
   const policyChecks = [
+    schemaErrors.length === 0,
     dirGuardErrors.length === 0,
     composeErrors.length === 0,
     guardErrors.length === 0,
@@ -466,7 +497,7 @@ export function scoreAgentDirection({ evalCase, direction, composed, guard, comp
 
   // 3. RAG Utilization (0..1)
   const ragSignals = useRag ? extractRagSignals(ragContext) : [];
-  const ragMatched = ragSignals.filter(sig => corpus.includes(sig));
+  const ragMatched = ragSignals.filter(sig => usesSignal(corpus, sig));
   const ragUtilization = !useRag || ragSignals.length === 0
     ? 0
     : +Math.min(1, ragMatched.length / Math.min(4, ragSignals.length)).toFixed(3);
@@ -478,6 +509,7 @@ export function scoreAgentDirection({ evalCase, direction, composed, guard, comp
     ragUtilization,
     ragSignalsTotal: ragSignals.length,
     ragMatched,
+    schemaErrors,
     passed,
   };
 }
@@ -538,6 +570,7 @@ export async function runAgentEval({
         })
         : null;
 
+      const outputSchema = directorOutputSchema({ sceneId: c.sceneId, storyBeats: c.storyBeats, castingLock: EVAL_CASTING_LOCK });
       const briefMarkdown = renderBrief({
         sceneId: c.sceneId,
         episode: c.episode,
@@ -597,6 +630,8 @@ export async function runAgentEval({
 
         const res = await directFn({
           briefMarkdown,
+          ragContext,
+          outputSchema,
           currentDirection,
           guardErrors,
           attempt,
@@ -670,6 +705,7 @@ export async function runAgentEval({
         compileOk,
         ragContext,
         useRag,
+        outputSchema,
       });
 
       const repaired = guardFailureOnFirstTurn && turns >= 2 && scores.passed;
@@ -692,6 +728,7 @@ export async function runAgentEval({
         ragUtilization: scores.ragUtilization,
         ragSectionsPresent,
         ragMatched: scores.ragMatched,
+        schemaErrors: scores.schemaErrors,
         errorsCount: errors.length,
         warningsCount: (guard?.warnings ?? []).length,
         errors,

@@ -131,7 +131,7 @@ Báo cáo QA đọc document đã biên dịch và cảnh báo hai lỗi ngườ
 
 ### Luật sáng tạo trong Auto-Guard
 
-`pipeline/rule-guards.mjs` kiểm các luật đo được của thẻ luật `creative-memory/STYLE-HANDBOOK.md`; mỗi cảnh báo mang mã luật: `[E3]` chữ Trung trong hình (lỗi chặn), `[B4]` thiếu hook, `[C1]` solo làm nhân vật biến mất, `[C2]` cả bối cảnh một cỡ cảnh, `[C3]` vật đổi cỡ giữa các cut, `[C4]` đạo cụ lơ lửng cạnh người (dùng `prop.attach`), `[C5]` vật lớn bị lắc, `[D2]` zoom lặp, `[D3]` thiếu `flatCamera`, `[D4]` lạm dụng chuyển động lặp, `[E1]` phủ hiệu ứng quá nhiều cut. CLI Chặng 4 in đủ nội dung từng lỗi/cảnh báo. Luật mới đo được: thêm vào file này kèm test trong `pipeline.test.mjs`.
+`pipeline/rule-guards.mjs` kiểm các luật đo được của thẻ luật `creative-memory/STYLE-HANDBOOK.md`; mỗi cảnh báo mang mã luật: `[E3]` chữ Trung trong hình (lỗi chặn), `[B4]` thiếu hook, `[C1]` solo làm nhân vật biến mất, `[C2]` cả bối cảnh một cỡ cảnh, `[C3]` vật đổi cỡ giữa các cut, `[C4]` đạo cụ lơ lửng cạnh người (dùng `prop.attach`), `[C5]` vật lớn bị lắc, `[D2]` zoom lặp, `[D3]` thiếu `flatCamera`, `[D4]` lạm dụng chuyển động lặp, `[E1]` phủ hiệu ứng quá nhiều cut. Thêm 8 luật đọc từ ontology (`ontologyRuleChecks`): `[B5]` câu có phản ứng (gật/lắc/run/thở dài…) mà cut không diễn, `[B7]` điểm cắt lệch khỏi chỗ ngắt câu, `[C7]` bàn/quầy đè lên người (z), `[E2]` hiệu ứng mạnh trên câu không có hành động mạnh, `[E4]` bong bóng thoại trên lời dẫn hoặc tên người nói trong bong bóng, `[E5]` titleCard kiểu ồn ào giữa cảnh, `[E7]` chữ kiểu HUD/UI, `[F1]` asset sinh tự động chưa duyệt. Mức nghiêm trọng lấy từ `ontology/rules.json`. CLI Chặng 4 in đủ nội dung từng lỗi/cảnh báo, và gửi cho LLM dạng có cấu trúc `{code, path, message, fix}`. Luật mới đo được: thêm vào `rule-guards.mjs`, khai báo `checks` trong `ontology/rules.json`, kèm 1 mutant trong `evals/golden-scenes.mjs`.
 
 ## Công cụ Giai đoạn 2 — Hệ miễn dịch & Giảm ma sát
 
@@ -145,7 +145,7 @@ Báo cáo QA đọc document đã biên dịch và cảnh báo hai lỗi ngườ
 
 ### 2. Bộ kiểm chuẩn Golden Eval (`evals/run-eval.mjs`)
 
-- Chạy bộ 5 cảnh chuẩn + 7 ca lỗi âm tính (`golden-scenes.mjs`) để kiểm tra hồi quy mỗi khi sửa `rule-guards.mjs`, `scene-plan.mjs` hoặc `SKILL.md`:
+- Chạy bộ 5 cảnh chuẩn + 15 ca lỗi âm tính (`golden-scenes.mjs`) để kiểm tra hồi quy mỗi khi sửa `rule-guards.mjs`, `scene-plan.mjs` hoặc `SKILL.md`:
   ```powershell
   node visual-editor/evals/run-eval.mjs [--out=eval-latest.json] [--compare=eval-prev.json]
   node visual-editor/evals/run-eval.mjs --series=naruto-hac-hoa --episode=ep07
@@ -185,3 +185,27 @@ Báo cáo QA đọc document đã biên dịch và cảnh báo hai lỗi ngườ
   npm.cmd run agent:rag -- --series=naruto-hac-hoa --save-gold --episode=ep07 --scene=S01 --beat=b1 --cut=0 --title="Mở cảnh mưa" --why="Gợi không khí nặng trĩu ngay 3s đầu"
   node visual-editor/pipeline/stage4-direct.mjs --series=naruto-hac-hoa --episode=ep07 --arc
   ```
+
+## Công cụ Giai đoạn 4 — Ontology & nâng cấp harness
+
+- **Ontology (`ontology/`, `agent:ontology`)**: nguồn duy nhất cho từ vựng và quan hệ. Ontology dựng từ các nguồn đã có (constants của compiler, fx/audio presets, foley tags, semantic-registry, nhãn VI/EN/ZH, storyboard patterns, craft cards) cộng `ontology/rules.json` (36 mã luật A1–F3 với `severity`, `measurability` và `checks`). Brief §3/§3b, RAG tầng Capability, validate (gợi ý "ý bạn là …?"), rubric của reviewer và MCP `studio_ontology_query` đều đọc từ đây. `--check` báo lệch giữa các nguồn:
+  ```powershell
+  npm.cmd run agent:ontology -- --check
+  npm.cmd run agent:ontology -- --query=motion:nod
+  npm.cmd run agent:ontology -- --export=ontology-graph.json
+  ```
+- **Brief gọn**: phần hướng dẫn tĩnh đi vào system prompt (ổn định nên được cache prefix); phần động bị cắt theo ngân sách ~6k token (thứ tự cắt `2f → 2d → 2e → 4 → 2b`), số liệu ghi vào metric `stage4_brief`. Validate thu đủ mọi lỗi (`validatePlanAll`) thay vì dừng ở lỗi đầu.
+- **World State — liên tục giữa các cảnh** (`world-state.mjs`, luật W1–W5 trong handbook và `ontology/rules.json`): trạng thái cuối cảnh trước (ai có mặt, vị trí, hướng nhìn, đạo cụ đang cầm, chỗ đứng sau bàn) được gấp từ các cảnh đã đạo diễn liền trước. Brief có mục `§2g`; guard Chặng 4 báo W1/W2/W5 là lỗi, W3/W4 là cảnh báo; nhân vật đã ra khỏi khung không bị tính là nhảy trục. Orchestrator chạy thêm một lượt kiểm cả tập sau khi các cảnh song song xong, cảnh vi phạm chuyển `needs-human-attention`. Xem báo cáo (chỉ đọc): `node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --world`; bỏ qua bằng `--no-world`.
+- **Structured outputs** (`agent-runtime/output-schemas.mjs`): mỗi cảnh có một JSON Schema sinh từ ontology (shot, angle, camera, motion, slot, sfx, bgm, ambience) cộng casting lock (alias cast, bối cảnh, đạo cụ) và đúng danh sách beat ref. Gemini nhận qua `responseJsonSchema`, OpenAI qua `json_schema`; vòng sửa dùng schema PATCH. Reviewer có schema đóng hoàn toàn, chạy strict trên OpenAI. pose/face để chuỗi tự do vì palette chỉ là tập con. Nếu API từ chối schema (HTTP 400), provider tự gửi lại một lần không schema và tắt schema cho lượt đó; tắt hẳn bằng `--no-structured`. Guard, validate và QA hình vẫn chạy như cũ.
+- **RAG**: feedback của người dùng vào được quota craft; thẻ luật `rule-card` được index; truy vấn mở rộng bằng alias/nhãn của cast và bối cảnh. Embedding cắm được, **mặc định tắt** (`--embed` + `GEMINI_API_KEY`).
+- **Vòng kiểm chứng**: orchestrator chụp ảnh từng cut (`--every-cut`), `pipeline/pixel-checks.mjs` bắt khung trống/quá tối/quá sáng/gần trùng nhau mà không render thêm; reviewer nhận checklist đánh số, rubric luật đo từ khung hình và lỗi validate của lượt trước. Đo độ tin của reviewer so với nhãn người: `npm.cmd run agent:review-agreement -- --agent=<review.json> --human=<labels.json>`.
+- **Ngân sách & provider**: `reserve → settle` chống vượt trần khi chạy song song; tính token cache và token suy nghĩ; bảng giá ở `agent-runtime/model-rates.json`; retry 429/5xx có `Retry-After`, timeout; key Gemini gửi qua header. Trần trên CLI luôn thắng trần đã lưu khi resume.
+- **Điều phối**: lỗi một cảnh chỉ đánh `failed` cảnh đó; hết ngân sách thì lượt chạy chuyển `paused-budget` kèm `nextCommand`. Nhật ký `agent-events.jsonl` ghi từng vòng của từng cảnh:
+  ```powershell
+  npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --status
+  npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --retry-failed --max-cost=10
+  npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --only=S03,S05 --force
+  ```
+- **Tài nguyên bổ sung**: `asset-request.mjs --import=<id> --file=<png>` kiểm alpha/kích thước theo loại, ghi sha256 và nguồn gốc; `--upload` gửi lên `/api/supplements/:projectId` (chỉ loopback). Provider tạo ảnh cắm được nhưng **mặc định tắt** (`DOYIN_IMAGE_PROVIDER=1`) và vẫn qua cổng A2.
+- **Đề xuất luật từ metrics**: `metrics.mjs --propose` ghi `creative-memory/proposals/<ngày>.json`; không tự sửa handbook.
+- **Kiểm toàn bộ một lệnh**: `npm.cmd run agent:check` (ontology → golden eval → agent eval → toàn bộ test).

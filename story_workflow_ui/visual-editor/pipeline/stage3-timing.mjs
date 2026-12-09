@@ -7,7 +7,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PIPELINE_VERSION, episodePaths, fail, loadEpisodeConfig, nowIso, readJson, runCli, writeJson, writeText } from './common.mjs';
+import { PIPELINE_VERSION, episodePaths, fail, loadEpisodeConfig, nowIso, readJson, retryAsync, runCli, writeJson, writeText } from './common.mjs';
 import { requireApprovedBeats } from './stage1-beats.mjs';
 import { quoteDigest, TIMING_LOCK_VERSION, MAX_PAUSE_FRAMES } from '../timing-resolver.mjs';
 
@@ -16,20 +16,11 @@ const TRANSIENT = /ExceededQPSQuota|40200011|CapCut task|RemoteDisconnected|Conn
 const QUOTA = /ExceededQPSQuota|40200011/;
 
 /** Retry a TTS call on quota/network failures with a growing back-off. `before` runs before every attempt (e.g. clear half-written receipts). */
-export async function withRetry(task, { attempts = 8, sleep = ms => new Promise(r => setTimeout(r, ms)), before, onRetry } = {}) {
-  let lastError;
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    try { await before?.(attempt); return await task(attempt); }
-    catch (error) {
-      lastError = error;
-      if (attempt >= attempts || !TRANSIENT.test(String(error?.message ?? error))) throw error;
-      const waitMs = QUOTA.test(String(error.message)) ? 4000 * attempt : 2500;
-      onRetry?.({ attempt, waitMs, error });
-      await sleep(waitMs);
-    }
-  }
-  throw lastError;
-}
+export const withRetry = (task, { attempts = 8, sleep, before, onRetry } = {}) => retryAsync(task, {
+  attempts, sleep, before, onRetry,
+  isTransient: error => TRANSIENT.test(String(error?.message ?? error)),
+  delayMs: (attempt, error) => QUOTA.test(String(error?.message)) ? 4000 * attempt : 2500,
+});
 
 const SCENE_AUDIO_RULES = [
   { ambience: 'ambience-sewer', pattern: /\b(phong ấn|cống ngầm|song sắt|lồng phong ấn|tâm thức)\b/i },

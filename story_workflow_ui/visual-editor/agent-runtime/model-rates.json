@@ -1,0 +1,9 @@
+{
+  "note": "USD per 1M tokens used only for budget guardrails (not billing). Edit when provider prices change; models missing here fall back to built-in rates in budget.mjs, then to \"default\".",
+  "rates": {
+    "gemini-2.5-pro": { "inputPer1M": 1.25, "outputPer1M": 10.0, "cachedInputPer1M": 0.31 },
+    "gemini-2.5-flash": { "inputPer1M": 0.30, "outputPer1M": 2.50, "cachedInputPer1M": 0.075 },
+    "gpt-4.1": { "inputPer1M": 2.0, "outputPer1M": 8.0, "cachedInputPer1M": 0.50 },
+    "gpt-4.1-mini": { "inputPer1M": 0.40, "outputPer1M": 1.60, "cachedInputPer1M": 0.10 }
+  }
+}

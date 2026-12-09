@@ -37,6 +37,8 @@ import {
   TITLE_CARD_THEMES,
   SLASH_WAVE_COLORS,
   beatPulseEnvelope,
+  activeCaptionWordIndex,
+  SIGNATURE_FX_PRESETS,
 } from './fx-presets.mjs';
 
 const VIETNAMESE_DISPLAY_FONT = '"System Vietnamese", "Segoe UI", Arial, sans-serif';
@@ -1039,7 +1041,7 @@ export function ComicPanelBox({ panel, frame }: { panel: any; frame: number }) {
   const { fps } = useVideoConfig();
   const local = Math.max(0, frame - panel.from);
   const dur = Math.max(1, panel.to - panel.from);
-  const pop = spring({ frame: local, fps, durationInFrames: 10, config: { damping: 11, stiffness: 300, mass: 0.75 } });
+  const pop = spring({ frame: local, fps, durationInFrames: panel.style === 'speech' ? 5 : 10, config: { damping: 12, stiffness: 320, mass: 0.68 } });
   const fadeOut = dur - local <= 4 ? Math.max(0, (dur - local) / 4) : 1;
   const style = panel.style ?? 'system';
 
@@ -1048,6 +1050,7 @@ export function ComicPanelBox({ panel, frame }: { panel: any; frame: number }) {
     const variant = panel.variant ?? 'normal';
     const isShout = style === 'speech' && variant === 'shout';
     const isThought = style === 'speech' && variant === 'thought';
+    const isWhisper = style === 'speech' && variant === 'whisper';
     const hPad = isThought ? 72 : isShout ? 64 : 52;
     const titleH = panel.title && style !== 'speech' ? 52 : 0;
     const estH = Math.max(96, titleH + (isThought ? 48 : 44) + Math.max(1, Math.ceil((panel.text?.length ?? 12) / Math.max(16, (boxW - hPad) / 18.5))) * 48);
@@ -1075,58 +1078,64 @@ export function ComicPanelBox({ panel, frame }: { panel: any; frame: number }) {
       }
     }
 
+    const bubbleFill = variant === 'shout' ? '#fffbeb' : isWhisper ? '#f1f5f9' : '#fffdf7';
     const renderTail = () => {
       if (style !== 'speech' || panel.noTail === true) return null;
-      if (variant === 'thought') {
+      if (variant === 'thought' || isWhisper) {
         const sx = edge === 'right' ? boxW + 6 : edge === 'left' ? -6 : tailAnchor;
         const sy = edge === 'bottom' ? estH + 4 : estH * 0.68;
         return <svg width={1} height={1} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
           {[0.25, 0.58, 0.88].map((t, i) => {
-            const r = i === 0 ? 11 : i === 1 ? 7.5 : 5;
-            return <circle key={i} cx={sx + dx * t} cy={sy + dy * t} r={r} fill="#f8fafc" stroke="#17242b" strokeWidth={3.5} />;
+            const r = i === 0 ? 10 : i === 1 ? 7 : 4.5;
+            return <circle key={i} cx={sx + dx * t} cy={sy + dy * t} r={r} fill={bubbleFill} stroke="#475569" strokeWidth={isWhisper ? 2.5 : 3.5} strokeDasharray={isWhisper ? '4 3' : undefined} />;
           })}
         </svg>;
       }
       if (edge === 'right') {
         const y0 = Math.round(estH * 0.54), y1 = Math.min(estH - 14, y0 + 24);
         return <svg width={1} height={1} style={{ position: 'absolute', left: boxW - 4, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
-          <path d={`M 0 ${y0} L ${dx} ${(y0 + y1) / 2 + dy} L 0 ${y1} Z`} fill={variant === 'shout' ? '#fffbeb' : '#fffdf7'} stroke="#17242b" strokeWidth={4.5} strokeLinejoin="round" />
-          <line x1={0} y1={y0 + 2} x2={0} y2={y1 - 2} stroke={variant === 'shout' ? '#fffbeb' : '#fffdf7'} strokeWidth={6} />
+          <path d={`M 0 ${y0} L ${dx} ${(y0 + y1) / 2 + dy} L 0 ${y1} Z`} fill={bubbleFill} stroke="#17242b" strokeWidth={4.5} strokeLinejoin="round" />
+          <line x1={0} y1={y0 + 2} x2={0} y2={y1 - 2} stroke={bubbleFill} strokeWidth={6} />
         </svg>;
       }
       if (edge === 'left') {
         const y0 = Math.round(estH * 0.54), y1 = Math.min(estH - 14, y0 + 24);
         return <svg width={1} height={1} style={{ position: 'absolute', left: 4, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
-          <path d={`M 0 ${y0} L ${dx} ${(y0 + y1) / 2 + dy} L 0 ${y1} Z`} fill={variant === 'shout' ? '#fffbeb' : '#fffdf7'} stroke="#17242b" strokeWidth={4.5} strokeLinejoin="round" />
-          <line x1={0} y1={y0 + 2} x2={0} y2={y1 - 2} stroke={variant === 'shout' ? '#fffbeb' : '#fffdf7'} strokeWidth={6} />
+          <path d={`M 0 ${y0} L ${dx} ${(y0 + y1) / 2 + dy} L 0 ${y1} Z`} fill={bubbleFill} stroke="#17242b" strokeWidth={4.5} strokeLinejoin="round" />
+          <line x1={0} y1={y0 + 2} x2={0} y2={y1 - 2} stroke={bubbleFill} strokeWidth={6} />
         </svg>;
       }
       return <svg width={1} height={1} style={{ position: 'absolute', left: tailAnchor, top: '100%', overflow: 'visible', pointerEvents: 'none' }}>
-        <path d={`M -12 -3 L ${dx} ${dy} L 14 -3 Z`} fill={variant === 'shout' ? '#fffbeb' : '#fffdf7'} stroke="#17242b" strokeWidth={4.5} strokeLinejoin="round" />
-        <line x1={-10} y1={-3} x2={12} y2={-3} stroke={variant === 'shout' ? '#fffbeb' : '#fffdf7'} strokeWidth={7} />
+        <path d={`M -12 -3 L ${dx} ${dy} L 14 -3 Z`} fill={bubbleFill} stroke="#17242b" strokeWidth={4.5} strokeLinejoin="round" />
+        <line x1={-10} y1={-3} x2={12} y2={-3} stroke={bubbleFill} strokeWidth={7} />
       </svg>;
     };
 
-    const bg = isThought || isShout ? 'transparent' : 'rgba(255,253,245,0.97)';
-    const boxShadow = isThought || isShout ? 'none' : style === 'speech' ? `7px 8px 0 ${panel.speakerColor ?? 'rgba(23,36,43,0.88)'}` : '10px 12px 0 rgba(23,36,43,0.90)';
+    const bg = isThought || isShout ? 'transparent' : isWhisper ? 'rgba(241,245,249,0.95)' : 'rgba(255,253,245,0.97)';
+    const boxShadow = isThought || isShout ? 'none' : isWhisper ? '4px 5px 0 rgba(71,85,105,0.45)' : style === 'speech' ? `7px 8px 0 ${panel.speakerColor ?? 'rgba(23,36,43,0.88)'}` : '10px 12px 0 rgba(23,36,43,0.90)';
     const filterCss = isShout ? `drop-shadow(7px 8px 0 ${panel.speakerColor ?? 'rgba(220,38,38,0.82)'})` : isThought ? 'drop-shadow(5px 6px 0 rgba(23,36,43,0.72))' : undefined;
+    const progress = Math.max(0, Math.min(0.999999, local / dur));
+    const speechText = String(panel.text ?? '');
+    const activeIdx = style === 'speech' && panel.highlightWords !== false ? activeCaptionWordIndex(speechText, progress) : -1;
+    const speechWords = activeIdx >= 0 ? speechText.split(' ') : null;
 
     return <div style={{
       position: 'relative',
-      padding: isThought ? '24px 36px' : isShout ? '22px 32px' : style === 'speech' ? '18px 26px' : '28px 36px',
+      padding: isThought ? '24px 36px' : isShout ? '22px 32px' : style === 'speech' ? '20px 28px' : '28px 36px',
       background: bg,
-      color: '#17242b',
-      fontSize: style === 'speech' ? 34 : 38,
-      fontWeight: isShout ? 800 : style === 'speech' ? 700 : 500,
-      lineHeight: 1.38,
+      color: isWhisper ? '#334155' : '#17242b',
+      fontSize: style === 'speech' ? (isShout ? 38 : 36) : 38,
+      fontWeight: isShout ? 800 : isWhisper ? 600 : style === 'speech' ? 700 : 500,
+      fontStyle: isWhisper ? 'italic' : 'normal',
+      lineHeight: 1.34,
       whiteSpace: 'pre-wrap',
       textAlign: 'left',
       opacity: fadeOut,
-      transform: `scale(${0.90 + 0.10 * pop})`,
+      transform: `scale(${0.92 + 0.08 * pop})`,
       transformOrigin: '50% 60%',
       boxShadow,
       filter: filterCss,
-      borderRadius: isThought ? 34 : style === 'speech' ? 14 : 6,
+      borderRadius: isThought ? 34 : isWhisper ? 18 : style === 'speech' ? 14 : 6,
     }}>
       {isShout ? (
         <svg width={boxW} height={estH} viewBox={`0 0 ${boxW} ${estH}`} preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
@@ -1136,6 +1145,10 @@ export function ComicPanelBox({ panel, frame }: { panel: any; frame: number }) {
         <svg width={boxW} height={estH} viewBox={`0 0 ${boxW} ${estH}`} preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
           <path d={thoughtCloudPath(boxW, estH)} fill="#f8fafc" stroke="#17242b" strokeWidth={4.8} strokeLinejoin="round" />
         </svg>
+      ) : isWhisper ? (
+        <svg width={boxW} height={estH} viewBox={`0 0 ${boxW} ${estH}`} preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
+          <rect x={2} y={2} width={Math.max(10, boxW - 4)} height={Math.max(10, estH - 4)} rx={16} fill="none" stroke="#475569" strokeWidth={3.5} strokeDasharray="10 7" />
+        </svg>
       ) : (
         <svg width={boxW} height={estH} viewBox={`0 0 ${boxW} ${estH}`} preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
           <path d={p1} fill="none" stroke="#17242b" strokeWidth={5.5} strokeLinejoin="round" />
@@ -1143,10 +1156,23 @@ export function ComicPanelBox({ panel, frame }: { panel: any; frame: number }) {
         </svg>
       )}
       {renderTail()}
+      {style === 'speech' && panel.title && (
+        <div style={{
+          position: 'absolute', top: -18, left: 20, zIndex: 2,
+          padding: '2px 12px', borderRadius: 8,
+          background: panel.speakerColor ?? '#0f172a', color: '#ffffff',
+          border: '2.5px solid #0f172a', fontSize: 20, fontWeight: 800,
+          letterSpacing: '0.02em', boxShadow: '2px 3px 0 rgba(15,23,42,0.55)',
+        }}>{panel.title}</div>
+      )}
       {panel.title && style !== 'speech' && (
         <div style={{ position: 'relative', zIndex: 1, fontSize: 40, fontWeight: 900, color: '#0f172a', marginBottom: 12, borderBottom: '2.5px solid #17242b', paddingBottom: 8 }}>{panel.title}</div>
       )}
-      <div style={{ position: 'relative', zIndex: 1 }}>{panel.text}</div>
+      <div style={{ position: 'relative', zIndex: 1 }}>
+        {speechWords
+          ? speechWords.map((w, wi) => <React.Fragment key={wi}>{wi > 0 ? ' ' : null}<span style={wi <= activeIdx ? { color: isWhisper ? '#1e293b' : '#0f172a' } : { color: isWhisper ? '#64748b' : '#475569' }}>{w}</span></React.Fragment>)
+          : panel.text}
+      </div>
     </div>;
   }
 
@@ -1993,9 +2019,157 @@ export function LottieFxOverlay({ fx }: { fx: any }) {
   </Sequence>;
 }
 
+/** CSS lower-body clip rules for actors seated/standing behind foreground props (tables, counters). */
+export function ActorClipStyleOverlay({ clips }: { clips: any[] }) {
+  if (!clips.length) return null;
+  const rules = clips.map(c => `[data-edit-id="${escapeAttr(c.layerId)}"] { clip-path: inset(0 0 ${Number(c.clipBottomPct ?? 0).toFixed(2)}% 0); }`);
+  return <style>{rules.join('\n')}</style>;
+}
+
+function SharinganSignature({ fx, frame }: { fx: any; frame: number }) {
+  const { fps } = useVideoConfig();
+  const cfg = (SIGNATURE_FX_PRESETS as any)[fx.preset] ?? SIGNATURE_FX_PRESETS.sharingan;
+  const local = Math.max(0, frame - fx.from);
+  const dur = Math.max(1, fx.to - fx.from);
+  const pop = spring({ frame: local, fps, durationInFrames: 8, config: { damping: 12, stiffness: 320, mass: 0.6 } });
+  const fade = dur - local <= 5 ? Math.max(0, (dur - local) / 5) : Math.min(1, local / 3 + 0.35);
+  const rot = local * (cfg.blades ? 9.5 : 7.2) * (fx.intensity ?? 1);
+  const pulse = 1 + 0.045 * Math.sin(local * 0.45);
+  const cx = fx.x ?? 960, cy = fx.y ?? 440;
+  const bandFlash = local < 4 ? 0.35 : 0;
+  const bandTop = Math.max(40, Math.min(800, cy - 110));
+
+  return <div style={{ position: 'absolute', inset: 0, zIndex: fx.z ?? 8960, pointerEvents: 'none', opacity: fade }}>
+    <div style={{
+      position: 'absolute', left: 0, right: 0, top: bandTop, height: 220,
+      background: 'linear-gradient(90deg, rgba(9,9,11,0.0) 0%, rgba(127,29,29,0.72) 22%, rgba(220,38,38,0.48) 50%, rgba(127,29,29,0.72) 78%, rgba(9,9,11,0.0) 100%)',
+      borderTop: '4px solid #dc2626', borderBottom: '4px solid #dc2626',
+      transform: `scaleY(${pop.toFixed(4)})`,
+    }} />
+    {bandFlash > 0 && <div style={{ position: 'absolute', inset: 0, background: `rgba(239,68,68,${bandFlash})` }} />}
+    <svg width={320} height={320} viewBox="-160 -160 320 320" style={{
+      position: 'absolute', left: cx - 160, top: cy - 160,
+      transform: `scale(${(pop * pulse).toFixed(4)})`,
+      filter: `drop-shadow(0 0 22px ${cfg.glow})`,
+    }}>
+      <circle r={116} fill={cfg.primary} stroke={cfg.ink} strokeWidth={10} />
+      <defs>
+        <radialGradient id={`sh-grad-${safeId(fx.id)}`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#ef4444" />
+          <stop offset="72%" stopColor={cfg.primary} />
+          <stop offset="100%" stopColor="#450a0a" />
+        </radialGradient>
+      </defs>
+      <circle r={104} fill={`url(#sh-grad-${safeId(fx.id)})`} />
+      <g transform={`rotate(${rot.toFixed(2)})`}>
+        <circle r={66} fill="none" stroke={cfg.ink} strokeWidth={4.5} opacity={0.85} />
+        {cfg.blades ? (
+          [0, 120, 240].map(deg => (
+            <path key={deg} transform={`rotate(${deg})`}
+              d="M 0 -18 C 38 -30, 84 -10, 74 44 C 52 16, 22 10, 0 18 Z"
+              fill={cfg.ink} />
+          ))
+        ) : (
+          [0, 120, 240].map(deg => (
+            <g key={deg} transform={`rotate(${deg}) translate(0 -66)`}>
+              <circle r={12} fill={cfg.ink} />
+              <path d="M 0 -12 C 16 -8, 18 10, 4 14 C 8 4, 6 -4, 0 -12 Z" fill={cfg.ink} />
+            </g>
+          ))
+        )}
+      </g>
+      <circle r={22} fill={cfg.ink} />
+      <circle cx={-34} cy={-38} r={10} fill="#ffffff" opacity={0.75} />
+    </svg>
+    {fx.text && <div style={{
+      position: 'absolute', left: 0, right: 0, top: Math.min(920, cy + 145), textAlign: 'center',
+      fontFamily: VIETNAMESE_DISPLAY_FONT, fontWeight: 900, fontSize: 52, color: '#fecaca',
+      WebkitTextStroke: '10px #09090b', paintOrder: 'stroke fill',
+    }}>{fx.text}</div>}
+  </div>;
+}
+
+function GenjutsuSignature({ fx, frame }: { fx: any; frame: number }) {
+  const cfg = (SIGNATURE_FX_PRESETS as any)[fx.preset] ?? SIGNATURE_FX_PRESETS['genjutsu-crimson'];
+  const local = Math.max(0, frame - fx.from);
+  const dur = Math.max(1, fx.to - fx.from);
+  const env = Math.min(1, local / 6) * (dur - local <= 6 ? Math.max(0, (dur - local) / 6) : 1);
+  const mode = cfg.mode;
+  const k = fx.intensity ?? 1;
+
+  if (mode === 'vortex') {
+    const rot = local * 6.5 * k;
+    return <div style={{ position: 'absolute', inset: 0, zIndex: fx.z ?? 8960, pointerEvents: 'none', opacity: env }}>
+      <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at 50% 48%, rgba(220,38,38,0.14) 0%, rgba(88,28,135,0.44) 55%, rgba(9,9,11,0.78) 100%)' }} />
+      <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{ position: 'absolute', inset: 0 }}>
+        <g transform={`translate(960 520) rotate(${rot.toFixed(1)})`}>
+          {Array.from({ length: cfg.rings ?? 7 }, (_, i) => {
+            const r = 130 + i * 115;
+            return <ellipse key={i} rx={r} ry={r * 0.72} transform={`rotate(${i * 22})`}
+              fill="none" stroke={i % 2 ? cfg.accent : '#c084fc'} strokeWidth={5 - i * 0.4} strokeDasharray="70 38" opacity={0.52} />;
+          })}
+        </g>
+      </svg>
+    </div>;
+  }
+
+  if (mode === 'shatter') {
+    const p = Math.min(1, local / 14);
+    const rays = Array.from({ length: cfg.shards ?? 10 }, (_, i) => {
+      const a = (i / (cfg.shards ?? 10)) * Math.PI * 2;
+      const x2 = 960 + Math.cos(a) * (420 + p * 780);
+      const y2 = 520 + Math.sin(a) * (320 + p * 560);
+      return { x2, y2, a };
+    });
+    return <div style={{ position: 'absolute', inset: 0, zIndex: fx.z ?? 8960, pointerEvents: 'none', opacity: env }}>
+      <div style={{ position: 'absolute', inset: 0, background: local < 3 ? 'rgba(255,255,255,0.52)' : 'radial-gradient(circle at 50% 48%, transparent 25%, rgba(127,29,29,0.52) 100%)' }} />
+      <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{ position: 'absolute', inset: 0 }}>
+        {rays.map((r, i) => <line key={i} x1={960} y1={520} x2={r.x2} y2={r.y2} stroke="#f8fafc" strokeWidth={4} opacity={0.78} />)}
+        {rays.map((r, i) => {
+          const n = rays[(i + 1) % rays.length];
+          return <polygon key={'p' + i}
+            points={`960,520 ${(960 + (r.x2 - 960) * 0.48).toFixed(0)},${(520 + (r.y2 - 520) * 0.48).toFixed(0)} ${(960 + (n.x2 - 960) * 0.56).toFixed(0)},${(520 + (n.y2 - 520) * 0.56).toFixed(0)}`}
+            fill={i % 2 ? 'rgba(239,68,68,0.16)' : 'rgba(248,250,252,0.12)'} stroke="#dc2626" strokeWidth={2} />;
+        })}
+      </svg>
+    </div>;
+  }
+
+  // 'crimson' illusion: crimson atmospheric wash + drifting dark crow silhouettes
+  return <div style={{ position: 'absolute', inset: 0, zIndex: fx.z ?? 8960, pointerEvents: 'none', opacity: env }}>
+    <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at 50% 45%, rgba(220,38,38,0.22) 0%, rgba(69,10,10,0.68) 78%, rgba(9,9,11,0.88) 100%)' }} />
+    <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{ position: 'absolute', inset: 0 }}>
+      {Array.from({ length: cfg.crows ?? 9 }, (_, i) => {
+        const t = (local / Math.max(18, dur)) + hash01(i + 3) * 0.5;
+        const cx = 140 + ((hash01(i * 7 + 1) * 1640 + local * (i % 2 ? 12 : -10)) % 1920 + 1920) % 1920;
+        const cy = Math.round(920 - ((t * 780 + i * 75) % 860));
+        const flap = Math.sin(local * 0.55 + i) * 14;
+        const s = 0.7 + hash01(i * 11) * 0.8;
+        return <g key={i} transform={`translate(${cx.toFixed(0)} ${cy}) scale(${s.toFixed(2)})`} opacity={0.88}>
+          <path d={`M -44 ${flap.toFixed(1)} Q -18 -24 0 0 Q 18 -24 44 ${flap.toFixed(1)} Q 16 -6 0 12 Q -16 -6 -44 ${flap.toFixed(1)} Z`} fill="#09090b" stroke="#dc2626" strokeWidth={1.5} />
+        </g>;
+      })}
+    </svg>
+  </div>;
+}
+
+export const SIGNATURE_FX_RENDERERS: Record<string, React.ComponentType<{ fx: any; frame: number }>> = {
+  sharingan: SharinganSignature,
+  mangekyou: SharinganSignature,
+  'genjutsu-crimson': GenjutsuSignature,
+  'genjutsu-vortex': GenjutsuSignature,
+  'genjutsu-shatter': GenjutsuSignature,
+};
+
+export function SignatureFxOverlay({ fx, frame }: { fx: any; frame: number }) {
+  const Renderer = SIGNATURE_FX_RENDERERS[fx.preset];
+  return Renderer ? <Renderer fx={fx} frame={frame} /> : null;
+}
+
 export function ComicFxOverlays({ effects, frame, doc }: { effects: any[]; frame: number; doc: any }) {
   // Ambient grade shares each layer's single CSS filter with DoF / focus rack: collect grades first so those overlays can append them.
   const grades = effects.filter((fx: any) => fx.kind === 'actorGrade');
+  const clips = effects.filter((fx: any) => fx.kind === 'actorClip');
   const gradeMap = new Map<string, any>(grades.map((g: any) => [g.layerId, g]));
   const claimed = new Set<string>();
   for (const fx of effects) {
@@ -2008,12 +2182,14 @@ export function ComicFxOverlays({ effects, frame, doc }: { effects: any[]; frame
   }
   return <>
     <ActorGradeStyleOverlay grades={grades} claimed={claimed} />
+    <ActorClipStyleOverlay clips={clips} />
     {effects.map((fx: any) =>
       fx.kind === 'dof' ? <DofStyleOverlay key={fx.id} fx={fx} grades={gradeMap} /> :
         fx.kind === 'focusRack' ? <FocusRackStyleOverlay key={fx.id} fx={fx} frame={frame} grades={gradeMap} /> :
           fx.kind === 'contactShadow' ? <ContactShadowOverlay key={fx.id} fx={fx} frame={frame} doc={doc} /> :
             fx.kind === 'foreground' ? <ForegroundOverlay key={fx.id} fx={fx} frame={frame} doc={doc} /> :
               fx.kind === 'silhouette' ? <SilhouetteStyleOverlay key={fx.id} fx={fx} /> :
+                fx.kind === 'signatureFx' ? <SignatureFxOverlay key={fx.id} fx={fx} frame={frame} /> :
                 fx.kind === 'aura' ? <AuraOverlay key={fx.id} fx={fx} frame={frame} doc={doc} /> :
                   fx.kind === 'portalGlow' ? <PortalGlowOverlay key={fx.id} fx={fx} frame={frame} /> :
                     fx.kind === 'swarm' ? <SwarmOverlay key={fx.id} fx={fx} frame={frame} /> :
