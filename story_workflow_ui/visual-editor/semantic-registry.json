@@ -39,44 +39,173 @@
     }
   },
   "characterMeta": {
-    "Trẻ em trong hồi ức": { "heightScale": 0.72, "note": "Trẻ nhỏ, luôn thấp hơn người lớn" },
-    "Dân làng": { "heightScale": 1.05 },
-    "Người phụ nữ": { "heightScale": 0.98 },
-    "Người phụ nữ · mẹ": { "heightScale": 0.98 },
-    "Người bảo vệ bến cảng": { "heightScale": 1.15, "note": "PSD có khoảng trống trên đầu nên bù scale" },
-    "白胡子": { "heightScale": 1.24, "note": "Râu Trắng vóc dáng khổng lồ" },
-    "香克斯": { "heightScale": 1.08 },
-    "Mihawk · One Piece": { "heightScale": 1.00 },
-    "克洛克达尔": { "heightScale": 1.04 },
-    "鸣人中期": { "defaultFacing": "right" },
-    "鸣人仙人状态": { "defaultFacing": "right" },
-    "Jiraiya · Tự Lai Dã": { "defaultFacing": "right" },
-    "波风水门": { "defaultFacing": "right" },
-    "漩涡玖辛奈": { "defaultFacing": "right" },
-    "猿飞日斩": { "defaultFacing": "right" },
-    "大蛇丸": { "defaultFacing": "right" },
-    "纲手": { "defaultFacing": "right" },
-    "日向雏田": { "defaultFacing": "right" },
-    "犬冢牙": { "defaultFacing": "right" },
-    "油女志乃": { "defaultFacing": "right" },
-    "夕日红": { "defaultFacing": "right" },
-    "长门": { "defaultFacing": "right" },
-    "Dân làng · cha trong hồi ức": { "defaultFacing": "right" },
-    "绝": { "defaultFacing": "right" },
-    "宇智波带土（晓）": { "defaultFacing": "right" },
-    "暗部（3）": { "defaultFacing": "right" },
-    "鹿丸": { "defaultFacing": "right" },
-    "忍战丁次": { "defaultFacing": "right" },
-    "山中井野": { "defaultFacing": "right" },
-    "春野樱": { "defaultFacing": "right" },
-    "佐助前期": { "defaultFacing": "right" },
-    "卡卡西": { "defaultFacing": "right" },
-    "阿斯玛": { "defaultFacing": "right" }
+    "Trẻ em trong hồi ức": {
+      "heightScale": 0.72,
+      "note": "Trẻ nhỏ, luôn thấp hơn người lớn"
+    },
+    "Dân làng": {
+      "heightScale": 1.05
+    },
+    "Người phụ nữ": {
+      "heightScale": 0.98
+    },
+    "Người phụ nữ · mẹ": {
+      "heightScale": 0.98
+    },
+    "Người bảo vệ bến cảng": {
+      "heightScale": 1.15,
+      "note": "PSD có khoảng trống trên đầu nên bù scale"
+    },
+    "白胡子": {
+      "heightScale": 1.24,
+      "note": "Râu Trắng vóc dáng khổng lồ"
+    },
+    "香克斯": {
+      "heightScale": 1.08
+    },
+    "Mihawk · One Piece": {
+      "heightScale": 1
+    },
+    "克洛克达尔": {
+      "heightScale": 1.04
+    },
+    "鸣人中期": {
+      "defaultFacing": "right"
+    },
+    "鸣人仙人状态": {
+      "defaultFacing": "right"
+    },
+    "Jiraiya · Tự Lai Dã": {
+      "defaultFacing": "right"
+    },
+    "波风水门": {
+      "defaultFacing": "right"
+    },
+    "漩涡玖辛奈": {
+      "defaultFacing": "right"
+    },
+    "猿飞日斩": {
+      "defaultFacing": "right"
+    },
+    "Đệ Tam · Áo Hokage": {
+      "defaultFacing": "right"
+    },
+    "大蛇丸": {
+      "defaultFacing": "right"
+    },
+    "纲手": {
+      "defaultFacing": "right"
+    },
+    "日向雏田": {
+      "defaultFacing": "right"
+    },
+    "犬冢牙": {
+      "defaultFacing": "right"
+    },
+    "油女志乃": {
+      "defaultFacing": "right"
+    },
+    "夕日红": {
+      "defaultFacing": "right"
+    },
+    "长门": {
+      "defaultFacing": "right"
+    },
+    "Dân làng · cha trong hồi ức": {
+      "defaultFacing": "right"
+    },
+    "绝": {
+      "defaultFacing": "right"
+    },
+    "宇智波带土（晓）": {
+      "defaultFacing": "right"
+    },
+    "暗部（3）": {
+      "defaultFacing": "right"
+    },
+    "鹿丸": {
+      "defaultFacing": "right"
+    },
+    "忍战丁次": {
+      "defaultFacing": "right"
+    },
+    "山中井野": {
+      "defaultFacing": "right"
+    },
+    "春野樱": {
+      "defaultFacing": "right"
+    },
+    "佐助前期": {
+      "defaultFacing": "right"
+    },
+    "卡卡西": {
+      "defaultFacing": "right"
+    },
+    "阿斯玛": {
+      "defaultFacing": "right"
+    },
+    "Uchiha Itachi · Akatsuki": {
+      "defaultFacing": "right"
+    },
+    "Danzo · Áo choàng kín tay": {
+      "defaultFacing": "right"
+    },
+    "佩恩": {
+      "defaultFacing": "right"
+    },
+    "小南": {
+      "defaultFacing": "right"
+    },
+    "干柿鬼鲛": {
+      "defaultFacing": "right"
+    },
+    "飞段": {
+      "defaultFacing": "right"
+    },
+    "Kakuzu · 角飞": {
+      "defaultFacing": "right"
+    },
+    "Naruto · Không băng trán": {
+      "defaultFacing": "right"
+    },
+    "鸣人小时候": {
+      "faceCenterY": 308,
+      "faceNote": "PSD có hai nhóm mặt trùng tên; nhóm cao hơn nằm trên tóc"
+    },
+    "转寝小春": {
+      "faceCenterY": 280,
+      "faceNote": "PSD có hai nhóm mặt trùng tên; nhóm cao hơn nằm trên tóc"
+    },
+    "侠客": {
+      "faceCenterY": 255,
+      "faceNote": "PSD có hai nhóm mặt trùng tên; nhóm 1/* (y~224) nằm sát vành nón, nhóm 2/* (y~255) đúng giữa mặt"
+    },
+    "玉帝": {
+      "faceCenterY": 264,
+      "faceNote": "PSD có hai nhóm mặt trùng tên; nhóm 2/* (y~264) đúng giữa mặt dưới mũ bình thiên"
+    },
+    "如来": {
+      "faceCenterY": 237,
+      "faceNote": "PSD có hai nhóm mặt trùng tên; nhóm 2/* (y~237) là bộ mặt chi tiết khớp đầu"
+    }
+  },
+  "poseBlacklist": {
+    "猿飞日斩": [
+      "指责"
+    ],
+    "赌场老板": [
+      "指指点点",
+      "接电话",
+      "竖中指"
+    ]
   },
   "locationStages": {
     "Tường thấp bên trái · hẻm · Chưa duyệt": {
       "groundY": 1000,
-      "walkableX": [460, 1560],
+      "walkableX": [
+        460,
+        1560
+      ],
       "slots": {
         "far-left": 460,
         "left": 600,
@@ -89,9 +218,16 @@
     },
     "Tàu lớn tại bến": {
       "groundY": 980,
-      "walkableX": [540, 1580],
+      "walkableX": [
+        540,
+        1580
+      ],
       "forbiddenZones": [
-        { "xMin": 0, "xMax": 460, "label": "mặt nước và bờ đá bên trái bến" }
+        {
+          "xMin": 0,
+          "xMax": 460,
+          "label": "mặt nước và bờ đá bên trái bến"
+        }
       ],
       "slots": {
         "far-left": 560,
@@ -105,10 +241,21 @@
     },
     "Phố làng": {
       "groundY": 970,
-      "walkableX": [440, 1480],
+      "walkableX": [
+        440,
+        1480
+      ],
       "forbiddenZones": [
-        { "xMin": 0, "xMax": 380, "label": "bồn hoa & tường nhà bên trái" },
-        { "xMin": 1540, "xMax": 1920, "label": "bồn hoa & tường nhà bên phải" }
+        {
+          "xMin": 0,
+          "xMax": 380,
+          "label": "bồn hoa & tường nhà bên trái"
+        },
+        {
+          "xMin": 1540,
+          "xMax": 1920,
+          "label": "bồn hoa & tường nhà bên phải"
+        }
       ],
       "slots": {
         "far-left": 460,
@@ -122,9 +269,16 @@
     },
     "Con hẻm cổ trong thị trấn": {
       "groundY": 980,
-      "walkableX": [660, 1620],
+      "walkableX": [
+        660,
+        1620
+      ],
       "forbiddenZones": [
-        { "xMin": 120, "xMax": 635, "label": "giếng đá bên trái hẻm" }
+        {
+          "xMin": 120,
+          "xMax": 635,
+          "label": "giếng đá bên trái hẻm"
+        }
       ],
       "slots": {
         "far-left": 690,
@@ -136,12 +290,51 @@
         "far-right": 1580
       }
     },
+    "Rừng hoa anh đào": {
+      "groundY": 1000,
+      "actorHeight": 600,
+      "walkableX": [
+        300,
+        1640
+      ],
+      "slots": {
+        "far-left": 360,
+        "left": 480,
+        "center-left": 760,
+        "center": 960,
+        "center-right": 1180,
+        "right": 1390,
+        "far-right": 1600
+      },
+      "note": "Ảo cảnh Mộng Hoa Anh Đào của Kurenai, cùng vị trí đứng với đường mòn rừng."
+    },
+    "Đường mòn rừng rộng · ban ngày": {
+      "groundY": 1000,
+      "actorHeight": 600,
+      "walkableX": [
+        300,
+        1640
+      ],
+      "slots": {
+        "far-left": 360,
+        "left": 480,
+        "center-left": 760,
+        "center": 960,
+        "center-right": 1180,
+        "right": 1390,
+        "far-right": 1600
+      },
+      "note": "Nền trận đối đầu cảnh 2–5 tập 4: đất trống giữa hai hàng cây, Naruto bên trái, Đội 8 bên phải."
+    },
     "Văn phòng công nghệ": {
       "groundY": 1010,
       "defaultFraming": "bust",
       "bustY": 1210,
       "bustScale": 1.24,
-      "walkableX": [340, 1580],
+      "walkableX": [
+        340,
+        1580
+      ],
       "forbiddenZones": [],
       "slots": {
         "far-left": 380,
@@ -155,19 +348,31 @@
     },
     "Văn phòng bừa bộn": {
       "groundY": 980,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "Nhà cũ ở làng": {
       "groundY": 980,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "Bến gỗ cũ": {
       "groundY": 980,
-      "walkableX": [380, 1560]
+      "walkableX": [
+        380,
+        1560
+      ]
     },
     "Bến hàng hóa": {
       "groundY": 975,
-      "walkableX": [400, 1520],
+      "walkableX": [
+        400,
+        1520
+      ],
       "slots": {
         "far-left": 430,
         "left": 640,
@@ -180,18 +385,27 @@
     },
     "Boong tàu ban đêm": {
       "groundY": 980,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "Phòng ngủ trong khoang tàu": {
       "groundY": 980,
-      "walkableX": [440, 1500]
+      "walkableX": [
+        440,
+        1500
+      ]
     },
     "Biển rộng · S06": {
       "groundY": 980,
       "defaultFraming": "bust",
       "bustY": 1240,
       "bustScale": 1.32,
-      "walkableX": [260, 1660],
+      "walkableX": [
+        260,
+        1660
+      ],
       "slots": {
         "far-left": 300,
         "left": 640,
@@ -207,14 +421,20 @@
       "defaultFraming": "bust",
       "bustY": 1360,
       "bustScale": 1.24,
-      "walkableX": [300, 1620]
+      "walkableX": [
+        300,
+        1620
+      ]
     },
     "樱花温泉": {
       "groundY": 980,
       "defaultFraming": "bust",
       "bustY": 1220,
       "bustScale": 1.24,
-      "walkableX": [360, 1560],
+      "walkableX": [
+        360,
+        1560
+      ],
       "slots": {
         "far-left": 380,
         "left": 580,
@@ -227,8 +447,15 @@
     },
     "城镇屋顶": {
       "groundY": 855,
-      "shots": { "wide": 520, "medium": 660, "close": 860 },
-      "walkableX": [280, 1340],
+      "shots": {
+        "wide": 520,
+        "medium": 660,
+        "close": 860
+      },
+      "walkableX": [
+        280,
+        1340
+      ],
       "slots": {
         "far-left": 300,
         "left": 460,
@@ -241,59 +468,381 @@
     },
     "火影雕像": {
       "groundY": 980,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "Làng Lá · Tượng Hokage": {
       "groundY": 980,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "Làng Lá bị Cửu Vĩ tấn công": {
       "groundY": 980,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "树林": {
       "groundY": 980,
-      "walkableX": [380, 1540]
+      "walkableX": [
+        380,
+        1540
+      ]
     },
     "下水道内部": {
       "groundY": 980,
-      "walkableX": [380, 1560]
+      "walkableX": [
+        380,
+        1560
+      ]
     },
     "森林中的大树": {
       "groundY": 960,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "Không gian phong ấn Cửu Vĩ": {
+      "ambientGrade": {
+        "brightness": 0.88,
+        "contrast": 1.12,
+        "saturate": 0.92,
+        "tint": "rgba(120, 20, 30, 0.22)",
+        "rimLight": "rgba(248, 113, 113, 0.5)",
+        "shadowOpacity": 0.6
+      },
+      "foregroundPreset": "embers-near",
       "groundY": 960,
-      "walkableX": [360, 1620]
+      "walkableX": [
+        360,
+        1620
+      ]
     },
     "仙山": {
       "groundY": 960,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "仙山2": {
       "groundY": 960,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "服装店内部": {
       "groundY": 980,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "餐厅内部": {
       "groundY": 980,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "街道": {
       "groundY": 980,
-      "walkableX": [360, 1560]
+      "walkableX": [
+        360,
+        1560
+      ]
     },
     "日式店铺门面": {
-      "groundY": 980,
-      "walkableX": [360, 1560]
+      "groundY": 960,
+      "walkableX": [
+        280,
+        1640
+      ],
+      "ambientGrade": {
+        "brightness": 0.78,
+        "contrast": 1.04,
+        "saturate": 0.65,
+        "tint": "rgba(70, 90, 120, 0.28)",
+        "shadowOpacity": 0.4
+      }
     },
     "火影会议室": {
       "groundY": 980,
-      "walkableX": [340, 1580]
+      "walkableX": [
+        340,
+        1580
+      ]
+    },
+    "Văn phòng Hokage": {
+      "ambientGrade": {
+        "brightness": 0.96,
+        "contrast": 1.03,
+        "saturate": 0.96,
+        "tint": "rgba(180, 120, 50, 0.1)",
+        "rimLight": "rgba(253, 224, 171, 0.3)",
+        "shadowOpacity": 0.55
+      },
+      "groundY": 970,
+      "walkableX": [
+        280,
+        1640
+      ]
+    },
+    "Bờ suối trong rừng": {
+      "ambientGrade": {
+        "brightness": 1,
+        "contrast": 1.03,
+        "saturate": 0.96,
+        "tint": "rgba(40, 110, 80, 0.1)",
+        "rimLight": "rgba(220, 252, 231, 0.35)",
+        "shadowOpacity": 0.58
+      },
+      "groundY": 785,
+      "walkableX": [
+        280,
+        680
+      ]
+    },
+    "Lối nhỏ rừng đêm": {
+      "ambientGrade": {
+        "brightness": 0.87,
+        "contrast": 1.06,
+        "saturate": 0.88,
+        "tint": "rgba(25, 55, 115, 0.24)",
+        "rimLight": "rgba(147, 197, 253, 0.45)",
+        "shadowOpacity": 0.6
+      },
+      "foregroundPreset": "leaves-edge",
+      "groundY": 965,
+      "walkableX": [
+        340,
+        1560
+      ]
+    },
+    "Bãi trống rừng đêm": {
+      "ambientGrade": {
+        "brightness": 0.88,
+        "contrast": 1.05,
+        "saturate": 0.9,
+        "tint": "rgba(30, 60, 120, 0.2)",
+        "rimLight": "rgba(147, 197, 253, 0.4)",
+        "shadowOpacity": 0.6
+      },
+      "foregroundPreset": "leaves-edge",
+      "groundY": 965,
+      "walkableX": [
+        300,
+        1620
+      ]
+    },
+    "Mật huyệt Akatsuki": {
+      "ambientGrade": {
+        "brightness": 0.86,
+        "contrast": 1.1,
+        "saturate": 0.82,
+        "tint": "rgba(60, 30, 90, 0.26)",
+        "rimLight": "rgba(103, 232, 249, 0.6)",
+        "shadowOpacity": 0.62
+      },
+      "foregroundPreset": "mist-low",
+      "groundY": 975,
+      "walkableX": [
+        360,
+        1560
+      ]
+    },
+    "Thị trấn cháy ban đêm": {
+      "ambientGrade": {
+        "brightness": 0.9,
+        "contrast": 1.1,
+        "saturate": 1.05,
+        "tint": "rgba(180, 70, 20, 0.2)",
+        "rimLight": "rgba(251, 146, 60, 0.5)",
+        "shadowOpacity": 0.6
+      },
+      "foregroundPreset": "embers-near",
+      "groundY": 980,
+      "walkableX": [
+        340,
+        1580
+      ]
+    },
+    "Hang đá · Akatsuki": {
+      "ambientGrade": {
+        "brightness": 0.86,
+        "contrast": 1.08,
+        "saturate": 0.84,
+        "tint": "rgba(40, 40, 80, 0.24)",
+        "rimLight": "rgba(103, 232, 249, 0.6)",
+        "shadowOpacity": 0.62
+      },
+      "foregroundPreset": "mist-low",
+      "groundY": 650,
+      "walkableX": [
+        140,
+        1780
+      ],
+      "parallax": {
+        "near": 0,
+        "mid": 0,
+        "far": 0,
+        "bg": 0
+      }
+    },
+    "Phố Tanzaku · Mưa âm u": {
+      "groundY": 960,
+      "walkableX": [
+        280,
+        1640
+      ],
+      "ambientGrade": {
+        "brightness": 0.91,
+        "contrast": 1.02,
+        "saturate": 0.84,
+        "tint": "rgba(85, 105, 135, 0.10)",
+        "shadowOpacity": 0.35
+      }
+    },
+    "Đỉnh núi Tanzaku · Mưa": {
+      "groundY": 960,
+      "walkableX": [
+        360,
+        1560
+      ],
+      "ambientGrade": {
+        "brightness": 0.91,
+        "contrast": 1.02,
+        "saturate": 0.84,
+        "tint": "rgba(85, 105, 135, 0.10)",
+        "shadowOpacity": 0.35
+      }
+    },
+    "Cổng sòng bạc Tanzaku": {
+      "groundY": 960,
+      "walkableX": [
+        280,
+        1640
+      ],
+      "ambientGrade": {
+        "brightness": 0.91,
+        "contrast": 1.02,
+        "saturate": 0.84,
+        "tint": "rgba(85, 105, 135, 0.10)",
+        "shadowOpacity": 0.35
+      }
+    },
+    "Sảnh sòng bạc Tanzaku": {
+      "groundY": 960,
+      "walkableX": [
+        280,
+        1640
+      ],
+      "ambientGrade": {
+        "brightness": 0.97,
+        "contrast": 1.03,
+        "saturate": 0.96,
+        "tint": "rgba(205, 140, 65, 0.10)",
+        "shadowOpacity": 0.4
+      }
+    },
+    "酒馆大厅": {
+      "groundY": 960,
+      "walkableX": [
+        420,
+        1500
+      ],
+      "defaultFraming": "bust",
+      "ambientGrade": {
+        "brightness": 0.86,
+        "contrast": 1.03,
+        "saturate": 0.96,
+        "tint": "rgba(220, 155, 65, 0.16)",
+        "shadowOpacity": 0.4
+      }
+    },
+    "Quán Ramen Ichiraku · Nền không bàn · Chưa duyệt": {
+      "groundY": 1130,
+      "walkableX": [
+        300,
+        1700
+      ],
+      "shots": {
+        "wide": 640,
+        "medium": 790
+      },
+      "note": "Nhân vật đứng/ngồi sau bàn; luôn đặt ramenCounter (z 600) ở cut đầu."
+    },
+    "Tiệm quần áo · Mặt tiền có vỉa hè": {
+      "groundY": 1005,
+      "actorHeight": 580,
+      "walkableX": [
+        280,
+        1640
+      ],
+      "note": "Vỉa hè y 921-1080; chân nhân vật y 1005, thấp hơn bệ cửa và bậc cửa."
+    }
+  },
+  "propMeta": {
+    "Cửa sắt phong ấn Cửu Vĩ": {
+      "defaultHeight": 820,
+      "defaultY": 980,
+      "defaultZ": 90,
+      "note": "Cửa phong ấn lớn đặt phía sau Naruto trong mindscape"
+    },
+    "Bàn cược xúc xắc · 3/4": {
+      "defaultHeight": 260,
+      "defaultY": 960,
+      "defaultZ": 95,
+      "note": "Bàn cược giữa sảnh; đặt tiền/xúc xắc lên mặt bàn"
+    },
+    "火影钞票": {
+      "defaultHeight": 135,
+      "defaultY": 800,
+      "defaultZ": 155,
+      "note": "Xấp tiền Ryo đặt gọn trên mặt bàn cược"
+    },
+    "Đại Báo Tử · Ba viên sáu": {
+      "defaultHeight": 110,
+      "defaultY": 775,
+      "defaultZ": 160,
+      "note": "Ba viên xúc xắc 6 điểm đặt trên mặt bàn hoặc cut cận riêng (luôn đặt id để leaveProps gỡ sau khi xong)"
+    },
+    "Xúc xắc · Mặt sáu": {
+      "defaultHeight": 95,
+      "defaultY": 775,
+      "defaultZ": 160,
+      "note": "Một viên xúc xắc 6 điểm đặt trên mặt bàn cược"
+    },
+    "Ví cóc Naruto · Đóng": {
+      "defaultHeight": 115,
+      "defaultY": 780,
+      "defaultZ": 160,
+      "note": "Chỉ dùng trên bàn hoặc cut cận riêng, KHÔNG thả bay cạnh người đứng"
+    },
+    "Ví cóc Naruto · Mở": {
+      "defaultHeight": 115,
+      "defaultY": 780,
+      "defaultZ": 160,
+      "note": "Chỉ dùng trên bàn hoặc cut cận riêng, KHÔNG thả bay cạnh người đứng"
+    },
+    "Dây chuyền đá xanh Tsunade": {
+      "defaultHeight": 115,
+      "defaultY": 780,
+      "defaultZ": 160,
+      "note": "Chỉ dùng ở cut cận riêng, KHÔNG thả bay cạnh người đứng"
+    },
+    "Bàn quán Ramen · Lớp trước · Chưa duyệt": {
+      "defaultHeight": 1080,
+      "defaultY": 1080,
+      "defaultZ": 600,
+      "note": "Lớp bàn trước mặt nhân vật, at 960; z>=500 = luôn ở trước, không bị làm mờ khi focus"
     }
   }
 }

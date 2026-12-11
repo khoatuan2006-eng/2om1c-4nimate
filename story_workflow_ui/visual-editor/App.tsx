@@ -141,6 +141,13 @@ function App(){
  const commit=(next:EditDocument,before=docRef.current)=>{if(sceneReadOnly||session.current.busy||JSON.stringify(next)===JSON.stringify(before))return;history.current.push(copy(before));if(history.current.length>100)history.current.shift();future.current=[];setDoc(next);setRefresh(n=>n+1);};
  const dirty=ready&&JSON.stringify(doc.layers)!==savedRef.current;
  const savedDocumentMatches=JSON.stringify(doc)===JSON.stringify(project?.scenes.find((s:any)=>s.id===scene)?.document);
+ const markSceneReviewed=async()=>{
+  try{
+   const response=await fetch('/api/production-workflows/'+projectId+'/scenes/'+scene+'/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({documentRevision:revision,verdict:'ok'})}),data=await response.json();
+   const message=response.ok?'Đã ghi: '+scene+' bản '+revision+' đã xem và đạt.':'Chưa ghi được: '+(data.error??response.status);
+   setStatus(message);window.alert(message);
+  }catch(error:any){const message='Chưa ghi được: '+error.message;setStatus(message);window.alert(message);}
+ };
  const previewControl=usePreviewControl({projectId,player,sceneId:scene,documentRevision:revision,mode:timelineMode,savedDocumentMatches,canPreview:ready&&!dirty&&JSON.stringify(doc)===savedDocumentRef.current&&!saving&&!projectBusy&&!conflictDraft&&!previewMediaError&&!builderOpen&&!projectsOpen&&!exportOpen&&!backupOpen&&!createOpen&&!storyboardOpen&&!shortcutsOpen,selectScene:(id:string)=>{setTimelineMode('scene');setScene(id);},reload:()=>setProjectReload(n=>n+1),canInteract:()=>!gesture.current&&!inputStart.current&&!session.current.busy&&!savingRef.current,onError:setStatus});
  usePreviewPlayback({player,enabled:ready&&!dirty&&timelineMode==='scene'&&savedDocumentMatches,projectId,sceneId:scene,documentRevision:revision,scope:scene+timelineMode+playerAttempt,onError:setStatus,...previewControl});
  useEffect(()=>{let live=true;setReady(false);setStatus('Đang mở…');registry.current.clear();history.current=[];future.current=[];setSelected('');setChosenKey(null);setLocked(new Set());setFrame(0);setPlaying(false);
@@ -683,6 +690,8 @@ function App(){
     dirty={dirty}
     onSave={save}
     onExport={()=>{player.current?.pause();setExportOpen(true)}}
+    onMarkReviewed={timelineMode==='scene'?markSceneReviewed:undefined}
+    reviewDisabled={!ready||dirty||projectBusy}
     proMode={proMode}
     onToggleProMode={()=>setProMode(v=>!v)}
     onOpenHistory={()=>{setLibraryOpen(false);setSidebar('history');}}
@@ -832,7 +841,7 @@ function App(){
     <section className={"preview panel-"+panel}>
      <div className="canvas-space">
       <div className="stage" ref={stage} onErrorCapture={event=>{if(event.target instanceof HTMLImageElement||event.target instanceof HTMLMediaElement){player.current?.pause();setPlaying(false);setPreviewMediaError(true);}}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'}} onDrop={e=>{e.preventDefault();try{const r=e.currentTarget.getBoundingClientRect();addAsset(JSON.parse(e.dataTransfer.getData('application/x-doyin-asset')),{x:(e.clientX-r.left)/r.width*1920,y:(e.clientY-r.top)/r.height*1080})}catch{}}} onPointerDown={e=>{if(timelineMode==='scene')startDrag(e)}} onPointerMove={drag} onPointerUp={endDrag} onPointerCancel={cancelDrag}>
-       {ready&&(previewMediaError?<ErrorNotice label="khung xem" onRetry={retryPreview}/>:<ErrorBoundary label="khung xem" resetKey={scene+timelineMode} onRetry={retryPreview}><Player errorFallback={()=> <ErrorNotice label="khung xem" onRetry={retryPreview}/>} key={scene+'-'+timelineMode+'-'+playerAttempt} ref={player} initialFrame={frame} playbackRate={playbackRate} component={(timelineMode==='film'?FilmComposition:Composition) as any} inputProps={timelineMode==='film'?filmInputProps:sceneInputProps} compositionWidth={1920} compositionHeight={1080} durationInFrames={totalFrames} fps={30} controls={false} clickToPlay={false} doubleClickToFullscreen={false} spaceKeyToPlayOrPause={false} style={{width:'100%'}}/></ErrorBoundary>)}
+       {ready&&(previewMediaError?<ErrorNotice label="khung xem" onRetry={retryPreview}/>:<ErrorBoundary label="khung xem" resetKey={scene+timelineMode} onRetry={retryPreview}><Player numberOfSharedAudioTags={16} errorFallback={()=> <ErrorNotice label="khung xem" onRetry={retryPreview}/>} key={scene+'-'+timelineMode+'-'+playerAttempt} ref={player} initialFrame={frame} playbackRate={playbackRate} component={(timelineMode==='film'?FilmComposition:Composition) as any} inputProps={timelineMode==='film'?filmInputProps:sceneInputProps} compositionWidth={1920} compositionHeight={1080} durationInFrames={totalFrames} fps={30} controls={false} clickToPlay={false} doubleClickToFullscreen={false} spaceKeyToPlayOrPause={false} style={{width:'100%'}}/></ErrorBoundary>)}
        {showSafeArea&&<div className="canvas-safe-area" aria-hidden="true"><div className="safe-box-action"/><div className="safe-box-title"/></div>}
        {bounds&&!playing&&<div className={'selection '+(isLocked?'locked':'')} style={bounds}><span>{info?.label}</span>{!isLocked&&<button className="scale-handle" aria-label="Kéo để đổi scale" onPointerDown={e=>{e.stopPropagation();startDrag(e,true)}}/>}</div>}
 

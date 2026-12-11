@@ -8,6 +8,8 @@ import {promisify} from 'node:util';
 import {existsSync,mkdirSync,readdirSync,readFileSync,statSync} from 'node:fs';
 import {dirname,join,relative,resolve} from 'node:path';
 import {fold} from './asset-index.mjs';
+import {spawn} from 'node:child_process';
+import {loadTranslations} from './semantic-catalog.mjs';
 
 const execFileAsync=promisify(execFile);
 
@@ -19,6 +21,38 @@ export const defaultArchiveDbPath=()=>resolve(process.env.PSD_ARCHIVE_DB??resolv
 export const defaultThumbDir=()=>resolve(process.env.EDITOR_DATA_DIR??resolve(import.meta.dirname,'data'),'psd-thumbs');
 export const defaultImportsRoot=()=>resolve(process.env.EDITOR_IMPORTS_DIR??resolve(import.meta.dirname,'../preproduction/nhat-thanh/resource-library/imports'));
 const EXTRACT_SCRIPT=resolve(import.meta.dirname,'scripts/extract-one-psd.py');
+const LAYER_SCRIPT=resolve(import.meta.dirname,'scripts/psd-layer-index.py');
+
+// Character PSDs share one template: a pose group (动作) and one or more expression groups (表情, 表情豆豆眼, 蓝色表情…).
+const POSE_GROUP=/^(动作|姿势|姿态|poses?)$/i;
+const FACE_GROUP=/表情|脸|面部|face/i;
+const EFFECT_NAME=/特效|烟雾|火焰|雷电|闪电|爆炸|爆发|冲击|斩击|劈山|光效|血溅|刀气|剑气|气场|光圈|水花|波纹|能量|法阵/;
+
+/** Poses, faces and a structural type from the layer tree; the filename guess is only a fallback. */
+export function classifyPsdStructure(desc,{name='',guessedType='characters'}={}){
+  const groups=desc?.groups??{};
+  const poses=[],faces=[];
+  for(const [g,children] of Object.entries(groups)){
+    if(POSE_GROUP.test(g.trim()))poses.push(...children);
+    else if(FACE_GROUP.test(g))faces.push(...children);
+  }
+  const uniq=a=>[...new Set(a.map(x=>String(x).trim()).filter(x=>x&&!/^(图层|元件|layer)\s*\d+/i.test(x)))];
+  const w=desc?.w??0,h=desc?.h??0,ratio=h?w/h:0,layers=desc?.layers??0;
+  let structType;
+  if(poses.length||faces.length)structType='characters';
+  else if(EFFECT_NAME.test(name))structType='effects';
+  else if(w>=1600&&ratio>1.6&&ratio<1.9&&layers<=8)structType='backgrounds';
+  else structType=guessedType;
+  return {structType,poses:uniq(poses),faces:uniq(faces)};
+}
+
+/** Vietnamese/English words for Chinese layer names, so "bỏ chạy" or "run" finds 逃跑 inside a PSD. */
+function layerTerms(names){
+  const tr=loadTranslations();
+  const out=[];
+  for(const n of names){out.push(n);const t=tr.get(n);if(t)out.push(...t.vi,...t.en);}
+  return out.join(' ');
+}
 
 // Lightweight domain bilingual dictionary so Vietnamese/English searches hit Chinese PSD filenames immediately.
 const KEYWORD_MAP=[
@@ -43,9 +77,13 @@ export function guessPsdType(cleanName){
   return 'characters';
 }
 
-function buildSearchBody(cleanName,relPath,guessedType){
+function buildSearchBody(cleanName,relPath,guessedType,struct=null){
   const extras=[];
   for(const [re,tags] of KEYWORD_MAP){if(re.test(cleanName))extras.push(tags);}
+  if(struct){
+    if(struct.struct_type&&struct.struct_type!==guessedType)extras.push(struct.struct_type);
+    extras.push(layerTerms([...JSON.parse(struct.poses_json??'[]'),...JSON.parse(struct.faces_json??'[]')]));
+  }
   const raw=[cleanName,relPath.replace(/[\\/._-]+/g,' '),guessedType,...extras].join(' ');
   return `${raw} ${fold(raw)}`;
 }
@@ -71,6 +109,15 @@ export class PsdArchiveIndex{
       CREATE INDEX IF NOT EXISTS psd_files_type ON psd_files(guessed_type);
       CREATE VIRTUAL TABLE IF NOT EXISTS psd_search USING fts5(id UNINDEXED, body, tokenize='unicode61 remove_diacritics 2');
       CREATE TABLE IF NOT EXISTS archive_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS psd_struct(
+        id TEXT PRIMARY KEY,
+        mtime_ms INTEGER NOT NULL,
+        width INTEGER, height INTEGER, layers INTEGER,
+        struct_type TEXT,
+        top_json TEXT, poses_json TEXT, faces_json TEXT,
+        error TEXT,
+        indexed_at TEXT NOT NULL
+      );
     `);
   }
   close(){this.db.close();}
@@ -108,13 +155,14 @@ export class PsdArchiveIndex{
 
     const insertFile=this.db.prepare('INSERT INTO psd_files(id,name,rel_path,full_path,folder,size_bytes,mtime_ms,guessed_type,extracted_asset_id) VALUES(?,?,?,?,?,?,?,?,?)');
     const insertFts=this.db.prepare('INSERT INTO psd_search(id,body) VALUES(?,?)');
+    const structOf=this.db.prepare('SELECT * FROM psd_struct WHERE id=? AND mtime_ms=? AND error IS NULL');
 
     this.db.exec('BEGIN IMMEDIATE');
     try{
       this.db.exec('DELETE FROM psd_search; DELETE FROM psd_files;');
       for(const f of found){
         insertFile.run(f.id,f.name,f.rel,f.full,f.folder,f.size,f.mtime,f.guessedType,existingExtracted.get(f.id)??null);
-        insertFts.run(f.id,buildSearchBody(f.name,f.rel,f.guessedType));
+        insertFts.run(f.id,buildSearchBody(f.name,f.rel,f.guessedType,structOf.get(f.id,f.mtime)??null));
       }
       this.db.prepare('INSERT OR REPLACE INTO archive_meta(key,value) VALUES(?,?)').run('last_scan',JSON.stringify({at:new Date().toISOString(),rootDir,count:found.length,elapsedMs:Date.now()-t0}));
       this.db.exec('COMMIT');
@@ -139,34 +187,106 @@ export class PsdArchiveIndex{
     this.ensureScanned();
     const q=String(query??'').trim();
     const params=[];
-    const typeFilter=type?' AND f.guessed_type=?':'';
+    const typeFilter=type?' AND COALESCE(st.struct_type,f.guessed_type)=?':'';
     if(!q){
-      const total=this.db.prepare(`SELECT COUNT(*) AS n FROM psd_files f WHERE 1=1${typeFilter}`).get(...(type?[type]:[])).n;
-      const rows=this.db.prepare(`SELECT f.* FROM psd_files f WHERE 1=1${typeFilter} ORDER BY f.name LIMIT ? OFFSET ?`).all(...(type?[type]:[]),limit,offset);
-      return {total,items:rows.map(formatRow),nextOffset:offset+limit<total?offset+limit:null};
+      const total=this.db.prepare(`SELECT COUNT(*) AS n FROM psd_files f LEFT JOIN psd_struct st ON st.id=f.id AND st.mtime_ms=f.mtime_ms WHERE 1=1${typeFilter}`).get(...(type?[type]:[])).n;
+      const rows=this.db.prepare(`SELECT f.*, st.struct_type, st.poses_json, st.faces_json, st.width, st.height FROM psd_files f LEFT JOIN psd_struct st ON st.id=f.id AND st.mtime_ms=f.mtime_ms WHERE 1=1${typeFilter} ORDER BY f.name LIMIT ? OFFSET ?`).all(...(type?[type]:[]),limit,offset);
+      return {total,items:rows.map(r=>formatRow(r,q)),nextOffset:offset+limit<total?offset+limit:null};
     }
-    const tokens=fold(q).split(/\s+/).filter(Boolean).map(t=>`"${t.replace(/"/g,'')}"*`);
-    const matchExpr=tokens.join(' AND ');
+    // Most precise first: Chinese names whose Vietnamese/English gloss is exactly the query (bỏ chạy → 逃跑), then the
+    // whole phrase, then every word anywhere (the old behaviour) — the first expression with hits wins.
+    const folded=fold(q),words=folded.split(/\s+/).filter(Boolean).map(t=>t.replace(/"/g,''));
+    const glossed=[...loadTranslations()].filter(([zh,t])=>/\p{Script=Han}/u.test(zh)&&!zh.includes('::')&&[...t.vi,...t.en].some(g=>fold(g)===folded)).map(([zh])=>zh.replace(/"/g,''));
+    const exprs=[...(glossed.length?[glossed.map(z=>`"${z}"*`).join(' OR ')]:[]),`"${words.join(' ')}"`,`"${words.join(' ')}"*`,words.map(t=>`"${t}"*`).join(' AND ')];
     const baseWhere=`psd_search MATCH ?${typeFilter}`;
+    const countOf=expr=>this.db.prepare(`SELECT COUNT(*) AS n FROM psd_search s JOIN psd_files f ON f.id=s.id LEFT JOIN psd_struct st ON st.id=f.id AND st.mtime_ms=f.mtime_ms WHERE ${baseWhere}`).get(...(type?[expr,type]:[expr])).n;
+    let matchExpr=exprs[exprs.length-1];
+    for(const expr of exprs)if(countOf(expr)){matchExpr=expr;break;}
     if(type)params.push(matchExpr,type); else params.push(matchExpr);
 
-    const total=this.db.prepare(`SELECT COUNT(*) AS n FROM psd_search s JOIN psd_files f ON f.id=s.id WHERE ${baseWhere}`).get(...params).n;
-    const rows=this.db.prepare(`SELECT f.*, bm25(psd_search) AS rank FROM psd_search s JOIN psd_files f ON f.id=s.id WHERE ${baseWhere} ORDER BY rank, f.name LIMIT ? OFFSET ?`).all(...params,limit,offset);
-    return {total,items:rows.map(formatRow),nextOffset:offset+limit<total?offset+limit:null};
+    const total=this.db.prepare(`SELECT COUNT(*) AS n FROM psd_search s JOIN psd_files f ON f.id=s.id LEFT JOIN psd_struct st ON st.id=f.id AND st.mtime_ms=f.mtime_ms WHERE ${baseWhere}`).get(...params).n;
+    const rows=this.db.prepare(`SELECT f.*, st.struct_type, st.poses_json, st.faces_json, st.width, st.height, bm25(psd_search) AS rank FROM psd_search s JOIN psd_files f ON f.id=s.id LEFT JOIN psd_struct st ON st.id=f.id AND st.mtime_ms=f.mtime_ms WHERE ${baseWhere} ORDER BY rank, f.name LIMIT ? OFFSET ?`).all(...params,limit,offset);
+    return {total,items:rows.map(r=>formatRow(r,q,glossed)),nextOffset:offset+limit<total?offset+limit:null};
   }
 }
 
-function formatRow(r){
+/** Layers of the found PSD whose name or translation matches the query: why a file matched. */
+function matchedLayers(names,query,glossed=[]){
+  const phrase=fold(query).trim();
+  if(!phrase)return [];
+  const tr=loadTranslations();
+  const re=new RegExp(`(^|[^\\p{L}])${phrase.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}($|[^\\p{L}])`,'u');
+  return names.filter(n=>glossed.includes(n)||[n,...(tr.get(n)?.vi??[]),...(tr.get(n)?.en??[])].some(g=>re.test(fold(g)))).slice(0,12);
+}
+
+function formatRow(r,query='',glossed=[]){
+  const poses=r.poses_json?JSON.parse(r.poses_json):null,faces=r.faces_json?JSON.parse(r.faces_json):null;
   return {
     id:r.id,
     name:r.name,
     relPath:r.rel_path,
     folder:r.folder,
     sizeMB:Math.round((r.size_bytes/1048576)*10)/10,
+    type:r.struct_type??r.guessed_type,
     guessedType:r.guessed_type,
+    indexed:Boolean(r.struct_type),
+    ...(r.width?{canvas:[r.width,r.height]}:{}),
+    ...(poses?{poseCount:poses.length,faceCount:faces.length,matchedPoses:matchedLayers(poses,query,glossed),matchedFaces:matchedLayers(faces,query,glossed)}:{}),
     extractedCatalogId:r.extracted_asset_id?'import/'+r.extracted_asset_id:null,
   };
 }
+
+/** Full pose and face lists of one indexed PSD (null when not indexed yet). */
+export function psdLayersOf(archive,id){
+  const r=archive.db.prepare('SELECT st.* FROM psd_files f JOIN psd_struct st ON st.id=f.id AND st.mtime_ms=f.mtime_ms WHERE f.id=?').get(id);
+  return r?{type:r.struct_type,poses:JSON.parse(r.poses_json??'[]'),faces:JSON.parse(r.faces_json??'[]'),canvas:[r.width,r.height],layers:r.layers}:null;
+}
+
+/**
+ * Read the layer tree (names only) of every PSD whose structure is missing or older than the file, in a few Python
+ * workers, and fold poses/faces into the search index. Incremental: an unchanged file is never opened twice.
+ */
+export async function indexPsdLayers(archive,{concurrency=4,limit=Infinity,python='python',onProgress=()=>{}}={}){
+  archive.ensureScanned();
+  const pending=archive.db.prepare(`SELECT f.* FROM psd_files f LEFT JOIN psd_struct st ON st.id=f.id AND st.mtime_ms=f.mtime_ms
+    WHERE st.id IS NULL ORDER BY f.size_bytes`).all();
+  const todo=Number.isFinite(limit)?pending.slice(0,limit):pending;
+  const upsert=archive.db.prepare(`INSERT OR REPLACE INTO psd_struct(id,mtime_ms,width,height,layers,struct_type,top_json,poses_json,faces_json,error,indexed_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
+  const delFts=archive.db.prepare('DELETE FROM psd_search WHERE id=?'),insFts=archive.db.prepare('INSERT INTO psd_search(id,body) VALUES(?,?)');
+  const byId=new Map(todo.map(r=>[r.id,r]));
+  let done=0,failed=0;
+  const store=out=>{
+    const f=byId.get(out.id);if(!f)return;
+    const now=new Date().toISOString();
+    if(out.error){failed++;upsert.run(f.id,f.mtime_ms,null,null,null,null,null,null,null,out.error,now);}
+    else{
+      const c=classifyPsdStructure(out,{name:f.name,guessedType:f.guessed_type});
+      const posesJson=JSON.stringify(c.poses),facesJson=JSON.stringify(c.faces);
+      upsert.run(f.id,f.mtime_ms,out.w,out.h,out.layers,c.structType,JSON.stringify(out.top??[]),posesJson,facesJson,null,now);
+      delFts.run(f.id);
+      insFts.run(f.id,buildSearchBody(f.name,f.rel_path,f.guessed_type,{struct_type:c.structType,poses_json:posesJson,faces_json:facesJson}));
+    }
+    done++;onProgress({done,failed,total:todo.length});
+  };
+  const chunks=Array.from({length:Math.max(1,Math.min(concurrency,todo.length))},()=>[]);
+  todo.forEach((r,i)=>chunks[i%chunks.length].push(r));
+  await Promise.all(chunks.filter(c=>c.length).map(chunk=>new Promise((resolveRun,reject)=>{
+    const child=spawn(python,[LAYER_SCRIPT],{windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,PYTHONIOENCODING:'utf-8'}});
+    let buf='',err='';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(line){try{store(JSON.parse(line));}catch{}}}});
+    child.stderr.on('data',d=>{err+=d;if(err.length>4000)err=err.slice(-4000);});
+    child.on('error',reject);
+    child.on('close',code=>code===0?resolveRun():reject(Error('psd-layer-index.py thoát mã '+code+': '+err.slice(-400))));
+    for(const r of chunk)child.stdin.write(JSON.stringify({id:r.id,path:r.full_path})+'\n');
+    child.stdin.end();
+  })));
+  const remaining=archive.db.prepare('SELECT COUNT(*) AS n FROM psd_files f LEFT JOIN psd_struct st ON st.id=f.id AND st.mtime_ms=f.mtime_ms WHERE st.id IS NULL').get().n;
+  archive.db.prepare('INSERT OR REPLACE INTO archive_meta(key,value) VALUES(?,?)').run('last_layer_index',JSON.stringify({at:new Date().toISOString(),indexed:done,failed,remaining}));
+  return {indexed:done,failed,remaining};
+}
+
 
 let singleton=null;
 export function getPsdArchive(){
@@ -188,8 +308,9 @@ export async function getPsdThumbnail(id,{archive=getPsdArchive(),thumbDir=defau
   return {bytes:readFileSync(thumbPath),row,thumbPath};
 }
 
-/** Lazily extract a single PSD into Studio's imports/ catalog so scene-plan and Studio UI can use it immediately. */
-export async function extractPsdAsset(id,{type,label,archive=getPsdArchive(),importsRoot=defaultImportsRoot(),python='python',onExtracted}={}){
+/** Lazily extract a single PSD into Studio's imports/ catalog so scene-plan and Studio UI can use it immediately.
+ *  keepCanvas: keep layers at full PSD canvas size (props laid out relative to their frame, e.g. anchored jewellery). */
+export async function extractPsdAsset(id,{type,label,keepCanvas=false,archive=getPsdArchive(),importsRoot=defaultImportsRoot(),python='python',onExtracted}={}){
   archive.ensureScanned();
   const row=archive.get(id);
   if(!row)throw Object.assign(Error('Không tìm thấy PSD trong kho: '+id),{status:404});
@@ -199,6 +320,7 @@ export async function extractPsdAsset(id,{type,label,archive=getPsdArchive(),imp
   const assetId=row.id;
   const {stdout}=await execFileAsync(python,[
     EXTRACT_SCRIPT,'--extract',row.full_path,'--out-root',importsRoot,'--id',assetId,'--type',targetType,'--label',targetLabel,
+    ...(keepCanvas?['--keep-canvas']:[]),
   ],{windowsHide:true,timeout:180000,maxBuffer:10*1024*1024});
   const parsed=JSON.parse(stdout.trim().split(/\r?\n/).at(-1));
   archive.markExtracted(row.id,assetId);

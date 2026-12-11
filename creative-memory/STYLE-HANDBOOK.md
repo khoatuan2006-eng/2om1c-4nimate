@@ -40,6 +40,10 @@ Cột **Kiểm** cho biết luật được máy giữ hay phải nhìn: `Guard`
 | C7 | Bàn/quầy nằm giữa máy quay và nhân vật phải là lớp riêng phía trước (`prop` có `z` ≥ 500), nhân vật ngồi/đứng sau; không ai giẫm lên bàn. Sau hồi ức ở bối cảnh khác phải đặt lại lớp này. | Mắt |
 | C6 | Không cắt ghép tay chân để ép tư thế; giữ silhouette nguyên vẹn. Không đè chữ lên mặt; nhân vật đối đầu không quay ra ngoài. | Mắt |
 | C8 | Nền có nhân vật đứng phải thấy mặt đất thật; chân thấp hơn bệ cửa sổ và bậc cửa. Nền bị cắt ngang chân tường thì vẽ thêm vỉa hè trước khi dùng. | Mắt |
+| C9 | Chỉ dùng `reactionCorner` cho nhân vật đang ở ngoài khung hình (off-screen); không gắn `reactionCorner` trùng mặt nhân vật đã hiện rõ trong khung chính. | Guard |
+| C10 | Đạo cụ cố định của một bối cảnh liền mạch theo thời gian: cảnh mới bắt đầu từ bố trí cuối cùng của bối cảnh (kể cả tập trước). Được dời khi truyện cần, khai `"_setChange": {"<id>": "lý do"}` ở cut xảy ra; từ đó các cảnh sau giữ bố trí mới. | Guard |
+| C11 | Không đứng quá sát (< 160px khi đứng yên) vì ở khung trung hai người sẽ đè nhau; người đứng cạnh nhau trên cùng mặt phẳng phải cùng `depth` để cùng cỡ. | Guard |
+| C12 | Khi đối thoại, người nói quay mặt về người nghe và người nghe quay về người nói; dùng `faceTo` thay `look` cố định để hướng tự đổi khi có người đi sang phía bên kia. | Guard |
 
 ## D. Camera và nhịp
 
@@ -61,6 +65,7 @@ Cột **Kiểm** cho biết luật được máy giữ hay phải nhìn: `Guard`
 | E6 | Âm thanh thật theo truyện (`audio-library/manifest.json` — 75 SFX, 15 Ambience, 10 BGM): ưu tiên SFX thật từ anime/GitHub/Kenney/effect-lab thay tiếng tổng hợp AI; **cấm SFX kiểu meme** (`dark-sting`/`fate1`); bỏ trống `bgm`/`ambience` khi chỉ cần thoại + SFX (an toàn bản quyền YouTube/TikTok). Nếu bật `bgm`/`ambience`, chia đoạn đổi theo cảm xúc/bối cảnh. Giọng kể luôn rõ nhất: dùng âm lượng mặc định, tự hạ còn 30% khi đang có lời; tiếng cần nổi bật đặt vào khoảng lặng giữa hai câu. | Guard |
 | E5 | Bảng hệ thống/năng lực minh họa bằng hình và hành động, chữ ngắn; tránh dashboard neon, thanh tiến độ, telemetry giả. | Mắt |
 | E7 | Chữ tiêu đề dùng kiểu điện ảnh tinh gọn (Georgia/Cambria màu ngà–hổ phách, bóng mềm, không pill badge/neon glow/gradient kiểu web AI); hiệu ứng hành động ưu tiên PSD vẽ tay có viền mực đen thật trong kho, tránh tia laser SVG, vòng tròn đồng tâm hay đa giác hình học thô. | Mắt |
+| E8 | Bong bóng chứa đủ nguyên lời thoại trong "…", chạy theo giọng đọc từng vế (kiểu phim Douyin: mỗi lúc một vế ≤ 3 dòng); dùng `fromQuote: true` hoặc tách đủ câu vào `chunks`, không rút gọn. | Guard |
 
 ## F. Tài nguyên và thumbnail
 
@@ -69,6 +74,18 @@ Cột **Kiểm** cho biết luật được máy giữ hay phải nhìn: `Guard`
 | F1 | Dùng kho PSD trước. Tạo ảnh chỉ cho khoảng trống cụ thể, có tham chiếu nét vẽ; nhân vật mới = pose mặt trống + bộ face kho; ưu tiên kho thô `D:\tài nguyên\oss` hơn ảnh AI. | Mắt |
 | F2 | Không bịa tên pose/face; chọn đúng layer trong palette casting. | Guard |
 | F3 | Thumbnail dựng bằng tool dự án (không imagegen), giống khung phim chứ không giống màn chọn game, không bảng tên phe, chữ mềm đủ dấu. | Mắt |
+
+## W. Liên tục giữa các cảnh (World State)
+
+Kiểm bằng `world-state.mjs`: trạng thái cuối cảnh trước (ai có mặt, vị trí, hướng nhìn, đạo cụ đang cầm, chỗ đứng sau bàn) so với cut mở đầu cảnh sau cùng bối cảnh. Hồi ức được bỏ qua; lời dẫn có nhắc thay đổi (thay áo, đặt đồ, đứng dậy…) thì không báo.
+
+| Mã | Luật | Kiểm |
+|---|---|---|
+| W1 | Một nhân vật giữ đúng biến thể (alias/asset) sang cảnh sau; chỉ đổi khi lời dẫn có thay trang phục hoặc là hồi ức. | Guard |
+| W2 | Đạo cụ đang cầm/gắn ở cuối cảnh trước không tự biến mất ở cảnh sau cùng bối cảnh; muốn bỏ phải có `leaveProps` hoặc lời dẫn. | Guard |
+| W3 | Cùng bối cảnh, nhân vật không nhảy vị trí ≥ 300px giữa hai cảnh nếu không có chuyển động vào/chạy, đổi trục (`reverse`/`ots`) hoặc đã ra khỏi khung. | Guard |
+| W4 | Nhân vật đang đứng sau bàn/quầy (`behindProp`) vẫn giữ quan hệ đó ở cut đầu cảnh sau nếu còn đứng trong vùng bàn. | Guard |
+| W5 | Nhân vật đã rời bối cảnh (`leave`) muốn quay lại phải có lối vào (`enter` hoặc motion đi vào), không xuất hiện sẵn ở cut đầu. | Guard |
 
 ## G. Ghi chú theo series
 

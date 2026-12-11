@@ -2,7 +2,8 @@
 //   node visual-editor/agent-runtime/doctor.mjs [--studio=http://127.0.0.1:3022] [--json]
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { DEFAULT_STUDIO, runCli } from '../pipeline/common.mjs';
 
@@ -82,14 +83,14 @@ export async function runDoctor({
   }
 
   const hasApiKeys = {
-    gemini: Boolean(process.env.GEMINI_API_KEY),
+    gemini: Boolean(process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEYS) || existsSync(join(homedir(), '.doyin', 'gemini-keys.txt')),
     openai: Boolean(process.env.OPENAI_API_KEY),
   };
   checks.push({
     id: 'provider-keys',
     ok: true,
-    status: hasApiKeys.gemini || hasApiKeys.openai ? 'configured' : 'mock-only',
-    detail: `GEMINI_API_KEY=${hasApiKeys.gemini ? 'set' : 'unset'}, OPENAI_API_KEY=${hasApiKeys.openai ? 'set' : 'unset'}`,
+    status: 'ide-mode',
+    detail: `Chế độ IDE (mặc định): agent Antigravity/Claude Code/Codex làm đạo diễn qua MCP (scene_next_step → … → scene_label). Vòng tự động chạy --provider=mock; model trả phí chỉ khi thêm --real-api. Key: GEMINI=${hasApiKeys.gemini ? 'có' : 'không'}, OPENAI=${hasApiKeys.openai ? 'có' : 'không'}.`,
   });
 
   const hardFail = checks.some(c => c.status === 'fail');
@@ -99,7 +100,7 @@ export async function runDoctor({
 export function formatDoctorReport(report) {
   const lines = [`# Studio 3022 Agent Doctor (${report.ok ? 'READY' : 'FAILED'})`, ''];
   for (const c of report.checks) {
-    const icon = c.status === 'pass' || c.status === 'online' || c.status === 'clean' || c.status === 'configured' ? '✓'
+    const icon = c.status === 'pass' || c.status === 'online' || c.status === 'clean' || c.status === 'configured' || c.status === 'ide-mode' ? '✓'
       : c.status === 'fail' ? '✗' : '⚠';
     lines.push(`- ${icon} **${c.id}** [${c.status}]: ${c.detail}`);
   }

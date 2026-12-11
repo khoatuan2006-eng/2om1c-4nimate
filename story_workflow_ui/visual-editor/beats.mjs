@@ -20,7 +20,7 @@ export function validateBeats(beats,duration,layers={}){
     text(beat.quote,2000,'quote',true);text(beat.actor,200,'actor',true);text(beat.action,1000,'action',true);
     text(beat.before,1000,'before');text(beat.after,1000,'after');
     if(!Number.isInteger(beat.from)||!Number.isInteger(beat.to)||beat.from<0||beat.to>duration||beat.from>=beat.to)throw Error('Beat '+beat.id+': khoảng frame không hợp lệ');
-    if(!Array.isArray(beat.layerIds)||beat.layerIds.length>50||beat.layerIds.some(id=>typeof id!=='string'||!layers[id]))throw Error('Beat '+beat.id+': layerIds phải trỏ tới layer có thật');
+    if(!Array.isArray(beat.layerIds)||beat.layerIds.length>50||beat.layerIds.some(id=>typeof id!=='string'||!layers[id]))throw Error('Beat '+beat.id+': layerIds phải trỏ tới layer có thật'+(!Array.isArray(beat.layerIds)?'':beat.layerIds.length>50?' (beat có '+beat.layerIds.length+' layer, tối đa 50 — bớt người/đạo cụ hoặc bớt cut trong beat)':' (thiếu: '+beat.layerIds.filter(id=>typeof id!=='string'||!layers[id]).slice(0,5).join(', ')+')'));
     if(beat.review!==undefined){
       const r=beat.review;if(!r||typeof r!=='object'||!reviewStatuses.includes(r.status))throw Error('Beat '+beat.id+': review không hợp lệ');
       for(const key of Object.keys(r))if(!['status','note','by','at'].includes(key))throw Error('Beat review có trường lạ: '+key);

@@ -1,0 +1,58 @@
+[
+  {
+    "id": "emotional-whiplash",
+    "pattern": "reversal",
+    "title": "Lật mặt 0.1 giây (Emotional Whiplash)",
+    "body": "Với câu thoại có bước ngoặt bất ngờ, mở đầu bằng mặt tự tin/làm màu (自信/装酷) rồi dùng faceSteps tại đúng atRatio đổi ý (0.6–0.7) giật sang sốc/cạn lời/ngượng (震惊/无语/尴尬) kèm posePop để tạo độ tương phản cực mạnh.",
+    "tags": ["jianbiqiji", "faceSteps", "lat mat", "bat ngo", "reversal", "shock", "whiplash"]
+  },
+  {
+    "id": "dramatic-beat-pause",
+    "pattern": "pause",
+    "title": "Khoảng lặng rơi nhịp (Lưu bạch 0.5s)",
+    "body": "Ngay sau câu nói sốc, lời cà khịa hoặc cú lật vai, đặt beat.pauseAfter: 15 (0.5s im lặng), giữ camera: \"off\", người nghe đứng im mặt cạn lời/mắt to mắt nhỏ (无语/大小眼) kèm emote: \"silence\" (...) rồi cut sau mới bùng phản ứng.",
+    "tags": ["jianbiqiji", "pause", "im lang", "luu bach", "silence", "can loi", "soc"]
+  },
+  {
+    "id": "setup-slap-crowd",
+    "pattern": "confrontation",
+    "title": "3 nhịp Bơm căng → Vả mặt → Phản ứng quần chúng",
+    "body": "Nhịp 1: nhân vật A chống nạnh/khoanh tay (叉腰/抱胸) mặt tự tin + angle: \"hero-low\". Nhịp 2: B tung đòn quyết định (eyeCut/push-snap/impactFrame). Nhịp 3: cắt reverse sang A mặt bị vả/hoảng sợ (打脸/惊吓) + motion: \"recoil\", hoặc cắt nhanh sang quần chúng che miệng (捂嘴) + ngạc nhiên.",
+    "tags": ["jianbiqiji", "va mat", "quan chung", "doi dau", "confrontation", "reverse", "recoil", "crowd"]
+  },
+  {
+    "id": "inner-monologue-contrast",
+    "pattern": "monologue",
+    "title": "Độc thoại nội tâm: Mặt ngoài điềm tĩnh · Trong bụng tính kế",
+    "body": "Cut wide giữ dáng đứng lịch sự + mỉm cười (站立 + 微笑), rồi cắt cực cận close + speech.variant: \"thought\" + đổi mặt cười thầm/khinh bỉ/cạn lời (偷笑/鄙视/无语) + lighting: \"spotlight\" (trả lại ánh sáng thường ở cut sau).",
+    "tags": ["jianbiqiji", "doc thoai", "noi tam", "thought", "spotlight", "cuoi tham", "khinh bi"]
+  },
+  {
+    "id": "three-second-hook",
+    "pattern": "hook",
+    "title": "Móc 3 giây đầu cảnh: Kết quả trước — Giải thích sau",
+    "body": "Với cảnh có xung đột, tránh mở đầu bằng wide đứng yên đều đều: mở ngay 1.5s đầu bằng cận biểu cảm cực đoan (close + 震惊/愤怒) hoặc cận đạo cụ then chốt (dof: \"strong\" / eyeCut), rồi pull-out ra wide thiết lập bối cảnh.",
+    "tags": ["jianbiqiji", "hook", "moc", "3 giay", "close", "eyeCut", "dof", "pull-out"]
+  },
+  {
+    "id": "pose-emotion-matrix",
+    "pattern": "acting",
+    "title": "Bảng ghép Hình thể – Biểu cảm tránh lặp (站立 + 认真)",
+    "body": "Nghi ngờ/dò xét: 抱胸 + 大小眼/挑眉. Tự đắc/áp đảo: 叉腰 + 装酷/鄙视. Bất lực/cạn lời: 摊开手 + 苦笑/叹气/无语. Hoảng loạn: 抱头/捂嘴 + 惊吓/震惊 + tremble. Âm mưu: 坐姿思考 + 偷笑/憋笑 + night.",
+    "tags": ["jianbiqiji", "pose", "face", "nghi ngo", "ap dao", "hoang loan", "am muu", "acting"]
+  },
+  {
+    "id": "anchor-word-cut",
+    "pattern": "pacing",
+    "title": "Bắt chữ neo để bung hình (Anchor-Word Cut)",
+    "body": "Tính cuts[].ratio khớp chính xác vị trí từ chuyển ý trong câu thoại (\"nhưng\", \"bất ngờ\", \"hóa ra\", \"ngay lúc đó\"): trước chữ neo để nhịp sạch (camera off/drift), đúng chữ neo mới bung push-snap / prop drop-in / sfxText / faceSteps.",
+    "tags": ["jianbiqiji", "chu neo", "ratio", "pacing", "nhip cat", "nhung", "bat ngo", "hoa ra"]
+  },
+  {
+    "id": "silent-visual-metaphor",
+    "pattern": "visual-storytelling",
+    "title": "Ẩn dụ hình ảnh tắt tiếng vẫn hiểu (Luật B8)",
+    "body": "Dùng splitPanel: true khi cân nhắc 2 lựa chọn hoặc đối đầu 2 phe; dùng chênh lệch ánh sáng (spotlight lên 1 người, đám đông chìm tối) để diễn tả sự cô lập thay vì giải thích bằng bảng chữ dài.",
+    "tags": ["jianbiqiji", "silent", "b8", "splitPanel", "spotlight", "co lap", "an du"]
+  }
+]

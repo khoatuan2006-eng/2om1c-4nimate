@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPT = fileURLToPath(new URL('./scripts/extract-one-psd.py', import.meta.url));
+
+// place_layer is pure (PIL only); load the module by path without running main().
+const PROBE = String.raw`
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location('extract_one_psd', sys.argv[1])
+mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+from PIL import Image
+# A 40x20 layer raster whose top-left is at (100, 60) on a 480x320 canvas; opaque content only at (10..30, 5..15).
+im = Image.new('RGBA', (40, 20), (0, 0, 0, 0))
+im.paste((255, 0, 0, 255), (10, 5, 30, 15))
+out = {}
+for keep in (False, True):
+    img, bbox, content = mod.place_layer(im, (100, 60), (480, 320), keep)
+    out['keep' if keep else 'crop'] = {'size': list(img.size), 'bbox': bbox, 'content': content,
+        'pixelAtContent': list(img.getpixel((content[0] - bbox[0], content[1] - bbox[1]))), 'corner': list(img.getpixel((0, 0)))}
+out['empty'] = mod.place_layer(Image.new('RGBA', (8, 8), (0, 0, 0, 0)), (0, 0), (480, 320), True)
+print(json.dumps(out))
+`;
+
+const python = () => {
+  for (const exe of ['python', 'python3']) {
+    const r = spawnSync(exe, ['-c', 'import PIL, psd_tools'], { encoding: 'utf8', env: { ...process.env, PYTHONPATH: 'D:/Doyin/asset_browser' } });
+    if (r.status === 0) return exe;
+  }
+  return null;
+};
+
+test('extract-one-psd --keep-canvas keeps a prop at full canvas size, contentBBox records the visible area', t => {
+  const exe = python();
+  if (!exe) return t.skip('python with Pillow + psd_tools not available');
+  const r = spawnSync(exe, ['-c', PROBE, SCRIPT], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout.trim().split(/\r?\n/).at(-1));
+  assert.deepEqual(out.crop, { size: [20, 10], bbox: [110, 65, 130, 75], content: [110, 65, 130, 75], pixelAtContent: [255, 0, 0, 255], corner: [255, 0, 0, 255] }, 'default stays cropped to alpha (unchanged behaviour)');
+  assert.deepEqual(out.keep.size, [480, 320], 'keep-canvas image has the PSD canvas size');
+  assert.deepEqual(out.keep.bbox, [0, 0, 480, 320], 'bbox covers the whole canvas, so placement uses the frame');
+  assert.deepEqual(out.keep.content, [110, 65, 130, 75], 'content box is still recorded');
+  assert.deepEqual(out.keep.pixelAtContent, [255, 0, 0, 255], 'content is painted at its original canvas position');
+  assert.equal(out.keep.corner[3], 0, 'padding is transparent');
+  assert.equal(out.empty, null, 'empty layers are still reported as empty');
+});
+
+test('extract-one-psd exposes --keep-canvas on the CLI and the PSD archive API forwards it', () => {
+  const py = readFileSync(SCRIPT, 'utf8');
+  assert.match(py, /add_argument\('--keep-canvas', action='store_true'/);
+  assert.match(py, /keep_canvas=args\.keep_canvas/);
+  const archive = readFileSync(new URL('./psd-archive.mjs', import.meta.url), 'utf8');
+  assert.match(archive, /keepCanvas\?\['--keep-canvas'\]:\[\]/);
+  const server = readFileSync(new URL('./library-server.mjs', import.meta.url), 'utf8');
+  assert.match(server, /keepCanvas: keepCanvas === true/);
+});

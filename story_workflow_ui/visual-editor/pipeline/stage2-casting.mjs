@@ -174,13 +174,39 @@ export function lockCasting({draft,catalog,series,episode,storyBeatsDigest,regis
         const merge=(curated,fresh,max,first=[])=>{const out={};for(const [n,v] of [...Object.entries(fresh).filter(([n])=>first.includes(n)),...Object.entries(curated??{}),...Object.entries(fresh)])if(!(n in out)&&!banned.includes(n)&&Object.keys(out).length<max)out[n]=v;return out;};
         const posePalette=hand&&entity.posePalette?Object.fromEntries(Object.entries(entity.posePalette).filter(([n])=>!banned.includes(n))):merge(entity.posePalette,auto.posePalette,POSE_PALETTE_MAX,CORE_POSES);
         const facePalette=entity.omitFace?{}:(hand&&entity.facePalette?entity.facePalette:merge(entity.facePalette,auto.facePalette,FACE_PALETTE_MAX));
-        palettes={posePalette,facePalette,...(entity.omitFace?{omitFace:true}:{})};
+        palettes={posePalette,facePalette,...(entity.omitFace?{omitFace:true}:{}),inventory:assetInventory(asset,{faceStyle:entity.faceStyle,omitFace:entity.omitFace,registry})};
       }
       lock[target[category]][key]={asset:asset.id,assetName:asset.name,...(entity.faceStyle?{faceStyle:entity.faceStyle}:{}),...(entity.name?{name:entity.name}:{}),...(entity.color?{color:entity.color}:{}),...(entity.names?.length?{names:entity.names}:{}),...palettes};
     }
   }
   if(!errors.length&&!Object.keys(lock.cast).length&&!Object.keys(lock.locations).length)errors.push('Draft rỗng: chưa có nhân vật hoặc bối cảnh nào để khóa');
   return {errors,lock};
+}
+
+/**
+ * Every pose and face the locked asset really has (blacklist removed, faces of the locked face style only). The palette
+ * stays a short suggestion; this is the full menu the director may use.
+ */
+export function assetInventory(asset,{faceStyle,omitFace=false,registry}={}){
+  const banned=poseBlacklistFor(asset?.name,registry??loadSemanticRegistry());
+  const names=list=>[...new Set((list??[]).map(x=>x?.name??x).filter(n=>typeof n==='string'&&n.trim()))];
+  return {
+    poses:names(asset?.groups?.poses).filter(n=>!banned.includes(n)),
+    faces:omitFace?[]:names((asset?.groups?.faces??[]).filter(f=>!faceStyle||!f.style||f.style===faceStyle)),
+  };
+}
+
+/** Add or refresh `inventory` on an existing casting lock without touching any curated palette. */
+export function refreshLockInventory(lock,catalog,{registry}={}){
+  const byId=new Map(catalog.map(a=>[a.id,a]));
+  const changed=[];
+  for(const [key,entry] of Object.entries(lock.cast??{})){
+    const asset=byId.get(entry.asset);
+    if(!asset)continue;
+    entry.inventory=assetInventory(asset,{faceStyle:entry.faceStyle,omitFace:entry.omitFace,registry});
+    changed.push(`${key}: ${entry.inventory.poses.length} pose · ${entry.inventory.faces.length} face`);
+  }
+  return changed;
 }
 
 /** Fold a freshly locked episode back into series memory (later episodes inherit without asking again). */
@@ -284,6 +310,15 @@ export async function main({flags,getAll},{client=new StudioClient({base:flags.s
   const storyBeats=requireApprovedBeats(paths,{allowUnapproved:Boolean(flags['allow-unapproved'])});
   const seriesCasting=readJson(paths.seriesCasting,emptySeriesCasting(flags.series));
   const catalog=await client.catalog();
+  if(flags.inventory){
+    const lock=readJson(paths.castingLock,null);
+    if(!lock)throw Error('Chưa có casting-lock.json để bổ sung inventory');
+    const changed=refreshLockInventory(lock,catalog);
+    writeJson(paths.castingLock,lock);
+    for(const line of changed)log('  '+line);
+    log(`✓ inventory: ${changed.length} nhân vật`);
+    return {inventory:changed};
+  }
   const legacy=flags['import-legacy']?parseLegacyScript(readFileSync(resolveFrom(process.cwd(),flags['import-legacy']),'utf8')):undefined;
   const draft=buildCastingDraft({series:flags.series,episode:flags.episode,storyBeats,seriesCasting,previousDraft:readJson(paths.castingDraft,undefined),legacy,
     additions:{characters:getAll('add-character'),locations:getAll('add-location'),props:getAll('add-prop')},inheritAll:Boolean(flags['inherit-all']),catalog});

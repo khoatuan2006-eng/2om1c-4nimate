@@ -13,10 +13,12 @@ const traverse=(...args)=>(visitAst??=require('@babel/traverse').default)(...arg
 // EditorContext document. Unknown adapter changes retain the full graph hash.
 // Re-reviewed 2026-11-18: ProjectComposition gained a TransitionOverlay (document.transitions, drawn inside
 // the scene's own frames) and Editable applies authored opacity; routing, metadata, cache and context are unchanged.
+// Re-reviewed 2026-11-26: Editable gained MicroMotionContext (display-only idle/pose-pop scale about the feet, never written to
+// keyframes); scenes.tsx initialises its scene-local withScene cache lazily (same Map, same keys). Routing, metadata and EditorContext unchanged.
 const adapters={
  'ProjectComposition.tsx':'98ec654164c52e00a4f24dec7d28f699afff9703d557c79f84f420ccb4647a84',
- 'scenes.tsx':'ad11ea04c6788449eb3672ac355e8b87bb14e3a6bf5c1dbac2894216a3a2c8b8',
- 'Editable.tsx':'16bbc71e6a4cbe23da4d4fd5d6c63003e4ad75ace7f7e62d3e10b98146d516b3',
+ 'scenes.tsx':'26827beb98f8e7a825bc2be0657260b7e6a99f7309cc0dc739c1b50ba7d07d0d',
+ 'Editable.tsx':'887bbdd050195705f9dc36078f2e666d0865118c3a9b0a492836301abfd7637f',
 };
 const ignored=new Set(['start','end','loc','extra','leadingComments','trailingComments','innerComments','comments','tokens']);
 const importLists=new Map();
@@ -138,7 +140,7 @@ export function scopedCompositionDependencies(graph,sceneIds,{directory=import.m
  }
  function references(file,path){
   const m=modules.get(file);
-  const ownedDocumentMedia=file===at('Editable.tsx')||file===at('CreatedScene.tsx')&&storyHash(graph.get(file))==='8b601aa6db2df2e47a53de40e5cf662bedbb058cb0eb05608e12fe33ea2cf8ca';
+  const ownedDocumentMedia=file===at('Editable.tsx')||file===at('CreatedScene.tsx')&&storyHash(graph.get(file))==='605c5d5a9c94b5578320703c3e625244213335680a51c547fb6259c98c131d86';
   const use=p=>{
    activeReferences.add(p.node);
    const b=p.scope.getBinding(p.node.name);

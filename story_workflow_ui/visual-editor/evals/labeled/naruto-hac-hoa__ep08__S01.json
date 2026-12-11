@@ -1,0 +1,1941 @@
+{
+  "version": 1,
+  "series": "naruto-hac-hoa",
+  "episode": "ep08",
+  "scene": "S01",
+  "frozenAt": "2026-12-10T01:00:24.178Z",
+  "labels": {
+    "scene": "S01",
+    "documentRevision": 0,
+    "labeler": "owner",
+    "verdict": "revise",
+    "reviewMinutes": null,
+    "defects": [
+      {
+        "cutId": "b1.2",
+        "ruleId": "C2",
+        "severity": "major",
+        "note": "Người duyệt: \"layer trong phim không được neo lại hay sao vậy, mỗi lần đổi camera là thấy vị trí khác nhau\" — camera nhảy ngang tới ±700px khi đổi sang cận, nhân vật trông như bị dời chỗ",
+        "owner": "director"
+      },
+      {
+        "cutId": "b3.1",
+        "ruleId": "C2",
+        "severity": "major",
+        "note": "Người duyệt: \"layer trong phim không được neo lại hay sao vậy, mỗi lần đổi camera là thấy vị trí khác nhau\" — camera nhảy ngang tới ±700px khi đổi sang cận, nhân vật trông như bị dời chỗ",
+        "owner": "director"
+      },
+      {
+        "cutId": "b5.2",
+        "ruleId": "C2",
+        "severity": "major",
+        "note": "Người duyệt: \"layer trong phim không được neo lại hay sao vậy, mỗi lần đổi camera là thấy vị trí khác nhau\" — camera nhảy ngang tới ±700px khi đổi sang cận, nhân vật trông như bị dời chỗ",
+        "owner": "director"
+      },
+      {
+        "cutId": "b7.2",
+        "ruleId": "C2",
+        "severity": "major",
+        "note": "Người duyệt: \"layer trong phim không được neo lại hay sao vậy, mỗi lần đổi camera là thấy vị trí khác nhau\" — camera nhảy ngang tới ±700px khi đổi sang cận, nhân vật trông như bị dời chỗ",
+        "owner": "director"
+      },
+      {
+        "cutId": "b8.2",
+        "ruleId": "C2",
+        "severity": "major",
+        "note": "Người duyệt: \"layer trong phim không được neo lại hay sao vậy, mỗi lần đổi camera là thấy vị trí khác nhau\" — camera nhảy ngang tới ±700px khi đổi sang cận, nhân vật trông như bị dời chỗ",
+        "owner": "director"
+      }
+    ],
+    "_cuts": [
+      {
+        "cutId": "b1.1",
+        "quote": "Ông chủ quán rượu chu đáo mang khăn khô tới, hai người liền lau khô nước mưa trên người; ở quán rượu không giống như trong sòng bạc, Naruto buộc phải cởi chiếc áo tơi ra. Khi nhìn thấy chiếc áo khoác dài màu đen của Naruto, sắc mặt Tsunade lập tức lộ vẻ giận dữ!",
+        "intent": "Quán rượu mưa, chủ quán đưa khăn; Naruto cởi áo tơi lộ áo đen, Tsunade sầm mặt"
+      },
+      {
+        "cutId": "b1.2",
+        "quote": "Ông chủ quán rượu chu đáo mang khăn khô tới, hai người liền lau khô nước mưa trên người; ở quán rượu không giống như trong sòng bạc, Naruto buộc phải cởi chiếc áo tơi ra. Khi nhìn thấy chiếc áo khoác dài màu đen của Naruto, sắc mặt Tsunade lập tức lộ vẻ giận dữ!",
+        "intent": "Quán rượu mưa, chủ quán đưa khăn; Naruto cởi áo tơi lộ áo đen, Tsunade sầm mặt"
+      },
+      {
+        "cutId": "b2.1",
+        "quote": "\"Naruto, bộ quần áo này của nhóc lấy từ đâu ra?\" Tsunade bước tới sát trước mặt Naruto, trực tiếp túm chặt lấy cổ áo cậu. \"Cháu tự đặt may đấy! Thế nào? Có phải rất ngầu không?\"",
+        "intent": "Tsunade túm cổ áo tra hỏi, Naruto cười khoe áo ngầu"
+      },
+      {
+        "cutId": "b2.2",
+        "quote": "\"Naruto, bộ quần áo này của nhóc lấy từ đâu ra?\" Tsunade bước tới sát trước mặt Naruto, trực tiếp túm chặt lấy cổ áo cậu. \"Cháu tự đặt may đấy! Thế nào? Có phải rất ngầu không?\"",
+        "intent": "Tsunade túm cổ áo tra hỏi, Naruto cười khoe áo ngầu"
+      },
+      {
+        "cutId": "b3.1",
+        "quote": "Naruto không trả lời thẳng vào vấn đề. \"Tại sao nhóc lại chọn kiểu quần áo này?\" Tsunade nhìn chằm chằm vào Naruto, tiếp tục tra hỏi.",
+        "intent": "Naruto né câu hỏi, Tsunade nhìn chằm chằm"
+      },
+      {
+        "cutId": "b4.1",
+        "quote": "\"Đi tu luyện cùng Tiên nhân háo sắc suốt bao nhiêu năm nay, quần áo trên người cháu đều rách nát cả rồi!\" Naruto kéo khóa chiếc áo khoác dài xuống, để lộ bộ quần áo sờn rách bên trong nhằm đánh lạc hướng sự chú ý của Tsunade.",
+        "intent": "Naruto kéo khóa khoe đồ rách để đánh lạc hướng"
+      },
+      {
+        "cutId": "b4.2",
+        "quote": "\"Đi tu luyện cùng Tiên nhân háo sắc suốt bao nhiêu năm nay, quần áo trên người cháu đều rách nát cả rồi!\" Naruto kéo khóa chiếc áo khoác dài xuống, để lộ bộ quần áo sờn rách bên trong nhằm đánh lạc hướng sự chú ý của Tsunade.",
+        "intent": "Naruto kéo khóa khoe đồ rách để đánh lạc hướng"
+      },
+      {
+        "cutId": "b5.1",
+        "quote": "\"Vậy thì nhóc cũng không được phép mua kiểu dáng này! Kể từ sau khi tổ chức Akatsuki nổi danh, loại trang phục kiểu này đã trở thành biểu tượng của nhẫn giả phản bội rồi! Mau cởi ra ngay!\" Nhìn thấy bộ đồ rách rưới bên trong, sự cảnh giác trong lòng Tsunade đã dịu đi rất nhiều; bà buông tay đang túm cổ áo cậu ra, quay trở lại bàn ngồi xuống.",
+        "intent": "Tsunade cấm kiểu áo Akatsuki, dịu đi khi thấy đồ rách"
+      },
+      {
+        "cutId": "b5.2",
+        "quote": "\"Vậy thì nhóc cũng không được phép mua kiểu dáng này! Kể từ sau khi tổ chức Akatsuki nổi danh, loại trang phục kiểu này đã trở thành biểu tượng của nhẫn giả phản bội rồi! Mau cởi ra ngay!\" Nhìn thấy bộ đồ rách rưới bên trong, sự cảnh giác trong lòng Tsunade đã dịu đi rất nhiều; bà buông tay đang túm cổ áo cậu ra, quay trở lại bàn ngồi xuống.",
+        "intent": "Tsunade cấm kiểu áo Akatsuki, dịu đi khi thấy đồ rách"
+      },
+      {
+        "cutId": "b6.1",
+        "quote": "\"Cháu không cởi đấy, quần áo mới mua đẹp trai thế này mà không cho mặc, bà có phải hơi bá đạo quá rồi không! Bộ đồ bên trong sắp rách thành giẻ lau rồi, bà bảo cháu gặp mặt người khác kiểu gì đây!\" Naruto giả vờ làm bộ dạng một thiếu niên đang tuổi nổi loạn để làm nhiễu loạn phán đoán của Tsunade.",
+        "intent": "Naruto giả làm thiếu niên nổi loạn"
+      },
+      {
+        "cutId": "b6.2",
+        "quote": "\"Cháu không cởi đấy, quần áo mới mua đẹp trai thế này mà không cho mặc, bà có phải hơi bá đạo quá rồi không! Bộ đồ bên trong sắp rách thành giẻ lau rồi, bà bảo cháu gặp mặt người khác kiểu gì đây!\" Naruto giả vờ làm bộ dạng một thiếu niên đang tuổi nổi loạn để làm nhiễu loạn phán đoán của Tsunade.",
+        "intent": "Naruto giả làm thiếu niên nổi loạn"
+      },
+      {
+        "cutId": "b7.1",
+        "quote": "Nghe thấy lời này, lại nhìn biểu cảm trên mặt Naruto, chút đề phòng cuối cùng trong lòng Tsunade cũng tan biến sạch; chẳng phải đây chỉ là một đứa nhóc đang ở tuổi dậy thì nổi loạn thôi sao! Có chút hành động thích tỏ ra ngầu lòi cũng là chuyện hợp tình hợp lý!",
+        "intent": "Tsunade buông đề phòng: chỉ là nhóc tuổi dậy thì"
+      },
+      {
+        "cutId": "b7.2",
+        "quote": "Nghe thấy lời này, lại nhìn biểu cảm trên mặt Naruto, chút đề phòng cuối cùng trong lòng Tsunade cũng tan biến sạch; chẳng phải đây chỉ là một đứa nhóc đang ở tuổi dậy thì nổi loạn thôi sao! Có chút hành động thích tỏ ra ngầu lòi cũng là chuyện hợp tình hợp lý!",
+        "intent": "Tsunade buông đề phòng: chỉ là nhóc tuổi dậy thì"
+      },
+      {
+        "cutId": "b8.1",
+        "quote": "\"Ăn cơm xong, ta sẽ dẫn nhóc đi mua quần áo mới, chiếc áo này tuyệt đối không được mặc nữa!\" Giọng điệu của Tsunade mang theo vẻ không cho phép cự tuyệt.",
+        "intent": "Tsunade chốt: ăn xong đi mua áo mới"
+      },
+      {
+        "cutId": "b8.2",
+        "quote": "\"Ăn cơm xong, ta sẽ dẫn nhóc đi mua quần áo mới, chiếc áo này tuyệt đối không được mặc nữa!\" Giọng điệu của Tsunade mang theo vẻ không cho phép cự tuyệt.",
+        "intent": "Tsunade chốt: ăn xong đi mua áo mới"
+      }
+    ],
+    "_help": "defects: [{cutId, ruleId (A1–F3, W1–W5), severity (blocker/major/minor), note, owner (director/asset/story/reviewer)}] — verdict pass|revise · reviewMinutes: số phút bạn bỏ ra duyệt cảnh này (để đo chi phí người)"
+  },
+  "review": null,
+  "plan": {
+    "version": 1,
+    "id": "TRIAL-ep08-S01",
+    "title": "Chiếc áo khoác đen bị phát hiện",
+    "location": {
+      "asset": "import/psd_c185c0ce206e592328f4"
+    },
+    "persistStage": true,
+    "lockedStage": true,
+    "timing": {
+      "mode": "timing-lock",
+      "lockFile": "C:\\Users\\Khoa\\AppData\\Local\\Temp\\claude\\s\\499449125457\\scratchpad\\trial\\preproduction\\naruto-hac-hoa\\ep08\\timing-lock.json",
+      "fps": 30,
+      "padFrames": 10,
+      "voiceId": "voice.capcut.mai.v1",
+      "speed": 1.5
+    },
+    "cast": {
+      "narutoCoat": {
+        "asset": "import/custom_naruto_black_coat",
+        "name": "Naruto"
+      },
+      "tsunade": {
+        "asset": "import/psd_d50320a72eb65d8adaae",
+        "name": "Tsunade",
+        "color": "#059669"
+      },
+      "tavernKeeper": {
+        "asset": "import/psd_ff9f532d66548afa68a0",
+        "name": "Chủ quán rượu"
+      }
+    },
+    "beats": [
+      {
+        "id": "b1",
+        "quote": "Ông chủ quán rượu chu đáo mang khăn khô tới, hai người liền lau khô nước mưa trên người; ở quán rượu không giống như trong sòng bạc, Naruto buộc phải cởi chiếc áo tơi ra. Khi nhìn thấy chiếc áo khoác dài màu đen của Naruto, sắc mặt Tsunade lập tức lộ vẻ giận dữ!",
+        "cuts": [
+          {
+            "ratio": 0.5,
+            "shot": "medium",
+            "camera": "drift",
+            "actors": [
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "left"
+              },
+              {
+                "who": "tsunade",
+                "pose": "双手抱胸",
+                "face": "怒视",
+                "at": "right"
+              },
+              {
+                "who": "narutoCoat",
+                "pose": "站立",
+                "face": "认真",
+                "at": "center"
+              }
+            ]
+          },
+          {
+            "ratio": 0.5,
+            "shot": "close",
+            "camera": "push-in",
+            "focus": "tavernKeeper",
+            "actors": [
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "left"
+              },
+              {
+                "who": "tsunade",
+                "pose": "双手抱胸",
+                "face": "怒视",
+                "at": "right"
+              },
+              {
+                "who": "narutoCoat",
+                "pose": "站立",
+                "face": "认真",
+                "at": "center"
+              }
+            ],
+            "mood": "tension"
+          }
+        ]
+      },
+      {
+        "id": "b2",
+        "quote": "\"Naruto, bộ quần áo này của nhóc lấy từ đâu ra?\" Tsunade bước tới sát trước mặt Naruto, trực tiếp túm chặt lấy cổ áo cậu. \"Cháu tự đặt may đấy! Thế nào? Có phải rất ngầu không?\"",
+        "cuts": [
+          {
+            "ratio": 0.55,
+            "shot": "medium",
+            "camera": "drift",
+            "actors": [
+              {
+                "who": "tsunade",
+                "pose": "举起拳头",
+                "face": "怒视",
+                "at": "keep"
+              },
+              {
+                "who": "narutoCoat",
+                "pose": "摸头",
+                "face": "龇牙笑",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ],
+            "speech": {
+              "who": "tsunade",
+              "text": "Naruto, bộ quần áo này của nhóc lấy từ đâu ra?"
+            }
+          },
+          {
+            "ratio": 0.45,
+            "shot": "close",
+            "camera": "zoom-punch",
+            "lines": "focus",
+            "focus": "narutoCoat",
+            "actors": [
+              {
+                "who": "tsunade",
+                "pose": "举起拳头",
+                "face": "怒视",
+                "at": "keep"
+              },
+              {
+                "who": "narutoCoat",
+                "pose": "摸头",
+                "face": "龇牙笑",
+                "at": "keep",
+                "emote": "shock",
+                "motion": "jump-shock"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ],
+            "sfx": "tension-hit",
+            "speech": {
+              "who": "narutoCoat",
+              "text": "Cháu tự đặt may đấy! Thế nào? Có phải rất ngầu không?"
+            }
+          }
+        ]
+      },
+      {
+        "id": "b3",
+        "quote": "Naruto không trả lời thẳng vào vấn đề. \"Tại sao nhóc lại chọn kiểu quần áo này?\" Tsunade nhìn chằm chằm vào Naruto, tiếp tục tra hỏi.",
+        "cuts": [
+          {
+            "ratio": 1,
+            "shot": "close",
+            "camera": "push-in",
+            "letterbox": true,
+            "mood": "tension",
+            "focus": [
+              "tsunade",
+              "narutoCoat"
+            ],
+            "actors": [
+              {
+                "who": "tsunade",
+                "pose": "双手抱胸",
+                "face": "严肃",
+                "at": "keep",
+                "motion": "lean-in"
+              },
+              {
+                "who": "narutoCoat",
+                "pose": "站立",
+                "face": "为难",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ],
+            "speech": {
+              "who": "tsunade",
+              "fromQuote": true,
+              "variant": "whisper"
+            },
+            "sfx": "heartbeat"
+          }
+        ]
+      },
+      {
+        "id": "b4",
+        "quote": "\"Đi tu luyện cùng Tiên nhân háo sắc suốt bao nhiêu năm nay, quần áo trên người cháu đều rách nát cả rồi!\" Naruto kéo khóa chiếc áo khoác dài xuống, để lộ bộ quần áo sờn rách bên trong nhằm đánh lạc hướng sự chú ý của Tsunade.",
+        "cuts": [
+          {
+            "ratio": 0.5,
+            "shot": "medium",
+            "camera": "drift",
+            "actors": [
+              {
+                "who": "narutoCoat",
+                "pose": "双手摊开",
+                "face": "为难",
+                "at": "keep"
+              },
+              {
+                "who": "tsunade",
+                "pose": "双手抱胸",
+                "face": "严肃",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ],
+            "speech": {
+              "who": "narutoCoat",
+              "fromQuote": true
+            },
+            "sfx": "cloth-rustle"
+          },
+          {
+            "ratio": 0.5,
+            "shot": "close",
+            "camera": "off",
+            "focus": "narutoCoat",
+            "actors": [
+              {
+                "who": "narutoCoat",
+                "pose": "双手摊开",
+                "face": "为难",
+                "at": "keep"
+              },
+              {
+                "who": "tsunade",
+                "pose": "双手抱胸",
+                "face": "严肃",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ],
+            "sfx": "cloth-rustle"
+          }
+        ]
+      },
+      {
+        "id": "b5",
+        "quote": "\"Vậy thì nhóc cũng không được phép mua kiểu dáng này! Kể từ sau khi tổ chức Akatsuki nổi danh, loại trang phục kiểu này đã trở thành biểu tượng của nhẫn giả phản bội rồi! Mau cởi ra ngay!\" Nhìn thấy bộ đồ rách rưới bên trong, sự cảnh giác trong lòng Tsunade đã dịu đi rất nhiều; bà buông tay đang túm cổ áo cậu ra, quay trở lại bàn ngồi xuống.",
+        "cuts": [
+          {
+            "ratio": 0.5,
+            "shot": "medium",
+            "camera": "drift",
+            "actors": [
+              {
+                "who": "tsunade",
+                "pose": "双手叉腰",
+                "face": "怒视",
+                "at": "keep"
+              },
+              {
+                "who": "narutoCoat",
+                "pose": "站立",
+                "face": "为难",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ],
+            "speech": {
+              "who": "tsunade",
+              "fromQuote": true
+            }
+          },
+          {
+            "ratio": 0.5,
+            "shot": "close",
+            "camera": "push-in",
+            "focus": "tsunade",
+            "actors": [
+              {
+                "who": "tsunade",
+                "pose": "双手叉腰",
+                "face": "怒视",
+                "at": "keep"
+              },
+              {
+                "who": "narutoCoat",
+                "pose": "站立",
+                "face": "为难",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ],
+            "mood": "tension"
+          }
+        ]
+      },
+      {
+        "id": "b6",
+        "quote": "\"Cháu không cởi đấy, quần áo mới mua đẹp trai thế này mà không cho mặc, bà có phải hơi bá đạo quá rồi không! Bộ đồ bên trong sắp rách thành giẻ lau rồi, bà bảo cháu gặp mặt người khác kiểu gì đây!\" Naruto giả vờ làm bộ dạng một thiếu niên đang tuổi nổi loạn để làm nhiễu loạn phán đoán của Tsunade.",
+        "cuts": [
+          {
+            "ratio": 0.5,
+            "shot": "medium",
+            "camera": "drift",
+            "actors": [
+              {
+                "who": "narutoCoat",
+                "pose": "双手抱胸",
+                "face": "狡猾",
+                "at": "keep"
+              },
+              {
+                "who": "tsunade",
+                "pose": "双手抱胸",
+                "face": "嫌弃",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ],
+            "speech": {
+              "who": "narutoCoat",
+              "fromQuote": true
+            }
+          },
+          {
+            "ratio": 0.5,
+            "shot": "close",
+            "camera": "off",
+            "focus": "narutoCoat",
+            "actors": [
+              {
+                "who": "narutoCoat",
+                "pose": "双手抱胸",
+                "face": "狡猾",
+                "at": "keep"
+              },
+              {
+                "who": "tsunade",
+                "pose": "双手抱胸",
+                "face": "嫌弃",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b7",
+        "quote": "Nghe thấy lời này, lại nhìn biểu cảm trên mặt Naruto, chút đề phòng cuối cùng trong lòng Tsunade cũng tan biến sạch; chẳng phải đây chỉ là một đứa nhóc đang ở tuổi dậy thì nổi loạn thôi sao! Có chút hành động thích tỏ ra ngầu lòi cũng là chuyện hợp tình hợp lý!",
+        "cuts": [
+          {
+            "ratio": 0.5,
+            "shot": "medium",
+            "camera": "drift",
+            "actors": [
+              {
+                "who": "tsunade",
+                "pose": "双手抱胸",
+                "face": "微笑",
+                "at": "keep"
+              },
+              {
+                "who": "narutoCoat",
+                "pose": "双手抱胸",
+                "face": "狡猾",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ]
+          },
+          {
+            "ratio": 0.5,
+            "shot": "close",
+            "camera": "push-in",
+            "focus": "tsunade",
+            "actors": [
+              {
+                "who": "tsunade",
+                "pose": "双手抱胸",
+                "face": "微笑",
+                "at": "keep"
+              },
+              {
+                "who": "narutoCoat",
+                "pose": "双手抱胸",
+                "face": "狡猾",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b8",
+        "quote": "\"Ăn cơm xong, ta sẽ dẫn nhóc đi mua quần áo mới, chiếc áo này tuyệt đối không được mặc nữa!\" Giọng điệu của Tsunade mang theo vẻ không cho phép cự tuyệt.",
+        "cuts": [
+          {
+            "ratio": 0.5,
+            "shot": "medium",
+            "camera": "drift",
+            "actors": [
+              {
+                "who": "tsunade",
+                "pose": "右手介绍",
+                "face": "严肃",
+                "at": "keep"
+              },
+              {
+                "who": "narutoCoat",
+                "pose": "摸头",
+                "face": "完蛋了",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ],
+            "speech": {
+              "who": "tsunade",
+              "fromQuote": true
+            }
+          },
+          {
+            "ratio": 0.5,
+            "shot": "close",
+            "camera": "push-in",
+            "focus": "tsunade",
+            "actors": [
+              {
+                "who": "tsunade",
+                "pose": "右手介绍",
+                "face": "严肃",
+                "at": "keep"
+              },
+              {
+                "who": "narutoCoat",
+                "pose": "摸头",
+                "face": "完蛋了",
+                "at": "keep"
+              },
+              {
+                "who": "tavernKeeper",
+                "pose": "站立",
+                "face": "无表情",
+                "at": "keep"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "castingLock": {
+    "version": 1,
+    "kind": "casting-lock",
+    "series": "naruto-hac-hoa",
+    "episode": "ep08",
+    "lockedAt": "2026-12-09T05:25:25.237Z",
+    "storyBeatsDigest": "6a1e573140decb21538c0a24aa8267716f5f6e9203f24eb4d8fb32160ef76911",
+    "cast": {
+      "tsunade": {
+        "asset": "import/psd_d50320a72eb65d8adaae",
+        "assetName": "纲手",
+        "name": "Tsunade",
+        "color": "#059669",
+        "names": [
+          "Tsunade"
+        ],
+        "posePalette": {
+          "站立": "đứng",
+          "双手抱胸": "khoanh tay",
+          "手指向前": "chỉ tay / ra lệnh",
+          "双手叉腰": "chống nạnh",
+          "拱手": "chấp tay / kính cẩn",
+          "打招呼": "vẫy tay / phất tay",
+          "出拳": "ra đòn đấm",
+          "举起拳头": "siết nắm đấm",
+          "结印": "kết ấn nhẫn thuật",
+          "右手捂嘴": "che miệng kinh ngạc",
+          "右手介绍": "đưa tay trình bày"
+        },
+        "facePalette": {
+          "认真": "nghiêm túc",
+          "严肃": "nghiêm nghị",
+          "微笑": "mỉm cười",
+          "龇牙笑": "cười hào sảng",
+          "惊讶": "kinh ngạc",
+          "为难": "bối rối khó xử",
+          "叹气": "thở dài",
+          "生气": "tức giận",
+          "怒视": "lườm giận",
+          "大喊": "quát lớn",
+          "自信": "tự tin",
+          "嫌弃": "khinh khỉnh"
+        }
+      },
+      "tavernKeeper": {
+        "asset": "import/psd_ff9f532d66548afa68a0",
+        "assetName": "大叔",
+        "name": "Chủ quán rượu",
+        "names": [
+          "Chủ quán rượu"
+        ],
+        "posePalette": {
+          "站立": "đứng",
+          "抱头": "ôm đầu",
+          "抱胸": "khoanh tay trước ngực",
+          "叉腰": "chống nạnh",
+          "出拳": "đấm",
+          "打招呼": "chào hỏi",
+          "拱手": "chắp tay chào",
+          "勾手指": "ngoắc ngón tay",
+          "接电话": "nghe điện thoại",
+          "结印": "kết ấn",
+          "介绍": "giới thiệu",
+          "举起拳头": "giơ nắm đấm",
+          "举手": "giơ tay",
+          "手指向前": "chỉ tay về phía trước",
+          "摸摸头": "xoa đầu",
+          "祈祷": "cầu nguyện",
+          "请进": "mời vào",
+          "竖中指": "giơ ngón giữa",
+          "摊开手": "xòe tay",
+          "逃跑": "bỏ chạy"
+        },
+        "facePalette": {
+          "无表情": "vô cảm",
+          "感动": "cảm động",
+          "皱眉": "cau mày",
+          "吓哭": "sợ đến khóc",
+          "迷惑": "bối rối",
+          "臆想": "tưởng tượng",
+          "嫌弃": "chê bai",
+          "冷漠": "lạnh lùng",
+          "尴尬": "ngượng ngùng",
+          "舒坦": "dễ chịu",
+          "憋笑": "nín cười",
+          "惊吓": "hoảng sợ",
+          "偷笑": "cười thầm",
+          "打哈欠": "ngáp"
+        }
+      },
+      "narutoCoat": {
+        "asset": "import/custom_naruto_black_coat",
+        "assetName": "Naruto · Áo đen xoáy nước",
+        "name": "Naruto",
+        "names": [
+          "Naruto"
+        ],
+        "posePalette": {
+          "站立": "đứng",
+          "双手抱胸": "hai tay khoanh trước ngực",
+          "思考": "suy nghĩ",
+          "打招呼": "chào hỏi",
+          "结印": "kết ấn",
+          "举起拳头": "giơ nắm đấm",
+          "手指向前": "chỉ tay về phía trước",
+          "出拳": "đấm",
+          "打电话": "gọi điện thoại",
+          "高抬手": "giơ tay cao",
+          "拱手": "chắp tay chào",
+          "勾手指": "ngoắc ngón tay",
+          "摸头": "xoa đầu",
+          "祈祷": "cầu nguyện",
+          "竖中指": "giơ ngón giữa",
+          "双手抱头": "hai tay ôm đầu",
+          "双手叉腰": "hai tay chống nạnh",
+          "双手摊开": "hai tay xòe ra",
+          "右手介绍": "tay phải giới thiệu",
+          "右手捂嘴": "tay phải che miệng"
+        },
+        "facePalette": {
+          "冥想": "thiền định",
+          "大喊": "hét lớn",
+          "为难": "khó xử",
+          "麻木": "tê liệt",
+          "瞪眼": "trừng mắt",
+          "完蛋了": "xong đời rồi",
+          "巴掌脸": "mặt nhỏ trái xoan",
+          "认真": "nghiêm túc",
+          "斗鸡眼": "mắt lé",
+          "努力": "cố gắng",
+          "恶魔笑": "cười ác quỷ",
+          "龇牙笑": "cười nhe răng",
+          "舒服": "thoải mái",
+          "狡猾": "xảo quyệt",
+          "崇拜笑": "cười ngưỡng mộ",
+          "天才笑": "cười thiên tài",
+          "大哭": "khóc lớn",
+          "怒视": "nhìn giận dữ",
+          "叹气": "thở dài",
+          "享受": "thưởng thức"
+        }
+      }
+    },
+    "locations": {
+      "office": {
+        "asset": "import/custom_hokage_office_2layers",
+        "assetName": "Văn phòng Hokage"
+      },
+      "forestDay": {
+        "asset": "import/psd_57996cc451fd8edb7d18",
+        "assetName": "树林"
+      },
+      "mindscape": {
+        "asset": "import/custom_mindscape_hall",
+        "assetName": "Không gian phong ấn Cửu Vĩ"
+      },
+      "academy": {
+        "asset": "import/custom_konoha_swing",
+        "assetName": "Làng Lá · Xích đu Học viện Ninja"
+      },
+      "hometown": {
+        "asset": "import/custom_konoha_village",
+        "assetName": "Làng Lá · Tượng Hokage"
+      },
+      "forestNightPath": {
+        "asset": "import/psd_b4cca39866e2fb6bd05e",
+        "assetName": "Lối nhỏ rừng đêm"
+      },
+      "burningTownNight": {
+        "asset": "import/custom_burning_town_night",
+        "assetName": "Thị trấn cháy ban đêm"
+      },
+      "forestNightClear": {
+        "asset": "import/psd_e6c974ffcc90a4def5e2",
+        "assetName": "Bãi trống rừng đêm"
+      },
+      "caveClose": {
+        "asset": "import/psd_25cc334b79a185b31850",
+        "assetName": "Mật huyệt Akatsuki"
+      },
+      "cave": {
+        "asset": "import/psd_1d924061a96102b4e5f3",
+        "assetName": "Hang đá · Akatsuki"
+      },
+      "streamBank": {
+        "asset": "import/psd_55671b03c49ce9ef9f2e",
+        "assetName": "Bờ suối trong rừng"
+      },
+      "mountainOverlook": {
+        "asset": "supplemental-54b4d603c31adf60a22f9f8f995165429d17baef3dcae12a9cfb1b8711d4b0d5",
+        "assetName": "Đỉnh núi Tanzaku · Mưa"
+      },
+      "tanzakuStreet": {
+        "asset": "supplemental-6da868cb0b7a75d17c2b0a6c53d1cc4fe48a1e57013a8a46a463de83d17e4455",
+        "assetName": "Phố Tanzaku · Mưa âm u"
+      },
+      "generalStore": {
+        "asset": "import/psd_6edafc8584ad2f5a45b9",
+        "assetName": "日式店铺门面"
+      },
+      "tanzakuTavern": {
+        "asset": "import/psd_c185c0ce206e592328f4",
+        "assetName": "酒馆大厅"
+      },
+      "casinoEntrance": {
+        "asset": "supplemental-45049489176050fa88bdfee7ce85c74f082894f1b05259b2cd636731fa414aec",
+        "assetName": "Cổng sòng bạc Tanzaku"
+      },
+      "casinoInterior": {
+        "asset": "supplemental-b6647141762f22e0f6fbedb11dfad280b8d40a1f6a8bc731c4eba9308b2a6d0b",
+        "assetName": "Sảnh sòng bạc Tanzaku"
+      },
+      "onsen": {
+        "asset": "import/psd_26234af52db245ecab46",
+        "assetName": "樱花温泉"
+      },
+      "konohaAttack": {
+        "asset": "import/custom_konoha_kyuubi_attack",
+        "assetName": "Làng Lá bị Cửu Vĩ tấn công"
+      },
+      "hokage": {
+        "asset": "import/psd_9a79b0d7378267007790",
+        "assetName": "火影雕像"
+      },
+      "street": {
+        "asset": "import/psd_945a79ba8cbc64e5ff36",
+        "assetName": "火影村（初始）"
+      },
+      "konohaVillage": {
+        "asset": "import/custom_konoha_village",
+        "assetName": "Làng Lá · Tượng Hokage"
+      },
+      "maskShop": {
+        "asset": "import/custom_mask_shop",
+        "assetName": "Cửa hàng mặt nạ Làng Lá"
+      },
+      "hokageOffice": {
+        "asset": "import/psd_2eec42f143c4b6d35a23",
+        "assetName": "火影会议室"
+      },
+      "konohaSwing": {
+        "asset": "import/custom_konoha_swing",
+        "assetName": "Làng Lá · Xích đu Học viện Ninja"
+      },
+      "rooftop": {
+        "asset": "import/psd_71fd402c431062105334",
+        "assetName": "城镇屋顶"
+      },
+      "forest": {
+        "asset": "import/psd_57996cc451fd8edb7d18",
+        "assetName": "树林"
+      },
+      "jiraiyaTreeBg": {
+        "asset": "import/custom_jiraiya_tree_bg",
+        "assetName": "Hồi ức tựa lưng bên gốc cây nắng"
+      },
+      "myoboku": {
+        "asset": "import/psd_b1506cb5ad3133330e7b",
+        "assetName": "仙山2"
+      },
+      "bigTree": {
+        "asset": "import/psd_9479e1b79c8ed75bb88d",
+        "assetName": "森林中的大树"
+      },
+      "sunlitPopsicleBg": {
+        "asset": "import/custom_sunlit_popsicle_bg",
+        "assetName": "Hồi ức tán cây nắng vàng cầm kem"
+      },
+      "shikkotsuForest": {
+        "asset": "supplemental-dfe12cbe49589a3f2aaffcaf3da9decdd8b6c5a9bce6834e68ea514fb870a4e7",
+        "assetName": "Rừng Shikkotsu · Thánh địa Tiên thuật · Chưa duyệt"
+      },
+      "ryuchiCave": {
+        "asset": "supplemental-1b0bd5f823af2d013f9f00b378efbadc864d03307a2e71d0a91cfb23f6c377e9",
+        "assetName": "Hang Ryuchi · Thánh địa Tiên thuật · Chưa duyệt"
+      },
+      "sageMountainAlt": {
+        "asset": "import/psd_b55d20490ad225c97017",
+        "assetName": "仙山"
+      },
+      "tailorShop": {
+        "asset": "import/psd_ac581e14bc7fa62ded5a",
+        "assetName": "Tiệm may · nội thất"
+      },
+      "ramenShop": {
+        "asset": "supplemental-b355b5502cdf7a11aac8a979e8a80f544055d766f45dfb9ec8b9d855015fc68a",
+        "assetName": "Quán Ramen Ichiraku · Nền không bàn · Chưa duyệt"
+      },
+      "smallTown": {
+        "asset": "supplemental-24e0a85184c527863aeb68a33afe48a252666f10151240cc31ed8c4e0e7a4ab5",
+        "assetName": "Tiệm quần áo · Mặt tiền có vỉa hè"
+      },
+      "alley": {
+        "asset": "import/psd_e7fb805b02be3b9a1f05",
+        "assetName": "Con hẻm cổ trong thị trấn"
+      },
+      "forestRoad": {
+        "asset": "import/psd_ddc8bdf600e24fe9afeb",
+        "assetName": "Đường mòn rừng rộng · ban ngày"
+      },
+      "sakuraForest": {
+        "asset": "import/psd_9de077919180dd2f5ada",
+        "assetName": "Rừng hoa anh đào"
+      },
+      "townAlleyBurning": {
+        "asset": "supplemental-8c2fba73f4d1d2168039fba9ce60c95e2d6330f9aa915113c6f0d0f2d3702dd9",
+        "assetName": "Ngõ thị trấn cháy ban ngày"
+      },
+      "townRoofsBurning": {
+        "asset": "supplemental-9b5bff999d53e2e8dae67dda844b7ba6680e095b0402ba5abdb814561d6a6b4e",
+        "assetName": "Mái nhà thị trấn cháy ban ngày"
+      }
+    },
+    "props": {
+      "desk": {
+        "asset": "import/custom_hokage_office_desk",
+        "assetName": "Bàn Hokage · Tách nền"
+      },
+      "sealGate": {
+        "asset": "import/custom_seal_gate",
+        "assetName": "Cửa sắt phong ấn Cửu Vĩ"
+      },
+      "statue": {
+        "asset": "import/custom_gedo_mazo_ch06",
+        "assetName": "Ngoại Đạo Ma Tượng"
+      },
+      "pipe": {
+        "asset": "import/psd_67c2d9eacdc82872ebed",
+        "assetName": "烟斗"
+      },
+      "frog": {
+        "asset": "import/psd_273d3ed59e53568dbfdc",
+        "assetName": "Cóc đưa tin 3/4"
+      },
+      "frogWallet": {
+        "asset": "supplemental-966be0707015103df96ca9c8457d69107ea05a025363d850128b13c142515882",
+        "assetName": "Ví cóc Naruto · Đóng"
+      },
+      "necklace": {
+        "asset": "import/custom_necklace_v3",
+        "assetName": "Dây chuyền đá xanh của Naruto · đeo cổ"
+      },
+      "diceTable": {
+        "asset": "supplemental-e3d715354f2c0bb37ac94d09aaa74cc70ff0079f74282caf0a09286f4db97fdd",
+        "assetName": "Bàn cược xúc xắc · 3/4"
+      },
+      "ryoCash": {
+        "asset": "import/psd_041b33ce58f80308e225",
+        "assetName": "火影钞票"
+      },
+      "frogWalletOpen": {
+        "asset": "supplemental-68e8b40490a2de42fbf497ea615263ac07b21a375beda8a2b5754b5eef6cf9cc",
+        "assetName": "Ví cóc Naruto · Mở"
+      },
+      "diceSix": {
+        "asset": "supplemental-39ee6e2dc9df4e9bd9defdee384285376ddad24b010f819d279a6b905c8648e4",
+        "assetName": "Xúc xắc · Mặt sáu"
+      },
+      "daiBaoTu": {
+        "asset": "supplemental-0fa6bf8c368f629754fad5378fa0912ee5d8dda219a423344c3a484de10ee17a",
+        "assetName": "Đại Báo Tử · Ba viên sáu"
+      },
+      "kurama": {
+        "asset": "import/psd_f6192531b09ef21d2c90",
+        "assetName": "九尾"
+      },
+      "fireBurst": {
+        "asset": "import/psd_dcbff784303c0eb19a8d",
+        "assetName": "火系爆发"
+      },
+      "ryoNotes": {
+        "asset": "import/psd_041b33ce58f80308e225",
+        "assetName": "火影钞票"
+      },
+      "rasengan": {
+        "asset": "supplemental-e96971582172d4b9e06ce02b5bd7c199e335b1b3e0aebb013e1e6326602d2f52",
+        "assetName": "Rasengan · Cầu chakra xanh"
+      },
+      "anbuFoxMask": {
+        "asset": "import/custom_anbu_fox_mask",
+        "assetName": "Mặt nạ Hồ Ly ANBU"
+      },
+      "komorebiOverlay": {
+        "asset": "import/custom_komorebi_overlay",
+        "assetName": "Ánh nắng loang qua tán lá"
+      },
+      "gamabunta": {
+        "asset": "import/custom_gamabunta",
+        "assetName": "Đại Cóc Gamabunta"
+      },
+      "smokePoof": {
+        "asset": "import/custom_smoke_poof",
+        "assetName": "Khói trắng Phân Thân"
+      },
+      "twinPopsicle": {
+        "asset": "import/custom_twin_popsicle",
+        "assetName": "Kem que xanh đôi Konoha"
+      },
+      "katsuyu": {
+        "asset": "supplemental-d851fab26ca2b3f8194fb43dfcc7890e902cd4cbe6458d1c28b3f10b2429233a",
+        "assetName": "Katsuyu · Ốc Sên Rừng Shikkotsu · Chưa duyệt"
+      },
+      "sharingan": {
+        "asset": "supplemental-ab102219ee9e1bf867a9acca43ba8770c1d2233391ce46394f9de55500386508",
+        "assetName": "Sharingan 3 dấu phẩy · Chưa duyệt"
+      },
+      "manda": {
+        "asset": "supplemental-97705899a45807b3fc54f4e352bbf6f0ad29de232461605ece974f569f24babc",
+        "assetName": "Manda · Đại xà Hang Ryuchi · Chưa duyệt"
+      },
+      "summonScroll": {
+        "asset": "import/psd_ecc422cdd399af26314a",
+        "assetName": "Cuộn khế ước · Phong ấn"
+      },
+      "akamaru": {
+        "asset": "supplemental-befbe21d9d472cf51ebd900b722cfac9aed64e1c13b1d063ae999efe3f9f830c",
+        "assetName": "Akamaru · Đứng sủa · Chưa duyệt"
+      },
+      "toadSage": {
+        "asset": "supplemental-6a6c32fb83bd479927f5b7f95485bede052a515b084c896f241b5ab8b06cc0e9",
+        "assetName": "Đại Cóc Tiên Nhân · Ngồi · Chưa duyệt"
+      },
+      "akamaruSniff": {
+        "asset": "supplemental-e3aa05adc6d48438c3d34da06eb5ddb0fe7cdfb59a0262fd90c8f586db76c654",
+        "assetName": "Akamaru · Cúi đánh hơi · Chưa duyệt"
+      },
+      "toadSagePalm": {
+        "asset": "supplemental-2b7dea2f708d57cc0ea91fd4fb8948dddf437e6b3bad1fd726521947b9199320",
+        "assetName": "Đại Cóc Tiên Nhân · Đặt bàn tay · Chưa duyệt"
+      },
+      "ramenCounter": {
+        "asset": "supplemental-73a55559d936fcfc1eefbaf1ad9c4a84915677253fbe450b131bef60f136805d",
+        "assetName": "Bàn quán Ramen · Lớp trước · Chưa duyệt"
+      },
+      "cloneMap": {
+        "asset": "supplemental-678dcc67159da51ee666731e8993db7e8000eba535164dfeab564c8d236f385e",
+        "assetName": "Bản đồ bốn hướng phân thân"
+      },
+      "slashedHeadband": {
+        "asset": "supplemental-15125947c85fe977bb62bc672b54572ce35267a93f44984174ef5c00081e83c5",
+        "assetName": "Băng trán Làng Lá · Bị rạch"
+      },
+      "kunai": {
+        "asset": "supplemental-84827091413c86906b23b50ef9f4ee208c9d2fc83a4ab88d0115b9d87c35ff3d",
+        "assetName": "Kunai"
+      },
+      "kuramaChakraHead": {
+        "asset": "supplemental-19b3d587745c4f120be1b560fd3a98048f7aa706b781d260880cc7765828b105",
+        "assetName": "Đầu Cửu Vĩ · Chakra đỏ"
+      },
+      "gatsugaDrill": {
+        "asset": "supplemental-dcd9ed27a512ed941fd5f2cad5f18034ff649461a66b1e507a8c923c6487f9ca",
+        "assetName": "Nha Thông Nha · Lốc xoáy ngang"
+      },
+      "sakuraPetals": {
+        "asset": "supplemental-383e0d28f5b3eeda947fdd87f04f764ae1e01a4117c8ab18fb98a669978246bc",
+        "assetName": "Cánh hoa anh đào bay · Lớp phủ"
+      },
+      "bloodLip": {
+        "asset": "supplemental-06ea62c373fa3835be245d932a992f8c4941e571d693cddf01ca22fe1f8fb245",
+        "assetName": "Vệt máu khóe miệng"
+      },
+      "narutoKick": {
+        "asset": "supplemental-3e3e3b3e337208d232e45e2e553e89fb1d827113080847c05c2b50ac54cb49c3",
+        "assetName": "Naruto · Cú đá quét"
+      },
+      "kibaRide": {
+        "asset": "supplemental-c645c76e6069c7c835b05c0c6e4f61d528fca8a88016e578153d83d03af97fb4",
+        "assetName": "Kiba cưỡi Akamaru"
+      },
+      "fireSea": {
+        "asset": "supplemental-9116bf3c1d14a2c38c8dff1e7bf9e831fa681ea8db6325036a7b9c91ffe3348b",
+        "assetName": "Biển lửa Viêm Hải"
+      },
+      "fireBreath": {
+        "asset": "supplemental-64239b0dd05dfcecb0587395107c96efd2f0327f915b163b1e5a393a56c28313",
+        "assetName": "Luồng lửa phun"
+      },
+      "kurenaiDash": {
+        "asset": "supplemental-6edbbae69a3e97cc4159c6bd40ddcb9db135e73ab7a2aeb93765ff6cd4b5d751",
+        "assetName": "Kurenai lao tới cầm kunai"
+      },
+      "windBlade": {
+        "asset": "supplemental-8bfc76aeabb3affa4cb62f99c76dd036093309561b18420c2fd6fa3f72747755",
+        "assetName": "Lưỡi dao gió"
+      },
+      "windBlades": {
+        "asset": "supplemental-bb8d7d581358ecfda394f6ca17e125491536c8e222515d263dc8aad35b924074",
+        "assetName": "Đàn lưỡi dao gió"
+      },
+      "windBreath": {
+        "asset": "supplemental-32387c9723118025049276b093c4eb66497c815e929d6eddd2d6fd07586642f9",
+        "assetName": "Luồng gió phun"
+      },
+      "sweatDrops": {
+        "asset": "supplemental-f1e0ea2bec4dd19b782f93a4ac30e8bebe22b90ba3dfc4fea9700327ab3adbc3",
+        "assetName": "Giọt mồ hôi"
+      },
+      "kurenaiKneel": {
+        "asset": "supplemental-703349acec8cfc4d271f21f635dbb541521a639a813fbf779309934cd43ab6fb",
+        "assetName": "Kurenai quỵ gối bị thương"
+      },
+      "kurenaiKneelShock": {
+        "asset": "supplemental-8a8f2b508015b33ee0554af07c201b014c8e2ceb60e37b010bcad3734228f8c8",
+        "assetName": "Kurenai quỵ gối · Kinh ngạc"
+      },
+      "kibaKneel": {
+        "asset": "supplemental-96397bf4874532124ddf7aec882058991f157f86314cd05b73f055e4b04883b4",
+        "assetName": "Kiba quỵ gối trầy xước"
+      },
+      "kibaKneelShock": {
+        "asset": "supplemental-8f1d7f26e91ab1f038532d2361d7f8139dc1ee474d0115c2501f8c3cd3b7fe74",
+        "assetName": "Kiba quỵ gối · Kinh ngạc"
+      },
+      "akamaruHurt": {
+        "asset": "supplemental-1a378aa064962694b79ce1022211dfc3f6ee3708281df37b07aa5463dc4883a8",
+        "assetName": "Akamaru trầy xước"
+      },
+      "fireball": {
+        "asset": "supplemental-2c94d237d1df239d40acbfdda3a9ef3bab1338f87f18d01f63cb6c5caaa81bda",
+        "assetName": "Cầu lửa Hào Hỏa Cầu"
+      },
+      "ryo10000": {
+        "asset": "supplemental-ba8d7088274dfe3951d95961670c14d547531f7ee64741a197443fe843806f16",
+        "assetName": "Tờ 10.000 Ryo"
+      },
+      "zetsuTree": {
+        "asset": "supplemental-e5554a88ff362a439c5176655d013c9e1f19e40d9e7da7fb77c3d4fd7456829d",
+        "assetName": "Zetsu nửa người chui ra từ thân cây"
+      },
+      "zetsuPod": {
+        "asset": "supplemental-c200000fe67c582508a32cc8242e10c6a2c534d9e1869475fa94b2b6e77e2178",
+        "assetName": "Búp cây Zetsu khép kín"
+      },
+      "shopMirror": {
+        "asset": "supplemental-f22d8ae49d030d80a3456a0e00036e10a534a2394b479190d2410b2bd5086c23",
+        "assetName": "Gương đứng có bóng Naruto áo đen"
+      },
+      "woundScratch": {
+        "asset": "supplemental-b405958f02381f3eeabef774287ce1be936092d9af988135a2ab73841c82dea0",
+        "assetName": "Vết trầy xước · Chưa duyệt"
+      },
+      "mirrorEmpty": {
+        "asset": "supplemental-016f6073108aed322f6bb7d504d862e655ba6ca09f4ab1a6c169e2ecf5f8834e",
+        "assetName": "Gương đứng trống · Chưa duyệt"
+      },
+      "mirrorGlare": {
+        "asset": "supplemental-3b7004b5a51674c3bebc673ccbf4e5ec658f680f21884088902a5deeb0aff2a7",
+        "assetName": "Khung và ánh kính gương · Chưa duyệt"
+      },
+      "kageHat": {
+        "asset": "supplemental-8e43d939d10ffb1b30361c46961bde386f20af10325648d5e6252ba197f376fc",
+        "assetName": "Mũ Kage Đệ Tam"
+      },
+      "pipeSmoke": {
+        "asset": "supplemental-c6bbd0f6963b5fb38d3234cf57cd34f6757ed7d2823c7dacac8e3161ba8a6bc6",
+        "assetName": "Khói thuốc tẩu"
+      },
+      "guestChair": {
+        "asset": "supplemental-2730ed62cbcfcdee168c3498de499329efeb3ffea0c2aabeb93754e6bef0c6f4",
+        "assetName": "Ghế tre khách"
+      },
+      "strawHat": {
+        "asset": "import/custom_sugegasa_v2",
+        "assetName": "Nón tre kiểu Nhật v2 · Sugegasa"
+      },
+      "rainCape": {
+        "asset": "supplemental-7d25defc407ed4c45e37f91fc73143cb92a1d8f212b19cf1170170a74b08cf09",
+        "assetName": "Áo tơi · Tách riêng PSD"
+      },
+      "dice": {
+        "asset": "import/psd_45b20b345590c41a0c10",
+        "assetName": "共享充电宝设备，井盖打开，井盖，骰子一整套，摄像头，比特币，路由器，监控"
+      },
+      "sakeCup": {
+        "asset": "import/custom_sake_set",
+        "assetName": "Bộ bình và chén sake · Quán rượu"
+      }
+    }
+  },
+  "timingLock": {
+    "version": 1,
+    "kind": "timing-lock",
+    "series": "naruto-hac-hoa",
+    "episode": "ep08",
+    "generatedAt": "2026-12-09T05:25:33.034Z",
+    "voiceId": "voice.capcut.mai.v1",
+    "speed": 1.5,
+    "fps": 30,
+    "padFrames": 10,
+    "beats": {
+      "b1": {
+        "scene": "S01",
+        "quoteSha256": "fc4fb228c6a8c4ccaf7ff86f7a64ed38396edca1e6ed5bd2b5754499634dadea",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/d60a4cc6dc66c6476da11b86887e474ffa6d198eddccd5e9e08b14921fbd59ec.mp3",
+        "sha256": "d60a4cc6dc66c6476da11b86887e474ffa6d198eddccd5e9e08b14921fbd59ec",
+        "durationSec": 9.282667,
+        "audioFrames": 279,
+        "pauseBefore": 6,
+        "pauseAfter": 0,
+        "frames": 295
+      },
+      "b2": {
+        "scene": "S01",
+        "quoteSha256": "82a9a2d1ceb07038f2a6f75427593fbc034476eb60d9faade55323fc33b522d0",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/a801b52dd0ac8a94c66c9175a1ec54e56608e7d2de80716fe87a961d2e5f561b.mp3",
+        "sha256": "a801b52dd0ac8a94c66c9175a1ec54e56608e7d2de80716fe87a961d2e5f561b",
+        "durationSec": 6.8,
+        "audioFrames": 204,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 214
+      },
+      "b3": {
+        "scene": "S01",
+        "quoteSha256": "21911e10b2b86de3b7b794559d52c2d27cdb2c6a5987921f4ce88c6a4039e6b8",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/f05930f5286cef23f080858152f1b56d42b7156052018037fc667fb76bbf10ad.mp3",
+        "sha256": "f05930f5286cef23f080858152f1b56d42b7156052018037fc667fb76bbf10ad",
+        "durationSec": 4.944,
+        "audioFrames": 149,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 159
+      },
+      "b4": {
+        "scene": "S01",
+        "quoteSha256": "d237b33350b64869326d5d505838089a290230aa80c235ee6ff0a4aba3220a99",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/950977741ce3f0788d4e391bc3235f0eda94a04f8ba02bbf3aa90f8e9a4e1796.mp3",
+        "sha256": "950977741ce3f0788d4e391bc3235f0eda94a04f8ba02bbf3aa90f8e9a4e1796",
+        "durationSec": 7.272,
+        "audioFrames": 219,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 229,
+        "suggestedSfx": "sage-mode"
+      },
+      "b5": {
+        "scene": "S01",
+        "quoteSha256": "6681c60d148815a87d44b11c04de732e323a48760d83979e383c9eb88568f086",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/f980ca357ed27e7b1e39ae71da43f5a759e203ac9588d89dd66bc0df981a9c89.mp3",
+        "sha256": "f980ca357ed27e7b1e39ae71da43f5a759e203ac9588d89dd66bc0df981a9c89",
+        "durationSec": 11.620917,
+        "audioFrames": 349,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 359
+      },
+      "b6": {
+        "scene": "S01",
+        "quoteSha256": "fe1fbd10f5fc909c90ab35e08c4308e06e1755deccbe74283b8da6e2ea85d9db",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/66d67334aa16a8cefc8ea7f0271fbf6586841f9b870cb76c943a852124e656ff.mp3",
+        "sha256": "66d67334aa16a8cefc8ea7f0271fbf6586841f9b870cb76c943a852124e656ff",
+        "durationSec": 9.845333,
+        "audioFrames": 296,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 306
+      },
+      "b7": {
+        "scene": "S01",
+        "quoteSha256": "5286a6842ebc75826315a269b68a68d06458194fb8873fe58cdd3b0ff06eefde",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/e0805c71dc73943b757e0b2a3d2ef27bc2f2650fbf8e3c1cf5353250bc251ffb.mp3",
+        "sha256": "e0805c71dc73943b757e0b2a3d2ef27bc2f2650fbf8e3c1cf5353250bc251ffb",
+        "durationSec": 8.373333,
+        "audioFrames": 252,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 262,
+        "suggestedSfx": "smoke-poof"
+      },
+      "b8": {
+        "scene": "S01",
+        "quoteSha256": "e7acc5b8cfe46c6190419dc641e66ceb82e78dd81614bd6d3ab99d5dd5bcfd24",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/a43774b8b68436446a3d9c1801015b8cc397336f3dddb1bf4f7dc1f8028b793a.mp3",
+        "sha256": "a43774b8b68436446a3d9c1801015b8cc397336f3dddb1bf4f7dc1f8028b793a",
+        "durationSec": 5.2,
+        "audioFrames": 156,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 166
+      },
+      "b9": {
+        "scene": "S02",
+        "quoteSha256": "9d2d5b4e87c01ce9e16c2357897f4987fe39f6889765daa9e4ab33da2ad6e936",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/5d7694e6adfa193cef91b3f89f058f230e0d2c2223c509049261133fed6f59e1.mp3",
+        "sha256": "5d7694e6adfa193cef91b3f89f058f230e0d2c2223c509049261133fed6f59e1",
+        "durationSec": 6.416,
+        "audioFrames": 193,
+        "pauseBefore": 6,
+        "pauseAfter": 0,
+        "frames": 209
+      },
+      "b10": {
+        "scene": "S02",
+        "quoteSha256": "5da68dd8309a201cf1f3c864ff743c2e67371823f4d15355150d2233ed4e539b",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/5ce95fb0fb8ef3b863b8984e40fa0aef456bd41b435f794abbfc7c01b273f61d.mp3",
+        "sha256": "5ce95fb0fb8ef3b863b8984e40fa0aef456bd41b435f794abbfc7c01b273f61d",
+        "durationSec": 8.642667,
+        "audioFrames": 260,
+        "pauseBefore": 0,
+        "pauseAfter": 4,
+        "frames": 274
+      },
+      "b11": {
+        "scene": "S02",
+        "quoteSha256": "e4a893f58f9eb8b0336c8ec76997758a375820464082f33a6be4b6b22bd8b4ba",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/b9bfa7e2651897a685dab625d8d4d56f472e36adb714c5adf84fd2faa164c3aa.mp3",
+        "sha256": "b9bfa7e2651897a685dab625d8d4d56f472e36adb714c5adf84fd2faa164c3aa",
+        "durationSec": 4.546667,
+        "audioFrames": 137,
+        "pauseBefore": 0,
+        "pauseAfter": 4,
+        "frames": 151
+      },
+      "b12": {
+        "scene": "S02",
+        "quoteSha256": "7d69c4b99fed66e6e4c44ebdb3b511ed7f6bbd92ff90acbc55323302453f01d2",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/7790d79f53b569b6d252d96682f9dd972460885f3349d507df9ed0cb9ccbd9e9.mp3",
+        "sha256": "7790d79f53b569b6d252d96682f9dd972460885f3349d507df9ed0cb9ccbd9e9",
+        "durationSec": 6.743708,
+        "audioFrames": 203,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 213
+      },
+      "b13": {
+        "scene": "S02",
+        "quoteSha256": "474604e949cfaa57f218e582074d77077452a73f714b8861cfb8b299e21cc8ee",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/29e4202ca0fc270e1abbde21c1313e669fdcd33a28a37e3e61ff60f3f5510a19.mp3",
+        "sha256": "29e4202ca0fc270e1abbde21c1313e669fdcd33a28a37e3e61ff60f3f5510a19",
+        "durationSec": 6.005333,
+        "audioFrames": 181,
+        "pauseBefore": 0,
+        "pauseAfter": 4,
+        "frames": 195,
+        "suggestedSfx": "coins-clink"
+      },
+      "b14": {
+        "scene": "S02",
+        "quoteSha256": "d449aa9bfe1868db0faf10a0098aac3894dd192ef98aaf31e428db81a4bccc5a",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/e12c272aaad0b66527d4305df31eb307b9d260c745353f98b3a05640a3144997.mp3",
+        "sha256": "e12c272aaad0b66527d4305df31eb307b9d260c745353f98b3a05640a3144997",
+        "durationSec": 1.96,
+        "audioFrames": 59,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 69
+      },
+      "b15": {
+        "scene": "S03",
+        "quoteSha256": "2b3eb58dfa5c903fd2a4dad7319a8ceefc6a7eed67b2ea8ce6d30ac679874d33",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/1c9e2976862567a8d674eeed660de0031835a684562628b92e14941b090ff8f5.mp3",
+        "sha256": "1c9e2976862567a8d674eeed660de0031835a684562628b92e14941b090ff8f5",
+        "durationSec": 6.248,
+        "audioFrames": 188,
+        "pauseBefore": 6,
+        "pauseAfter": 0,
+        "frames": 204,
+        "suggestedSfx": "summon-jutsu"
+      },
+      "b16": {
+        "scene": "S03",
+        "quoteSha256": "7c5408e0b3cbbb4c8711781421de427f912f2164fac4ab5c142155eaa979e9f8",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/60c0e10272c3583f966a047deeb3334a514132d290d04fb39f9eaadbe85029eb.mp3",
+        "sha256": "60c0e10272c3583f966a047deeb3334a514132d290d04fb39f9eaadbe85029eb",
+        "durationSec": 12.213333,
+        "audioFrames": 367,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 377
+      },
+      "b17": {
+        "scene": "S03",
+        "quoteSha256": "b1ed0f048ac971ffd2df5ca02635eefff0b65e56a93f4f98701533b5b592ec6d",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/78e6b1b5aad2b12e5a15eaa817423a26cf3e70bfb6453492d22f0beba366d495.mp3",
+        "sha256": "78e6b1b5aad2b12e5a15eaa817423a26cf3e70bfb6453492d22f0beba366d495",
+        "durationSec": 5.429333,
+        "audioFrames": 163,
+        "pauseBefore": 0,
+        "pauseAfter": 4,
+        "frames": 177,
+        "suggestedSfx": "sage-mode"
+      },
+      "b18": {
+        "scene": "S03",
+        "quoteSha256": "5db254a4183ec8c9e01fa0469c29b4c5a186e83afe92068e778e2654a3fd5c61",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/00ff5eaf331e448c777143f4a871fad41ddac01b9977a002c5fb99859690baca.mp3",
+        "sha256": "00ff5eaf331e448c777143f4a871fad41ddac01b9977a002c5fb99859690baca",
+        "durationSec": 7.221333,
+        "audioFrames": 217,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 227,
+        "suggestedSfx": "sage-mode"
+      },
+      "b19": {
+        "scene": "S03",
+        "quoteSha256": "bfe66bceae1f96bc0383c4eb62359bf1093b653e1a4977fbbe7884cde075158a",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/cabd962a3cdcf27f9490a00d19b07843fd7795c8b204dc005961ebd0de1131e3.mp3",
+        "sha256": "cabd962a3cdcf27f9490a00d19b07843fd7795c8b204dc005961ebd0de1131e3",
+        "durationSec": 5.429333,
+        "audioFrames": 163,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 173,
+        "suggestedSfx": "sage-mode"
+      },
+      "b20": {
+        "scene": "S04",
+        "quoteSha256": "a2d69dd27d2ac1885e42c5963b93ecd9b3f64a885b5c498a31cff8e597e08b09",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/19257095883a0cba758a61f7c19ac5359c46e72fd2543ba9df84ff009cf33297.mp3",
+        "sha256": "19257095883a0cba758a61f7c19ac5359c46e72fd2543ba9df84ff009cf33297",
+        "durationSec": 4.944,
+        "audioFrames": 149,
+        "pauseBefore": 6,
+        "pauseAfter": 0,
+        "frames": 165,
+        "suggestedSfx": "summon-jutsu"
+      },
+      "b21": {
+        "scene": "S04",
+        "quoteSha256": "3ce89aa349514dbaac94d09a47b5723dcbce7a09e90598334505af66561b9c5e",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/baa09423ba86280ac0885765821326a1c8ed6851eb652f0638e8788863302ee3.mp3",
+        "sha256": "baa09423ba86280ac0885765821326a1c8ed6851eb652f0638e8788863302ee3",
+        "durationSec": 7.669333,
+        "audioFrames": 231,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 241,
+        "suggestedSfx": "sage-mode"
+      },
+      "b22": {
+        "scene": "S04",
+        "quoteSha256": "98657a2235a245f0097a2f4d8cc114cc00149f626e9b3b3912c88885d9382c4b",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/4bf9478fc060a0464fb7e988d099bc7157b735fabdd0d39f88b42ee0ce94be2e.mp3",
+        "sha256": "4bf9478fc060a0464fb7e988d099bc7157b735fabdd0d39f88b42ee0ce94be2e",
+        "durationSec": 11.472,
+        "audioFrames": 345,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 355,
+        "suggestedSfx": "sage-mode"
+      },
+      "b23": {
+        "scene": "S04",
+        "quoteSha256": "9b688bfa6c283792aa06777eff54f2d9ed40211ee5e9f1e25885578bc16519b4",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/8e5ab65152b7f9a8b7110dcf4406585e01f9f5480d5d107d1a668a4f180122d6.mp3",
+        "sha256": "8e5ab65152b7f9a8b7110dcf4406585e01f9f5480d5d107d1a668a4f180122d6",
+        "durationSec": 6.709333,
+        "audioFrames": 202,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 212,
+        "suggestedSfx": "chakra-aura"
+      },
+      "b24": {
+        "scene": "S04",
+        "quoteSha256": "adc844999dda59bdda4644b41fd440521fec86a4241abf76f03f8b175c0303c7",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/45d2e2c740a601f4bac9b066396d671f9ea991b1c078cf4c71fbec500e77611f.mp3",
+        "sha256": "45d2e2c740a601f4bac9b066396d671f9ea991b1c078cf4c71fbec500e77611f",
+        "durationSec": 4.162667,
+        "audioFrames": 125,
+        "pauseBefore": 0,
+        "pauseAfter": 4,
+        "frames": 139
+      },
+      "b25": {
+        "scene": "S04",
+        "quoteSha256": "204840f861407a73059b585d7b50123006fca2d541085917c89f8f914f56e6ee",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/9081319797766934dd90fe38d4be56ffdbf3cd650f427d7352f38f80cb7b21a5.mp3",
+        "sha256": "9081319797766934dd90fe38d4be56ffdbf3cd650f427d7352f38f80cb7b21a5",
+        "durationSec": 2.178667,
+        "audioFrames": 66,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 76,
+        "suggestedSfx": "smoke-poof"
+      },
+      "b26": {
+        "scene": "S05",
+        "quoteSha256": "311733002364f75427b240806da19094c36b539ea5fa77f42d0666434ace8927",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/53958e03b5a334fca07910598881329d85ad2f6dbd2ed478090fd9741f466503.mp3",
+        "sha256": "53958e03b5a334fca07910598881329d85ad2f6dbd2ed478090fd9741f466503",
+        "durationSec": 4.610667,
+        "audioFrames": 139,
+        "pauseBefore": 6,
+        "pauseAfter": 0,
+        "frames": 155,
+        "suggestedSfx": "coins-clink"
+      },
+      "b27": {
+        "scene": "S05",
+        "quoteSha256": "0929487d4af9b8f40e0ada741fb76669f8de942622ee7f5c26ce0a9959d8dc72",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/12a103762c8f3393d6fd2d4cdece9925a5f850b454b40a9b8fb1242dfd5ffaf9.mp3",
+        "sha256": "12a103762c8f3393d6fd2d4cdece9925a5f850b454b40a9b8fb1242dfd5ffaf9",
+        "durationSec": 6.052833,
+        "audioFrames": 182,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 192,
+        "suggestedSfx": "coins-clink"
+      },
+      "b28": {
+        "scene": "S05",
+        "quoteSha256": "e412a73d9be82e20a12855e7fef87dd83a6d8a265e9bce129109753f23df38c8",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/31db4c7467cb84921b4de34d8adf18b27a509f2ffcc857877fbdbd3bad0d6df5.mp3",
+        "sha256": "31db4c7467cb84921b4de34d8adf18b27a509f2ffcc857877fbdbd3bad0d6df5",
+        "durationSec": 4.405333,
+        "audioFrames": 133,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 143
+      },
+      "b29": {
+        "scene": "S05",
+        "quoteSha256": "657fb0aa68017b494fdc0512e0b0129e435bdd8470d971202c538721600faa37",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/0636dd5423ce2b90af119f3b00e8f84fe798c88ebc59d0eb06d9efbce4aed891.mp3",
+        "sha256": "0636dd5423ce2b90af119f3b00e8f84fe798c88ebc59d0eb06d9efbce4aed891",
+        "durationSec": 7.682667,
+        "audioFrames": 231,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 241,
+        "suggestedSfx": "chakra-aura"
+      },
+      "b30": {
+        "scene": "S05",
+        "quoteSha256": "6f6dba64a5a4b0ab111f2e85c687079bebb7c797bc34df23f28dc018477fad9d",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/38500418559501f7010f7236571ddecc5f3ce0af65e23c0bb60f77c6224eb3d1.mp3",
+        "sha256": "38500418559501f7010f7236571ddecc5f3ce0af65e23c0bb60f77c6224eb3d1",
+        "durationSec": 6.184,
+        "audioFrames": 186,
+        "pauseBefore": 0,
+        "pauseAfter": 4,
+        "frames": 200
+      },
+      "b31": {
+        "scene": "S05",
+        "quoteSha256": "6c6e473843f0d102446fe8b0b46470b9dab43d2fd0d633bf69ce405c3a71b965",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/b9605c6cf01c272f30c1f42fc5491d0e3814559225599db72c232b484173aa88.mp3",
+        "sha256": "b9605c6cf01c272f30c1f42fc5491d0e3814559225599db72c232b484173aa88",
+        "durationSec": 5.712,
+        "audioFrames": 172,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 182
+      },
+      "b32": {
+        "scene": "S05",
+        "quoteSha256": "af944961e6ac5d97f048dfcbae08b400a23ad5e1fdf44b798568ed09d980fc60",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/2fdcf443567d62fbfbc7fcaf3afe3a83525442435c1e7f102a8767e748cab754.mp3",
+        "sha256": "2fdcf443567d62fbfbc7fcaf3afe3a83525442435c1e7f102a8767e748cab754",
+        "durationSec": 8.272,
+        "audioFrames": 249,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 259,
+        "suggestedSfx": "sage-mode"
+      },
+      "b33": {
+        "scene": "S06",
+        "quoteSha256": "985c551c272b46e5b8d762dc7795c738a5bb8928ef1b6487fc9efc2c6018c436",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/0415660b8f811d434d63bd11371c12e9eb83746db1a61ed2008bc5149536bf3f.mp3",
+        "sha256": "0415660b8f811d434d63bd11371c12e9eb83746db1a61ed2008bc5149536bf3f",
+        "durationSec": 6.389333,
+        "audioFrames": 192,
+        "pauseBefore": 6,
+        "pauseAfter": 0,
+        "frames": 208,
+        "suggestedSfx": "chakra-aura"
+      },
+      "b34": {
+        "scene": "S06",
+        "quoteSha256": "59f5d8b42aee5174986043d0b38acace9c6f9a572f5316e94b91d4d4da604895",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/b77ec9ec2eb5da23a23c04f81186e2ccbc08e2e98097f237fd0af1c942cca379.mp3",
+        "sha256": "b77ec9ec2eb5da23a23c04f81186e2ccbc08e2e98097f237fd0af1c942cca379",
+        "durationSec": 7.477333,
+        "audioFrames": 225,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 235,
+        "suggestedSfx": "wood-door"
+      },
+      "b35": {
+        "scene": "S06",
+        "quoteSha256": "5f4bcb5e6e1025002b317f4296c47f95e410e79b033bd666864a90230ddc419e",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/fa7b5e07ef25dd5285e8b58e2e639641482f827a637093901b8f1415e24682aa.mp3",
+        "sha256": "fa7b5e07ef25dd5285e8b58e2e639641482f827a637093901b8f1415e24682aa",
+        "durationSec": 5.982333,
+        "audioFrames": 180,
+        "pauseBefore": 0,
+        "pauseAfter": 4,
+        "frames": 194
+      },
+      "b36": {
+        "scene": "S06",
+        "quoteSha256": "fcd0713dc00a634e4c6569735932821876b09521a90e73cdb9da24abc35dd7af",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/e09f2fee7a7a3f535bc95113bd88e53e4d4aad6f58c015a8650d860cf724be1a.mp3",
+        "sha256": "e09f2fee7a7a3f535bc95113bd88e53e4d4aad6f58c015a8650d860cf724be1a",
+        "durationSec": 6.824,
+        "audioFrames": 205,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 215
+      },
+      "b37": {
+        "scene": "S06",
+        "quoteSha256": "b318dbea5c42677510cb935d443b368be2a90ab22a2c33f79bdd17136a7a3716",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/428ccf7c6bfffa17f7c4e86539f9e7263ef9a37e7b97ffcccdbf64d05bf37792.mp3",
+        "sha256": "428ccf7c6bfffa17f7c4e86539f9e7263ef9a37e7b97ffcccdbf64d05bf37792",
+        "durationSec": 4.021333,
+        "audioFrames": 121,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 131
+      },
+      "b38": {
+        "scene": "S06",
+        "quoteSha256": "018de1e722a4f5a3736080443d9958a275f74a1bf28e012e48e13d78f79dad83",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/c7fb6ef70272c92ad5c61e2712c83ae833d9c83f80d7ace8c68f8b5773682c11.mp3",
+        "sha256": "c7fb6ef70272c92ad5c61e2712c83ae833d9c83f80d7ace8c68f8b5773682c11",
+        "durationSec": 3.432,
+        "audioFrames": 103,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 113
+      },
+      "b39": {
+        "scene": "S07",
+        "quoteSha256": "0b0545dd5baedf32edd16159653b10b5c90d6d0a83768111eff7cee15eb4ae13",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/d791ba50f0c5ee93befaaeb44b7fa962fbd03b50e92f131ebe216cd0f83b8ac9.mp3",
+        "sha256": "d791ba50f0c5ee93befaaeb44b7fa962fbd03b50e92f131ebe216cd0f83b8ac9",
+        "durationSec": 12.008,
+        "audioFrames": 361,
+        "pauseBefore": 6,
+        "pauseAfter": 4,
+        "frames": 381,
+        "suggestedSfx": "flashback"
+      },
+      "b40": {
+        "scene": "S07",
+        "quoteSha256": "5ddbbd38a875bda5da1e3f69479faa3daf81e05a3c259e5679e6c3621630fd32",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/a41b2b1e29bb758aaf880977d5d634c56f1f2b8a8245a0cfee7f3287f490060c.mp3",
+        "sha256": "a41b2b1e29bb758aaf880977d5d634c56f1f2b8a8245a0cfee7f3287f490060c",
+        "durationSec": 6.338667,
+        "audioFrames": 191,
+        "pauseBefore": 0,
+        "pauseAfter": 4,
+        "frames": 205
+      },
+      "b41": {
+        "scene": "S07",
+        "quoteSha256": "95ba71a9f64cdabb69618cd0b86e675955ca871926d021f5e91dc1a5728780f6",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/538d271bfdc369c9f3638691652d4290b70c2eb40f0b990496e395c3a8fd6135.mp3",
+        "sha256": "538d271bfdc369c9f3638691652d4290b70c2eb40f0b990496e395c3a8fd6135",
+        "durationSec": 8.784,
+        "audioFrames": 264,
+        "pauseBefore": 0,
+        "pauseAfter": 4,
+        "frames": 278
+      },
+      "b42": {
+        "scene": "S07",
+        "quoteSha256": "ce2efcb13cd781c23fbf44884fd3a2200d05e6641420cd6c206eabf20990866e",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/70088ed3679aaba7d535640e029c09aee63c0419cfc054854b1d51d7dbd3c582.mp3",
+        "sha256": "70088ed3679aaba7d535640e029c09aee63c0419cfc054854b1d51d7dbd3c582",
+        "durationSec": 8.272,
+        "audioFrames": 249,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 259,
+        "suggestedSfx": "chakra-aura"
+      },
+      "b43": {
+        "scene": "S07",
+        "quoteSha256": "40e44dc689876b2f5bee72b88cc75b8d866d8e6235d7adead37b4bf52da5466d",
+        "voiceId": "voice.capcut.mai.v1",
+        "speed": 1.5,
+        "publicPath": "audio/c466f4d959141de49c425a1231ac3cf86a2f1deac9b2237828ad9255c3cd45c7.mp3",
+        "sha256": "c466f4d959141de49c425a1231ac3cf86a2f1deac9b2237828ad9255c3cd45c7",
+        "durationSec": 4.546667,
+        "audioFrames": 137,
+        "pauseBefore": 0,
+        "pauseAfter": 0,
+        "frames": 147
+      }
+    },
+    "scenes": {
+      "S01": {
+        "frames": 1990,
+        "seconds": 66.3,
+        "bgm": "tension",
+        "ambience": "ambience-rain",
+        "suggested": true
+      },
+      "S02": {
+        "frames": 1111,
+        "seconds": 37,
+        "bgm": "tension",
+        "ambience": "ambience-water",
+        "suggested": true
+      },
+      "S03": {
+        "frames": 1158,
+        "seconds": 38.6,
+        "bgm": "story",
+        "ambience": "ambience-water",
+        "suggested": true
+      },
+      "S04": {
+        "frames": 1188,
+        "seconds": 39.6,
+        "bgm": "story",
+        "ambience": "ambience-forest",
+        "suggested": true
+      },
+      "S05": {
+        "frames": 1372,
+        "seconds": 45.7,
+        "bgm": "story",
+        "suggested": true
+      },
+      "S06": {
+        "frames": 1096,
+        "seconds": 36.5,
+        "bgm": "tension",
+        "ambience": "ambience-tavern",
+        "suggested": true
+      },
+      "S07": {
+        "frames": 1270,
+        "seconds": 42.3,
+        "bgm": "tension",
+        "suggested": true
+      }
+    }
+  },
+  "seriesBible": {
+    "version": 1,
+    "series": "naruto-hac-hoa",
+    "propKeywords": {
+      "necklace": [
+        "day chuyen",
+        "vong co"
+      ],
+      "frogWallet": [
+        "vi coc",
+        "chiec vi",
+        "vi tien"
+      ],
+      "frogWalletOpen": [
+        "vi coc",
+        "chiec vi",
+        "vi tien"
+      ],
+      "diceTable": [
+        "xuc xac",
+        "song bac",
+        "ban cuoc",
+        "ca cuoc",
+        "van cuoc"
+      ],
+      "daiBaoTu": [
+        "dai bao tu",
+        "ba mat giong nhau",
+        "ba vien sau",
+        "xuc xac"
+      ],
+      "diceSix": [
+        "xuc xac",
+        "mat sau"
+      ],
+      "ryoCash": [
+        "ryo",
+        "dong tien",
+        "tien cuoc",
+        "cua no",
+        "tra no",
+        "thang lien"
+      ],
+      "sealGate": [
+        "cuu vi",
+        "phong an"
+      ]
+    },
+    "audioPolicy": {
+      "mode": "voice-sfx-only",
+      "sinceEpisode": "ep04",
+      "note": "Từ tập 4: chỉ giọng kể + hiệu ứng theo hành động; bỏ trống bgm/ambience (tiếng nền gây ồn). Nhạc action chỉ dùng phần trước giây 21."
+    },
+    "forbiddenSfx": [
+      "ninja-run"
+    ],
+    "forbiddenSfxNotes": {
+      "ninja-run": "bản thu lẫn giai điệu sáo, nghe như meme — dùng whoosh, bush-rustle hoặc cloth-rustle"
+    },
+    "characterRules": {
+      "naruto": "Không băng trán từ khi rời Jiraiya (naruto; hồi ức trước đó dùng narutoLeaf). Tập 3 chỉ ĐẶT may áo đen xoáy nước, vẫn mặc áo đỏ rách; mặc áo đen từ đầu tập 5.",
+      "shino": "Luôn đeo kính mọi cut mọi tập (mặt 眼镜装酷). Đàn bọ dùng swarm chấm đen chuyển động, không ảnh tĩnh; cú toàn có đồng đội dùng layer: behind.",
+      "nagato": "Dùng nhân vật 长门, không dùng Pain (Yahiko)."
+    },
+    "rules": [
+      "Đối thoại với Cửu Vĩ đặt trong không gian phong ấn 3/4 (lồng cố định, ba trạng thái cửa).",
+      "Sharingan gắn lên một bên mắt Obito/Kakashi, không lên trán.",
+      "Lời Kushina giữ nguyên văn: \"Nhớ ăn no, nhớ mặc ấm, đừng để đau ốm\".",
+      "ambience-village là bản thu chợ đông người, không dùng cho làng yên tĩnh."
+    ]
+  },
+  "guardAtFreeze": {
+    "errors": [],
+    "warnings": [
+      "[B8] chưa có scenes/S01.storyboard.json (Chặng 3.5 Silent Test) — chạy --storyboard=S01 để phác thảo trước khi viết JSON",
+      "beat b4[1]: dài 3.8s (> 3.5s) mà không có camera/chuyển động/faceSteps — dễ thành slideshow",
+      "beat b6[1]: dài 5.1s (> 3.5s) mà không có camera/chuyển động/faceSteps — dễ thành slideshow",
+      "beat b3[0]: [D2] camera lại đẩy vào như cut trước cùng bối cảnh — dễ thành zoom lặp; nối ngược chiều hoặc để \"off\""
+    ]
+  }
+}

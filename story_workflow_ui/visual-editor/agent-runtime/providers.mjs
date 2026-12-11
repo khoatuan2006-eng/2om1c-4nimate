@@ -1,5 +1,60 @@
-// Pluggable LLM + Vision provider adapters (Gemini, OpenAI-compatible, Mock) using Node built-in fetch.
-import { fail } from '../pipeline/common.mjs';
+// Pluggable LLM + Vision provider adapters (Gemini, OpenAI-compatible, Mock) with Model Routing and Patch Mode.
+// Caching: no explicit cache API is used. The director system instruction = fixed rules + the static ontology guide,
+// byte-identical across scenes, so provider-side implicit prefix caching (Gemini 2.5 / OpenAI) can apply.
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { fail, fetchWithRetry } from '../pipeline/common.mjs';
+import { structureGuardMessages } from '../pipeline/structured-errors.mjs';
+import { compactSchema, directorPatchSchema, geminiSchemaConfig, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema, SCHEMA_LEVELS } from './output-schemas.mjs';
+
+/** Pick the response schema for a director call: full-scene schema, or its PATCH variant on repair rounds. */
+export function directorSchemaFor(input, isRepair) {
+  if (!input?.outputSchema) return null;
+  return isRepair ? (input.patchSchema ?? directorPatchSchema(input.outputSchema)) : input.outputSchema;
+}
+
+/** Send with a response schema while the provider accepts it. If the API rejects the schema itself (HTTP 400,
+ *  e.g. Gemini "too many states"), step down the compactSchema ladder for that kind of schema and resend; the level
+ *  that worked is remembered for later calls. Only when even the lightest level is refused does that kind go
+ *  schema-less ('fallback'). Rejections cost no tokens. Returns the call result + `structured` + `schemaLevel`. */
+async function sendWithSchema(state, schema, send, kind = 'default') {
+  if (!schema || !state.enabled || (state.levels?.[kind] ?? 0) >= SCHEMA_LEVELS) return { ...(await send(null)), structured: 'off', schemaLevel: null };
+  state.levels ??= {};
+  for (let level = state.levels[kind] ?? 0; level < SCHEMA_LEVELS; level++) {
+    try {
+      const out = await send(compactSchema(schema, level));
+      state.levels[kind] = level;
+      return { ...out, structured: 'schema', schemaLevel: level };
+    } catch (err) {
+      if (err?.code !== 'SCHEMA_REJECTED') throw err;
+      state.rejection = err.message;
+    }
+  }
+  state.levels[kind] = SCHEMA_LEVELS;
+  return { ...(await send(null)), structured: 'fallback', schemaLevel: null };
+}
+
+export const DIRECTOR_SYSTEM_PROMPT = [
+  'Bạn là Đạo diễn hình ảnh Studio 3022. Chỉ trả về DUY NHẤT một JSON object hợp lệ.',
+  'Quy tắc bất biến:',
+  '- Giữ nguyên version, scene, planId, beats[].ref; không tự gõ quote/frames/id trong beat; không dùng repeat/repeats/loop.',
+  '- Mọi cut bắt buộc có _intent >= 8 ký tự riêng biệt; giữ persistStage:true, flatCamera:true, lockedStage:true.',
+  '- Nếu nhận chế độ PATCH, chỉ trả JSON tối giản {"sceneSet"?:{...},"patches":[{"ref":"b1","cutIndex":0,"set":{...},"remove"?:[...]}]} thay vì viết lại toàn bộ file.',
+].join('\n');
+
+export const REVIEWER_SYSTEM_PROMPT = [
+  'Bạn là Reviewer Thị giác Độc lập (Luật A4 — KHÔNG phải đạo diễn cảnh).',
+  'Đối chiếu ảnh board Tier-2 đính kèm với Review Packet và trả về DUY NHẤT một JSON object:',
+  '{"version":1,"scene":"<sceneKey>","documentRevision":<int>,"reviewer":"vision-reviewer","verdict":"pass"|"revise","checklist":[bool,bool,bool,bool],"defects":[{"cutId":"b1.1","ruleId":"C4","severity":"blocker"|"major"|"minor","observed":">=6 chars","fixHint":">=6 chars"}]}',
+  'Nếu còn blocker hoặc checklist có false, bắt buộc verdict="revise" và liệt kê đủ defects[]. Không đặt reviewer="director".',
+].join('\n');
+
+/** Director system instruction: fixed rules + optional static guide (rules §3 + ontology menu §3b). */
+export const directorSystemPrompt = ({ systemGuide } = {}) => systemGuide ? `${DIRECTOR_SYSTEM_PROMPT}
+
+# Hướng dẫn cố định (giống nhau cho mọi cảnh)
+${systemGuide}` : DIRECTOR_SYSTEM_PROMPT;
 
 /** Parse JSON from plain or ```json fenced LLM output. */
 export function extractJsonObject(text) {
@@ -18,88 +73,293 @@ export function extractJsonObject(text) {
   }
 }
 
+/** Strip read-only helper notes (`_quote`, `_durationSec`, `_speechNote`) while preserving `_intent` for compact prompts. */
+export function compactDirectionForPrompt(direction) {
+  if (!direction || typeof direction !== 'object') return direction;
+  const { _note, ...rest } = direction;
+  return {
+    ...rest,
+    ...(Array.isArray(direction.beats) ? {
+      beats: direction.beats.map(({ _quote, _durationSec, _speechNote, ...beat }) => beat),
+    } : {}),
+  };
+}
+
+/** Strip redundant fields (stats detail, board paths, checklist/rubric which go in their own prompt blocks) before the Vision Reviewer. */
+export function compactPacketForPrompt(packet) {
+  if (!packet || typeof packet !== 'object') return packet;
+  const { checklist, rubric, boards, pixelFindings, stats, ...rest } = packet;
+  const compactStats = stats ? { durationFrames: stats.durationFrames, beats: stats.beats, cuts: stats.cuts } : undefined;
+  return { ...rest, ...(compactStats ? { stats: compactStats } : {}) };
+}
+
+/** Apply minimal `{ sceneSet, patches }` onto `direction`, with safe full-object fallback if LLM returned a full `beats[]` doc. */
+export function applyDirectionPatches(direction, payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return direction;
+  if (Array.isArray(payload.beats) && !Array.isArray(payload.patches)) return payload;
+
+  const next = structuredClone(direction ?? {});
+  if (payload.sceneSet && typeof payload.sceneSet === 'object' && !Array.isArray(payload.sceneSet)) {
+    Object.assign(next, payload.sceneSet);
+  }
+  for (const p of payload.patches ?? []) {
+    if (!p || typeof p !== 'object') continue;
+    const beat = (next.beats ?? []).find(b => b.ref === p.ref);
+    if (!beat) continue;
+    const target = p.cutIndex !== undefined && Array.isArray(beat.cuts) ? beat.cuts[p.cutIndex] : beat;
+    if (!target || typeof target !== 'object') continue;
+    if (p.set && typeof p.set === 'object' && !Array.isArray(p.set)) Object.assign(target, p.set);
+    for (const k of p.remove ?? []) delete target[k];
+  }
+  return next;
+}
+
 export function buildDirectorPrompt({ briefMarkdown, currentDirection, guardErrors = [] }) {
   const parts = [
-    'Bạn là Đạo diễn hình ảnh Studio 3022. Nhiệm vụ: trả về DUY NHẤT một JSON object hợp lệ theo đúng mẫu `scenes/<sceneId>.json` trong hồ sơ.',
-    '- Giữ nguyên `version`, `scene`, `planId`, `beats[].ref` và mọi nguyên tắc Auto-Guard (`_intent` riêng >= 8 ký tự cho mọi cut, `persistStage: true`, `flatCamera: true`, `lockedStage: true`, không `repeat/loop`, không tự gõ `quote`/`frames`).',
-    '- Nếu Mục `0. Phản hồi từ Reviewer Độc lập` có lỗi, ưu tiên sửa triệt để đúng từng `cutId`.',
-    '',
-    '=== HỒ SƠ ĐẠO DIỄN ===',
+    'Xuất JSON đầy đủ cho scenes/<sceneId>.json theo hồ sơ sau:',
     briefMarkdown,
   ];
   if (currentDirection) {
-    parts.push('', '=== BẢN NHÁP / ĐẠO DIỄN HIỆN TẠI ===', JSON.stringify(currentDirection, null, 2));
+    parts.push('', 'CURRENT_JSON:' + JSON.stringify(compactDirectionForPrompt(currentDirection)));
   }
   if (guardErrors.length) {
-    parts.push('', '=== LỖI AUTO-GUARD CẦN SỬA NGAY ===', ...guardErrors.map(e => `- ${e}`));
+    parts.push('', 'GUARD_ERRORS:' + JSON.stringify(structureGuardMessages(guardErrors)));
   }
   return parts.join('\n');
 }
 
-export function buildReviewerPrompt({ packet }) {
-  return [
-    'Bạn là Reviewer Thị giác Độc lập (Luật A4 — KHÔNG phải đạo diễn cảnh).',
-    'Hãy đối chiếu các ảnh board Tier-2 đính kèm với bảng cut trong Review Packet dưới đây và trả về DUY NHẤT một JSON object theo schema `scenes/<key>.review.json`:',
-    '{',
-    '  "version": 1,',
-    `  "scene": ${JSON.stringify(packet.sceneKey ?? packet.sceneId)},`,
-    `  "documentRevision": ${Number(packet.documentRevision ?? 0)},`,
-    '  "reviewer": "vision-reviewer",',
-    '  "verdict": "pass" | "revise",',
-    '  "checklist": [boolean, boolean, boolean, boolean],',
-    '  "defects": [ { "cutId": "b1.1", "ruleId": "C4", "severity": "blocker"|"major"|"minor", "observed": ">=6 chars", "fixHint": ">=6 chars" } ]',
-    '}',
-    '- Nếu còn bất kỳ lỗi blocker hoặc checklist có mục false, BẮT BUỘC đặt `verdict: "revise"` và liệt kê đầy đủ trong `defects[]`.',
-    '- KHÔNG ghi `"reviewer": "director"` hoặc tự duyệt.',
-    '',
-    '=== REVIEW PACKET ===',
-    JSON.stringify(packet, null, 2),
-  ].join('\n');
+/** Where every cast member stands, beat by beat and cut by cut (path → at), in the guard's own path notation.
+ *  Repairs of axis/jump errors need the whole track: patching one beat in isolation moves the jump to its neighbour. */
+export function actorPositionTrack(direction) {
+  const track = {};
+  const visit = (node, path) => {
+    for (const a of node?.actors ?? []) if (a?.who) (track[a.who] ??= []).push(`${path}=${a.at === undefined ? '(giữ)' : typeof a.at === 'string' ? a.at : Math.round(a.at)}`);
+  };
+  for (const beat of direction?.beats ?? []) {
+    visit(beat, beat.ref);
+    (beat.cuts ?? []).forEach((cut, i) => visit(cut, `${beat.ref}[${i}]`));
+  }
+  return Object.fromEntries(Object.entries(track).map(([who, steps]) => [who, steps.join(' → ')]));
 }
 
-export function createGeminiProvider({ apiKey = process.env.GEMINI_API_KEY, model = 'gemini-2.5-pro', fetchImpl = globalThis.fetch } = {}) {
-  if (!apiKey) fail('Thiếu GEMINI_API_KEY cho provider "gemini"', { code: 'MISSING_API_KEY' });
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+export const REPAIR_RULES = [
+  'Luật PATCH:',
+  '- Trả ÍT NHẤT một patch cho mỗi lỗi trong GUARD_ERRORS; patches rỗng bị coi là thất bại.',
+  '- Không làm hỏng chỗ đang đúng: chỉ set các trường cần đổi, giữ nguyên phần còn lại.',
+  '- Lỗi "nhảy vị trí"/trục: xem ACTOR_POSITIONS. Chọn MỘT vị trí cho nhân vật trong cả bối cảnh, rồi ở mọi beat/cut sau lần xuất hiện đầu đặt actors[].at = "keep" (hoặc đúng cùng giá trị đó). Muốn đổi chỗ thì phải kèm motion di chuyển (step-in, dash-*, run-*, slide-in-*).',
+  '- Sửa actors trong một beat/cut thì gửi lại CẢ mảng actors của beat/cut đó (set thay cả mảng).',
+  '- Lỗi Studio "pose … không có trong …": thay bằng một pose có thật trong danh sách "Có:" đi kèm lỗi.',
+].join('\n');
 
-  async function callGemini(parts) {
-    const t0 = Date.now();
-    const res = await fetchImpl(endpoint, {
+/** Pose/face names each cast member in the direction may use (the casting lock's curated palettes). */
+export function castPalettes(direction, castingLock) {
+  const who = new Set();
+  const visit = n => (n?.actors ?? []).forEach(a => a?.who && who.add(a.who));
+  for (const b of direction?.beats ?? []) { visit(b); (b.cuts ?? []).forEach(visit); }
+  const names = p => Object.entries(p ?? {}).map(([k, v]) => (k === v ? k : `${k}=${v}`));
+  return Object.fromEntries([...who].filter(w => castingLock?.cast?.[w]).map(w => {
+    const c = castingLock.cast[w];
+    return [w, { pose: names(c.posePalette), ...(c.omitFace ? { face: 'KHÔNG gán face' } : { face: names(c.facePalette) }) }];
+  }));
+}
+
+export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], reviewDefects = [], palettes = null }) {
+  const parts = [
+    'CHẾ ĐỘ PATCH: chỉ sửa đúng phần lỗi bên dưới và trả JSON {"sceneSet"?:{...},"patches":[{"ref":"b1","cutIndex":0,"set":{...},"remove"?:[...]}]}.',
+    REPAIR_RULES,
+    'CURRENT_JSON:' + JSON.stringify(compactDirectionForPrompt(currentDirection)),
+    'ACTOR_POSITIONS (đường dẫn=at, theo thứ tự thời gian):' + JSON.stringify(actorPositionTrack(currentDirection)),
+  ];
+  if (palettes && Object.keys(palettes).length) parts.push('POSE_FACE_PALETTE (CHỈ dùng tên có ở đây, hoặc trong danh sách "Có:" của lỗi Studio; KHÔNG tự đặt tên pose/face mới — nếu không có pose khớp lời kể thì chọn pose gần nhất):' + JSON.stringify(palettes));
+  if (guardErrors.length) parts.push('GUARD_ERRORS:' + JSON.stringify(structureGuardMessages(guardErrors)));
+  if (reviewDefects.length) parts.push('REVIEW_DEFECTS:' + JSON.stringify(reviewDefects));
+  return parts.join('\n');
+}
+
+/** Reviewer prompt: numbered checklist (answer checklist[i] for item i), frame rubric from the ontology,
+ *  pixel-check findings, per-cut image order, and the validator errors of the previous attempt if any. */
+export function buildReviewerPrompt({ packet, boardImages = [], validationErrors = [] }) {
+  const parts = [];
+  const checklist = packet?.checklist ?? [];
+  if (checklist.length) parts.push('CHECKLIST (trả checklist[i] = true/false theo đúng thứ tự):\n' + checklist.map((c, i) => `${i}. ${c}`).join('\n'));
+  if (packet?.rubric?.length) parts.push('RUBRIC (mã luật đo từ khung hình — dùng làm ruleId của defects):\n' + packet.rubric.map(r => `- [${r.code}] ${r.title}`).join('\n'));
+  if (packet?.pixelFindings?.length) parts.push('PIXEL_FINDINGS (kiểm máy, cần xác nhận bằng mắt):' + JSON.stringify(packet.pixelFindings));
+  const labelled = boardImages.filter(img => img.cutId);
+  if (labelled.length) parts.push('IMAGES (theo thứ tự đính kèm): ' + labelled.map((img, i) => `#${i + 1}=${img.cutId}`).join(', '));
+  if (validationErrors.length) parts.push('PREVIOUS_REVIEW_INVALID (sửa các lỗi này trong JSON mới):' + JSON.stringify(validationErrors));
+  parts.push('REVIEW_PACKET:' + JSON.stringify(compactPacketForPrompt(packet)));
+  return parts.join('\n\n');
+}
+
+/** Default location of extra Gemini keys (one per line, `#` comments). Outside the repo on purpose. */
+export const GEMINI_KEYS_FILE = join(homedir(), '.doyin', 'gemini-keys.txt');
+
+/** Gemini keys in priority order: GEMINI_API_KEYS (comma/newline list), the keys file, then GEMINI_API_KEY. Deduplicated. */
+export function loadGeminiKeys({ env = process.env, file = env.DOYIN_GEMINI_KEYS_FILE ?? GEMINI_KEYS_FILE } = {}) {
+  const split = text => String(text ?? '').split(/[\s,]+/).map(k => k.trim()).filter(k => k && !k.startsWith('#'));
+  const fromFile = file && existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\n/).filter(l => !l.trim().startsWith('#')).join('\n') : '';
+  return [...new Set([...split(env.GEMINI_API_KEYS), ...split(fromFile), ...split(env.GEMINI_API_KEY)])];
+}
+
+/** Key pool: sticks to one key, moves on when that key is rate-limited/quota-exhausted (429) or rejected (400 key/401/403).
+ *  A failed key is parked for the rest of the run (`cooldownMs` for 429, forever for an invalid key). Never exposes keys. */
+export function createKeyPool(keys, { now = Date.now, cooldownMs = 60_000, deadKeys = new Set() } = {}) {
+  // `deadKeys` can be shared between pools so an invalid key is dropped for every model at once
+  const state = keys.map((k) => ({ until: 0, get dead() { return deadKeys.has(k); }, set dead(v) { if (v) deadKeys.add(k); } }));
+  let current = 0;
+  const usable = i => !state[i].dead && state[i].until <= now();
+  return {
+    size: keys.length,
+    get index() { return current; },
+    /** Next usable key starting from the current one, or null when every key is parked. */
+    pick() {
+      for (let step = 0; step < keys.length; step++) {
+        const i = (current + step) % keys.length;
+        if (usable(i)) { current = i; return { key: keys[i], index: i }; }
+      }
+      return null;
+    },
+    park(index, { invalid = false } = {}) {
+      if (invalid) state[index].dead = true; else state[index].until = now() + cooldownMs;
+      current = (index + 1) % keys.length;
+    },
+    status: () => state.map((s, i) => ({ index: i, dead: s.dead, coolingDown: !s.dead && s.until > now() })),
+  };
+}
+
+const INVALID_KEY_RE = /API[_ ]KEY[_ ]INVALID|API key not valid|PERMISSION_DENIED|API key expired/i;
+
+export function createGeminiProvider({
+  apiKey,
+  apiKeys,
+  model = 'gemini-pro-latest',
+  repairModel = 'gemini-flash-latest',
+  reviewerModel = 'gemini-flash-latest',
+  // tried in order when a model is overloaded (503), retired (404) or out of quota on every key
+  fallbackModels = ['gemini-3.5-flash', 'gemini-flash-lite-latest'],
+  fetchImpl = globalThis.fetch,
+  retry = {},
+  structuredOutput = true,
+  keyCooldownMs = 60_000,
+  // when every model is overloaded (503 / dropped connection) wait and try the whole chain again
+  overloadWaitsMs = [30_000, 60_000],
+  sleep = ms => new Promise(r => setTimeout(r, ms)),
+} = {}) {
+  const schemaState = { enabled: Boolean(structuredOutput), rejection: null };
+  const keys = apiKeys?.length ? [...new Set(apiKeys)] : apiKey ? [apiKey] : loadGeminiKeys();
+  if (!keys.length) fail('Thiếu GEMINI_API_KEY (hoặc GEMINI_API_KEYS / ~/.doyin/gemini-keys.txt) cho provider "gemini"', { code: 'MISSING_API_KEY' });
+  // Gemini quotas are per model: one key pool per model, invalid keys shared across them
+  const deadKeys = new Set();
+  const pools = new Map();
+  const poolFor = m => { if (!pools.has(m)) pools.set(m, createKeyPool(keys, { cooldownMs: keyCooldownMs, deadKeys })); return pools.get(m); };
+  // 429 is handled by switching keys, not by waiting on the same key
+  const retryStatuses = new Set([408, 500, 502, 504, ...(retry.retryStatuses ?? [503])]);
+
+  async function callOnce({ activeModel, systemPrompt, parts, schema, key }) {
+    // key in the x-goog-api-key header (never in the URL, which ends up in logs/proxies)
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent`;
+    let attempts = 0;
+    const res = await fetchWithRetry(fetchImpl, endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.3, ...geminiSchemaConfig(schema) },
       }),
+    }, { attempts: 2, timeoutMs: 180_000, ...retry, retryStatuses, onRetry: () => { attempts++; } });
+    const data = await res.json().catch(() => ({}));
+    return { res, data, attempts: attempts + 1 };
+  }
+
+  async function callGemini({ activeModel, systemPrompt, parts, schema = null }) {
+    const t0 = Date.now();
+    const models = [activeModel, ...fallbackModels.filter(m => m !== activeModel)];
+    const tried = [];
+    let attempts = 0;
+    for (let wave = 0; ; wave++) {
+    const waveStart = tried.length;
+    for (const m of models) {
+      const pool = poolFor(m);
+      let entry;
+      while ((entry = pool.pick())) {
+        let once;
+        try {
+          once = await callOnce({ activeModel: m, systemPrompt, parts, schema, key: entry.key });
+        } catch (err) {
+          // an overloaded model often shows up as a timeout / dropped connection rather than a 503: try the next model
+          if (err?.code !== 'PROVIDER_NETWORK') throw err;
+          attempts += 1;
+          tried.push({ model: m, keyIndex: entry.index, status: 'network' });
+          break;
+        }
+        const { res, data, attempts: n } = once;
+        attempts += n;
+        const message = data?.error?.message ?? (res.ok ? '' : JSON.stringify(data).slice(0, 200));
+        if (res.ok) {
+          const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
+          const usageMeta = data?.usageMetadata ?? {};
+          return {
+            json: extractJsonObject(text),
+            usage: {
+              inputTokens: usageMeta.promptTokenCount ?? 0,
+              outputTokens: usageMeta.candidatesTokenCount ?? 0,
+              cachedInputTokens: usageMeta.cachedContentTokenCount ?? 0,
+              thoughtsTokens: usageMeta.thoughtsTokenCount ?? 0, // billed as output, not included in candidatesTokenCount
+            },
+            durationMs: Date.now() - t0,
+            attempts,
+            model: m,
+            keyIndex: entry.index,
+            fallbackFrom: m !== activeModel ? activeModel : null,
+            tried,
+          };
+        }
+        tried.push({ model: m, keyIndex: entry.index, status: res.status });
+        if (schema && isSchemaRejection(res.status, message)) fail(`Gemini HTTP ${res.status}: ${message}`, { code: 'SCHEMA_REJECTED' });
+        if (res.status === 429) { pool.park(entry.index); continue; }                                    // next key
+        if ([401, 403].includes(res.status) || (res.status === 400 && INVALID_KEY_RE.test(message))) { pool.park(entry.index, { invalid: true }); continue; }
+        if ([404, 503].includes(res.status)) break;                                                        // next model
+        fail(`Gemini HTTP ${res.status}: ${message}`, { code: 'PROVIDER_HTTP', details: { model: m, keyIndex: entry.index } });
+      }
+      if (keys.every(k => deadKeys.has(k))) break; // no valid key left at all
+    }
+    const wavesTried = tried.slice(waveStart);
+    const overloaded = wavesTried.length && wavesTried.every(t => t.status === 503 || t.status === 'network');
+    if (!overloaded || wave >= overloadWaitsMs.length) break;
+    tried.push({ model: '*', keyIndex: -1, status: `wait${Math.round(overloadWaitsMs[wave] / 1000)}s` });
+    await sleep(overloadWaitsMs[wave]);
+    }
+    const last = [...tried].reverse().find(t => t.model !== '*');
+    fail(`Gemini: hết đường gọi (${tried.map(t => `${t.model}#k${t.keyIndex}→${t.status}`).join(', ') || 'không còn key dùng được'})`, {
+      code: last?.status === 429 || !last ? 'PROVIDER_QUOTA' : last.status === 'network' ? 'PROVIDER_NETWORK' : 'PROVIDER_HTTP', details: { tried, keys: poolFor(activeModel).status() },
     });
-    const data = await res.json();
-    if (!res.ok) fail(`Gemini HTTP ${res.status}: ${data?.error?.message ?? JSON.stringify(data).slice(0, 200)}`, { code: 'PROVIDER_HTTP' });
-    const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
-    const usageMeta = data?.usageMetadata ?? {};
-    return {
-      json: extractJsonObject(text),
-      usage: { inputTokens: usageMeta.promptTokenCount ?? 0, outputTokens: usageMeta.candidatesTokenCount ?? 0 },
-      durationMs: Date.now() - t0,
-      model,
-    };
   }
 
   return {
     name: 'gemini',
     model,
+    repairModel,
+    reviewerModel,
     async directScene(input) {
-      const res = await callGemini([{ text: buildDirectorPrompt(input) }]);
-      return { direction: res.json, usage: res.usage, durationMs: res.durationMs, model: res.model };
+      const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
+      const activeModel = isRepair ? repairModel : model;
+      const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }], schema }), isRepair ? 'patch' : 'director');
+      const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
+      return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
     },
-    async reviewScene({ packet, boardImages = [] }) {
-      const parts = [{ text: buildReviewerPrompt({ packet }) }];
+    async reviewScene({ packet, boardImages = [], validationErrors = [] }) {
+      const parts = [{ text: buildReviewerPrompt({ packet, boardImages, validationErrors }) }];
       for (const img of boardImages) {
         parts.push({ inlineData: { mimeType: img.mimeType ?? 'image/jpeg', data: img.base64 } });
       }
-      const res = await callGemini(parts);
+      const res = await sendWithSchema(schemaState, reviewerOutputSchema({ sceneKey: packet?.sceneKey ?? packet?.sceneId, documentRevision: packet?.documentRevision }), schema => callGemini({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, parts, schema }), 'reviewer');
       const review = res.json;
-      if (!review.reviewer) review.reviewer = `vision-reviewer:${model}`;
-      return { review, usage: res.usage, durationMs: res.durationMs, model: res.model };
+      if (!review.reviewer) review.reviewer = `vision-reviewer:${res.model ?? reviewerModel}`;
+      return { review, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
     },
+    keyStatus: (m = model) => poolFor(m).status(),
   };
 }
 
@@ -107,51 +367,76 @@ export function createOpenAICompatibleProvider({
   apiKey = process.env.OPENAI_API_KEY,
   baseUrl = process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1',
   model = 'gpt-4.1',
+  repairModel = 'gpt-4.1-mini',
+  reviewerModel = 'gpt-4.1-mini',
   fetchImpl = globalThis.fetch,
+  retry = {},
+  structuredOutput = true,
 } = {}) {
+  const schemaState = { enabled: Boolean(structuredOutput), rejection: null };
   if (!apiKey) fail('Thiếu OPENAI_API_KEY cho provider "openai"', { code: 'MISSING_API_KEY' });
   const endpoint = `${String(baseUrl).replace(/\/$/, '')}/chat/completions`;
 
-  async function callChat(content) {
+  async function callChat({ activeModel, systemPrompt, content, schema = null, strict = false }) {
     const t0 = Date.now();
-    const res = await fetchImpl(endpoint, {
+    let attempts = 0;
+    const res = await fetchWithRetry(fetchImpl, endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model,
-        response_format: { type: 'json_object' },
+        model: activeModel,
+        response_format: openAIResponseFormat(schema, { strict }),
         temperature: 0.3,
-        messages: [{ role: 'user', content }],
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content },
+        ],
       }),
-    });
+    }, { ...retry, onRetry: () => { attempts++; } });
     const data = await res.json();
-    if (!res.ok) fail(`OpenAI-compatible HTTP ${res.status}: ${data?.error?.message ?? JSON.stringify(data).slice(0, 200)}`, { code: 'PROVIDER_HTTP' });
+    if (!res.ok) {
+      const message = data?.error?.message ?? JSON.stringify(data).slice(0, 200);
+      fail(`OpenAI-compatible HTTP ${res.status}: ${message}`, { code: schema && isSchemaRejection(res.status, message) ? 'SCHEMA_REJECTED' : 'PROVIDER_HTTP' });
+    }
     const text = data?.choices?.[0]?.message?.content ?? '';
     const usage = data?.usage ?? {};
     return {
       json: extractJsonObject(text),
-      usage: { inputTokens: usage.prompt_tokens ?? 0, outputTokens: usage.completion_tokens ?? 0 },
+      usage: {
+        inputTokens: usage.prompt_tokens ?? 0,
+        outputTokens: usage.completion_tokens ?? 0, // already includes reasoning tokens
+        cachedInputTokens: usage.prompt_tokens_details?.cached_tokens ?? 0,
+        thoughtsTokens: 0,
+      },
       durationMs: Date.now() - t0,
-      model,
+      attempts: attempts + 1,
+      model: activeModel,
     };
   }
 
   return {
     name: 'openai',
     model,
+    repairModel,
+    reviewerModel,
     async directScene(input) {
-      const res = await callChat([{ type: 'text', text: buildDirectorPrompt(input) }]);
-      return { direction: res.json, usage: res.usage, durationMs: res.durationMs, model: res.model };
+      const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
+      const activeModel = isRepair ? repairModel : model;
+      const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
+      // director schema keeps rare effect fields open and keys optional, so it cannot use strict mode
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }], schema }), isRepair ? 'patch' : 'director');
+      const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
+      return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
     },
-    async reviewScene({ packet, boardImages = [] }) {
-      const content = [{ type: 'text', text: buildReviewerPrompt({ packet }) }];
+    async reviewScene({ packet, boardImages = [], validationErrors = [] }) {
+      const content = [{ type: 'text', text: buildReviewerPrompt({ packet, boardImages, validationErrors }) }];
       for (const img of boardImages) {
         content.push({ type: 'image_url', image_url: { url: `data:${img.mimeType ?? 'image/jpeg'};base64,${img.base64}` } });
       }
-      const res = await callChat(content);
+      const res = await sendWithSchema(schemaState, reviewerOutputSchema({ sceneKey: packet?.sceneKey ?? packet?.sceneId, documentRevision: packet?.documentRevision }), schema => callChat({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, content, schema, strict: true }), 'reviewer');
       const review = res.json;
-      if (!review.reviewer) review.reviewer = `vision-reviewer:${model}`;
-      return { review, usage: res.usage, durationMs: res.durationMs, model: res.model };
+      if (!review.reviewer) review.reviewer = `vision-reviewer:${reviewerModel}`;
+      return { review, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
     },
   };
 }
@@ -193,12 +478,47 @@ export function createMockProvider({ onDirect, onReview, model = 'mock-agent' } 
   };
 }
 
-export function resolveProvider({ provider = 'mock', apiKey, baseUrl, model, fetchImpl } = {}) {
+export function resolveProvider({
+  provider = 'mock',
+  apiKey,
+  baseUrl,
+  model,
+  directorModel,
+  repairModel,
+  reviewerModel,
+  fetchImpl,
+  retry,
+  structuredOutput,
+  apiKeys,
+  fallbackModels,
+} = {}) {
   const key = String(provider).toLowerCase();
-  if (key === 'mock') return createMockProvider({ ...(model ? { model } : {}) });
-  if (key === 'gemini') return createGeminiProvider({ apiKey, ...(model ? { model } : {}), fetchImpl });
+  const dirM = directorModel ?? model;
+  if (key === 'mock') return createMockProvider({ ...(dirM ? { model: dirM } : {}) });
+  if (key === 'gemini') {
+    return createGeminiProvider({
+      apiKey,
+      ...(apiKeys?.length ? { apiKeys } : {}),
+      ...(fallbackModels ? { fallbackModels } : {}),
+      ...(dirM ? { model: dirM } : {}),
+      ...(repairModel ? { repairModel } : {}),
+      ...(reviewerModel ? { reviewerModel } : {}),
+      fetchImpl,
+      ...(retry ? { retry } : {}),
+      ...(structuredOutput !== undefined ? { structuredOutput } : {}),
+    });
+  }
   if (key === 'openai' || key === 'openai-compatible') {
-    return createOpenAICompatibleProvider({ apiKey, baseUrl, ...(model ? { model } : {}), fetchImpl });
+    return createOpenAICompatibleProvider({
+      apiKey,
+      baseUrl,
+      ...(dirM ? { model: dirM } : {}),
+      ...(repairModel ? { repairModel } : {}),
+      ...(reviewerModel ? { reviewerModel } : {}),
+      fetchImpl,
+      ...(retry ? { retry } : {}),
+      ...(structuredOutput !== undefined ? { structuredOutput } : {}),
+    });
   }
   fail(`Provider "${provider}" không hỗ trợ (chọn: mock, gemini, openai)`, { code: 'UNKNOWN_PROVIDER' });
 }

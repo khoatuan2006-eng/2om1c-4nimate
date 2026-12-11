@@ -1,5 +1,5 @@
 // Stage 3 — Audio & Timing Lock.
-//   node visual-editor/pipeline/stage3-timing.mjs --series=<s> --episode=<e> [--voice=voice.capcut.mai.v1] [--speed=1.5] [--pad=10]
+//   node visual-editor/pipeline/stage3-timing.mjs --series=<s> --episode=<e> [--voice=voice.capcut.mai.v1] [--speed=1.25] [--pad=10]
 //        [--beat=b3,b4] [--force] [--dry-run]        → timing-lock.json + 03-timing-report.md
 // Runs TTS once per beat (narration-cache + retry on quota/network errors), records exact audio frames, pauses and
 // suggested bgm/ambience/sfx. Stages 4–5 then use `timing.mode: "timing-lock"`, so visual edits never call TTS again.
@@ -7,29 +7,20 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PIPELINE_VERSION, episodePaths, fail, loadEpisodeConfig, nowIso, readJson, runCli, writeJson, writeText } from './common.mjs';
+import { PIPELINE_VERSION, episodePaths, fail, loadEpisodeConfig, nowIso, readJson, retryAsync, runCli, writeJson, writeText } from './common.mjs';
 import { requireApprovedBeats } from './stage1-beats.mjs';
 import { quoteDigest, TIMING_LOCK_VERSION, MAX_PAUSE_FRAMES } from '../timing-resolver.mjs';
 
-export const LONG_BEAT_SECONDS = 15, MAX_CUT_SECONDS = 6.5, TARGET_CUT_SECONDS = 3.5;
+export const LONG_BEAT_SECONDS = 15, MAX_CUT_SECONDS = 6.5, TARGET_CUT_SECONDS = 3.5, DEFAULT_TTS_CONCURRENCY = 3;
 const TRANSIENT = /ExceededQPSQuota|40200011|CapCut task|RemoteDisconnected|Connection aborted|SSLError|TLSV1_ALERT_INTERNAL_ERROR|Max retries exceeded|Prior narration request unresolved|timed? ?out|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up/i;
 const QUOTA = /ExceededQPSQuota|40200011/;
 
 /** Retry a TTS call on quota/network failures with a growing back-off. `before` runs before every attempt (e.g. clear half-written receipts). */
-export async function withRetry(task, { attempts = 8, sleep = ms => new Promise(r => setTimeout(r, ms)), before, onRetry } = {}) {
-  let lastError;
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    try { await before?.(attempt); return await task(attempt); }
-    catch (error) {
-      lastError = error;
-      if (attempt >= attempts || !TRANSIENT.test(String(error?.message ?? error))) throw error;
-      const waitMs = QUOTA.test(String(error.message)) ? 4000 * attempt : 2500;
-      onRetry?.({ attempt, waitMs, error });
-      await sleep(waitMs);
-    }
-  }
-  throw lastError;
-}
+export const withRetry = (task, { attempts = 8, sleep, before, onRetry } = {}) => retryAsync(task, {
+  attempts, sleep, before, onRetry,
+  isTransient: error => TRANSIENT.test(String(error?.message ?? error)),
+  delayMs: (attempt, error) => QUOTA.test(String(error?.message)) ? 4000 * attempt : 2500,
+});
 
 const SCENE_AUDIO_RULES = [
   { ambience: 'ambience-sewer', pattern: /\b(phong ấn|cống ngầm|song sắt|lồng phong ấn|tâm thức)\b/i },
@@ -123,35 +114,58 @@ const clampPause = (value, fallback, id, key) => {
  * Build/refresh the timing lock. Pure apart from `prepareAudio` and `log`; reuses unchanged beats from `previousLock`.
  * Returns {lock, stats:{synthesised,reused}}.
  */
-export async function buildTimingLock({ storyBeats, previousLock, config, prepareAudio, hints = {}, only, force = false, sleep, before, log = () => { }, fileExists = () => true }) {
-  const fps = config.fps ?? 30, voiceId = config.voiceId, speed = Number((config.speed ?? 1.5).toFixed(3));
+export async function buildTimingLock({ storyBeats, previousLock, config, prepareAudio, hints = {}, only, force = false, concurrency = DEFAULT_TTS_CONCURRENCY, sleep, before, log = () => { }, fileExists = () => true }) {
+  const fps = config.fps ?? 30, voiceId = config.voiceId, speed = Number((config.speed ?? 1.25).toFixed(3));
   if (!Number.isFinite(speed) || speed < 0.5 || speed > 2.0) fail(`--speed (${speed}) cần nằm trong khoảng 0.5–2.0`);
   const lock = { version: TIMING_LOCK_VERSION, kind: 'timing-lock', series: storyBeats.series, episode: storyBeats.episode, generatedAt: nowIso(), voiceId, speed, fps, padFrames: config.padFrames ?? 10, beats: {}, scenes: {} };
   const stats = { synthesised: 0, reused: 0 };
+
+  const items = [];
+  const toSynth = [];
   for (const scene of storyBeats.scenes) {
-    let sceneFrames = 0;
     for (const [index, beat] of scene.beats.entries()) {
       const digest = quoteDigest(beat.quote), old = previousLock?.beats?.[beat.id];
       const redo = force || only?.includes(beat.id);
       const reusable = !redo && old && old.quoteSha256 === digest && old.voiceId === voiceId && (old.speed ?? 1) === speed && old.publicPath && fileExists(old.publicPath);
-      let audio;
-      if (reusable) { audio = old; stats.reused++; }
-      else {
-        audio = await withRetry(() => prepareAudio(beat.quote, { voiceId, speed }), { sleep, before, onRetry: ({ attempt, waitMs, error }) => log(`  ↻ ${beat.id}: lỗi tạm (${String(error.message).slice(0, 70)}), thử lại lần ${attempt + 1} sau ${waitMs}ms`) });
-        stats.synthesised++; log(`  ♪ ${beat.id}: ${audio.durationSec.toFixed(2)}s`);
-      }
-      const suggested = suggestPauses(beat, { firstInScene: index === 0 }), h = hints.beats?.[beat.id] ?? {};
-      const pauseBefore = clampPause(h.pauseBefore, suggested.pauseBefore, beat.id, 'pauseBefore'), pauseAfter = clampPause(h.pauseAfter, suggested.pauseAfter, beat.id, 'pauseAfter');
-      const audioFrames = Math.max(6, Math.ceil(audio.durationSec * fps)), frames = Math.max(12, pauseBefore + audioFrames + lock.padFrames + pauseAfter);
-      const sfx = BEAT_SFX_RULES.find(r => r.pattern.test(beat.quote))?.sfx;
-      lock.beats[beat.id] = {
-        scene: scene.id, quoteSha256: digest, voiceId, speed, publicPath: audio.publicPath, sha256: audio.sha256, durationSec: audio.durationSec, audioFrames, pauseBefore, pauseAfter, frames,
-        ...(h.sfx ? { sfx: h.sfx } : sfx ? { suggestedSfx: sfx } : {})
-      };
-      sceneFrames += frames;
+      const item = { scene, index, beat, digest, audio: reusable ? old : null };
+      items.push(item);
+      if (reusable) stats.reused++;
+      else toSynth.push(item);
     }
+  }
+
+  const limit = Math.max(1, Math.min(8, Math.floor(Number(concurrency) || 1)));
+  let cursor = 0;
+  async function synthWorker() {
+    while (cursor < toSynth.length) {
+      const item = toSynth[cursor++];
+      item.audio = await withRetry(() => prepareAudio(item.beat.quote, { voiceId, speed }), {
+        sleep,
+        before,
+        onRetry: ({ attempt, waitMs, error }) => log(`  ↻ ${item.beat.id}: lỗi tạm (${String(error.message).slice(0, 70)}), thử lại lần ${attempt + 1} sau ${waitMs}ms`),
+      });
+      stats.synthesised++;
+      log(`  ♪ ${item.beat.id}: ${item.audio.durationSec.toFixed(2)}s`);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, toSynth.length) }, synthWorker));
+
+  const sceneFrames = new Map(storyBeats.scenes.map(s => [s.id, 0]));
+  for (const { scene, index, beat, digest, audio } of items) {
+    const suggested = suggestPauses(beat, { firstInScene: index === 0 }), h = hints.beats?.[beat.id] ?? {};
+    const pauseBefore = clampPause(h.pauseBefore, suggested.pauseBefore, beat.id, 'pauseBefore'), pauseAfter = clampPause(h.pauseAfter, suggested.pauseAfter, beat.id, 'pauseAfter');
+    const audioFrames = Math.max(6, Math.ceil(audio.durationSec * fps)), frames = Math.max(12, pauseBefore + audioFrames + lock.padFrames + pauseAfter);
+    const sfx = BEAT_SFX_RULES.find(r => r.pattern.test(beat.quote))?.sfx;
+    lock.beats[beat.id] = {
+      scene: scene.id, quoteSha256: digest, voiceId, speed, publicPath: audio.publicPath, sha256: audio.sha256, durationSec: audio.durationSec, audioFrames, pauseBefore, pauseAfter, frames,
+      ...(h.sfx ? { sfx: h.sfx } : sfx ? { suggestedSfx: sfx } : {})
+    };
+    sceneFrames.set(scene.id, sceneFrames.get(scene.id) + frames);
+  }
+  for (const scene of storyBeats.scenes) {
+    const sf = sceneFrames.get(scene.id) ?? 0;
     const sceneText = scene.beats.map(b => b.quote).join(' ');
-    lock.scenes[scene.id] = { frames: sceneFrames, seconds: +(sceneFrames / fps).toFixed(1), ...suggestSceneAudio(sceneText, hints.scenes?.[scene.id]) };
+    lock.scenes[scene.id] = { frames: sf, seconds: +(sf / fps).toFixed(1), ...suggestSceneAudio(sceneText, hints.scenes?.[scene.id]) };
   }
   return { lock, stats };
 }
@@ -193,22 +207,28 @@ export async function main({ flags }, { prepareAudio, log = console.log } = {}) 
   let audio = prepareAudio, before;
   if (flags['dry-run']) {
     // Estimates only: no TTS, no lock file. Useful to size scenes before spending TTS quota.
-    const spd = Number(config.speed ?? 1.5) || 1.5;
+    const spd = Number(config.speed ?? 1.25) || 1.25;
     audio = async text => ({ publicPath: 'audio/dry-run.mp3', sha256: '0'.repeat(64), durationSec: Math.max(0.7, text.length / (14 * spd)) });
   } else if (!audio) {
     const { prepareNarration } = await import('../narration-cache.mjs'), { mediaRoot } = await import('../project-store.mjs'), fs = await import('node:fs/promises'), path = await import('node:path');
     audio = prepareNarration;
     before = async () => {
       const dir = path.join(mediaRoot, 'narration-cache');
+      const cutoff = Date.now() - 60_000;
       for (const name of await fs.readdir(dir).catch(() => [])) {
         if (!name.endsWith('.json')) continue;
-        try { if (JSON.parse(await fs.readFile(path.join(dir, name), 'utf8')).status !== 'complete') await fs.unlink(path.join(dir, name)); } catch { }
+        try {
+          const full = path.join(dir, name);
+          const st = await fs.stat(full);
+          if (st.mtimeMs < cutoff && JSON.parse(await fs.readFile(full, 'utf8')).status !== 'complete') await fs.unlink(full);
+        } catch { }
       }
     };
   }
   let fileExists = () => true;
   if (!flags['dry-run'] && !prepareAudio) { const { mediaRoot } = await import('../project-store.mjs'); fileExists = p => existsSync(resolve(mediaRoot, p)); }
-  const { lock, stats } = await buildTimingLock({ storyBeats, previousLock: flags['dry-run'] ? undefined : previousLock, config, prepareAudio: audio, hints, only: flags.beat ? String(flags.beat).split(',') : undefined, force: Boolean(flags.force), before, log, fileExists });
+  const concurrency = flags.concurrency !== undefined ? Number(flags.concurrency) : DEFAULT_TTS_CONCURRENCY;
+  const { lock, stats } = await buildTimingLock({ storyBeats, previousLock: flags['dry-run'] ? undefined : previousLock, config, prepareAudio: audio, hints, only: flags.beat ? String(flags.beat).split(',') : undefined, force: Boolean(flags.force), concurrency, before, log, fileExists });
   const report = renderTimingReport(lock, storyBeats, stats);
   if (flags['dry-run']) { log(`(dry-run) ước tính ${Object.values(lock.scenes).reduce((n, s) => n + s.seconds, 0).toFixed(1)}s — chưa ghi timing-lock`); log(report); return { lock, stats }; }
   writeJson(paths.timingLock, lock); writeText(paths.timingReport, report);

@@ -1,4 +1,9 @@
 // Auto-Guard checks derived from creative-memory rules (rule ids in [brackets]).
+// Rules added after the ontology registry (B5, B7, C7, E2, E4, E5, E7, F1) take their severity from ontology/rules.json.
+import { ruleSeverity } from '../ontology/index.mjs';
+import { DEFAULT_STAGE, FRONT_PROP_Z } from '../scene-compiler/constants.mjs';
+import { lockedFraming } from '../scene-compiler/camera.mjs';
+import { extractQuotedDialogueSegments } from '../fx-presets.mjs';
 const CJK = /[㐀-鿿]/;
 const camType = c => typeof c.camera === 'string' ? c.camera : c.camera?.type;
 const ZOOM_DIR = { 'push-in': 1, 'zoom-punch': 1, 'push-snap': 1, 'pull-out': -1 };
@@ -19,6 +24,127 @@ const sfxPresetsOf = cut => {
   return out;
 };
 
+const PHYSICAL_ACTION_PATTERNS = [
+  { label: 'kéo/mở khóa', re: /\b(?:kéo|mở)\s+khóa\b/i },
+  { label: 'cởi/kéo áo', re: /\b(?:cởi|kéo|phanh)\s+áo\b/i },
+  { label: 'siết/nắm chặt', re: /\b(?:siết|nắm)\s+chặt\b/i },
+  { label: 'rút vũ khí/vật', re: /\brút\s+(?:kiếm|dao|kunai|vũ khí|phi tiêu|bùa|thẻ)\b/i },
+  { label: 'xé rách', re: /\bxé\s+(?:toạc|rách|nát|giấy|lá thư)\b/i },
+  { label: 'đập/vỗ mạnh', re: /\b(?:đập|vỗ)\s+(?:bàn|tay|cửa|tường)\b/i },
+  { label: 'mở/đóng cửa', re: /\b(?:mở|đóng)\s+(?:sầm\s+)?cửa\b/i },
+  { label: 'đòn đánh', re: /\b(?:tung\s+cú\s+đấm|tung\s+cước|đấm\s+mạnh|vung\s+tay|chém\s+ngang)\b/i },
+  { label: 'kết ấn', re: /\bkết\s+ấn\b/i },
+  { label: 'Sharingan/ảo thuật', re: /\b(?:sharingan|mangekyou|ảo\s+thuật)\b/i },
+];
+
+export function detectPhysicalActions(quote) {
+  const q = String(quote ?? '');
+  if (!q.trim()) return [];
+  return PHYSICAL_ACTION_PATTERNS.filter(p => p.re.test(q)).map(p => p.label);
+}
+
+// Unicode-aware word boundary: JS word boundaries treat Vietnamese letters like đ/ơ as non-word characters.
+const W = src => new RegExp(`(?<!\\p{L})(?:${src})(?!\\p{L})`, 'iu');
+const REACTION_PATTERNS = [
+  { label: 'giật mình/sững sờ', re: W(String.raw`giật\s+mình|sững\s+(?:sờ|người)|chết\s+lặng|bàng\s+hoàng|kinh\s+ngạc|sửng\s+sốt`) },
+  { label: 'run rẩy/sợ', re: W(String.raw`run\s+rẩy|run\s+lên|sợ\s+hãi|hoảng\s+sợ|tái\s+mặt`) },
+  { label: 'thở dài', re: W(String.raw`thở\s+dài`) },
+  { label: 'gật/lắc/cúi đầu', re: W(String.raw`(?:gật|lắc|cúi)\s+đầu`) },
+  { label: 'cau mày/nghiến răng', re: W(String.raw`cau\s+mày|nhíu\s+mày|nghiến\s+răng|mím\s+môi`) },
+  { label: 'cười/khóc', re: W(String.raw`mỉm\s+cười|bật\s+cười|cười\s+khẩy|bật\s+khóc|rơi\s+nước\s+mắt|nức\s+nở`) },
+  { label: 'ngơ ngác/bối rối', re: W(String.raw`ngơ\s+ngác|bối\s+rối|lúng\s+túng|đỏ\s+mặt`) },
+];
+export function detectReactions(quote) {
+  const q = String(quote ?? '');
+  return q.trim() ? REACTION_PATTERNS.filter(p => p.re.test(q)).map(p => p.label) : [];
+}
+const STRONG_ACTION_RE = W(String.raw`đánh|đấm|đá|chém|đâm|nổ|bùng|va|đập|sét|lửa|tấn\s+công|lao|tung|bắn|phóng|xé|vỡ|gầm|hét|thét|nhẫn\s+thuật|chiêu|chakra|sharingan|ảo\s+thuật|biến\s+mất|xuất\s+hiện|rực\s+sáng|sáng\s+rực|phát\s+sáng|lóe|chớp|bừng|đẩy\s+lùi|bùa|phong\s+ấn`);
+const TABLE_RE = /bàn|quầy|table|desk|counter|桌|柜台|台/i;
+const NAME_PREFIX_RE = /^\s*[\p{Lu}][\p{L}]{0,14}(?:\s[\p{Lu}][\p{L}]{0,14})?\s*[:：]\s*\S/u;
+const QUOTE_RE = /["“”「」『』]/;
+const HUD_RE = /[█▓▒░■□▰▱]|\b\d{1,3}\s?%|\b(?:HP|MP|EXP|LV|Lv)\b/;
+const LOUD_TITLE_STYLES = new Set(['hero-title', 'faction-banner', 'chapter-flash']);
+const GENERATED_SRC_RE = /(?:^|[\\/])(?:generated|ai[-_]?gen(?:erated)?|midjourney|dall-?e|sdxl|flux)(?:[\\/._-]|$)/i;
+const clauseStops = quote => {
+  const q = String(quote ?? ''), n = q.length, out = [];
+  for (const m of q.matchAll(/[,.;:!?…—]+["”」』]?\s/g)) { const at = (m.index + m[0].length) / n; if (at > 0.08 && at < 0.92) out.push(at); }
+  return out;
+};
+const xOf = at => typeof at === 'number' ? at : DEFAULT_STAGE.slots[at];
+
+/** Guards for rules measurable from plan JSON that joined after the registry (severity from ontology). */
+export function ontologyRuleChecks(plan, flat) {
+  const errors = [], warnings = [];
+  const emit = (code, msg) => (ruleSeverity(code) === 'error' ? errors : warnings).push(msg);
+  const cutsByBeat = new Map();
+  for (const item of flat) { if (!cutsByBeat.has(item.beat.id)) cutsByBeat.set(item.beat.id, []); cutsByBeat.get(item.beat.id).push(item); }
+  for (const beat of plan.beats ?? []) {
+    const items = cutsByBeat.get(beat.id) ?? [];
+    // [B5] described reactions must be acted (faceSteps, emote, acting motion, face change, reaction corner, eye cut)
+    const reactions = detectReactions(beat.quote);
+    if (reactions.length && items.length) {
+      const faces = new Set();
+      let acted = false;
+      for (const { cut } of items) {
+        if (cut.reactionCorner || cut.eyeCut) acted = true;
+        for (const a of cut.actors ?? []) {
+          if (a.face) faces.add(`${a.who}|${a.face}`);
+          if (a.faceSteps?.length || a.emote || a.motion) acted = true;
+        }
+      }
+      const whoCount = new Set([...faces].map(f => f.split('|')[0])).size;
+      if (!acted && faces.size <= whoCount) emit('B5', `beat ${beat.id}: [B5] lời kể có phản ứng "${reactions.join(', ')}" nhưng nhân vật không đổi mặt/tư thế — thêm faceSteps, emote hoặc motion diễn xuất (nod/shake/tremble/sigh/recoil/jump-shock)`);
+    }
+    // [B7] cut points should land on a clause boundary of the narration
+    const ratios = (beat.cuts ?? []).map(c => c.ratio);
+    if (ratios.length >= 2 && ratios.every(r => Number.isFinite(r)) && String(beat.quote ?? '').length >= 40) {
+      const stops = clauseStops(beat.quote);
+      if (stops.length) {
+        const sum = ratios.reduce((a, b) => a + b, 0);
+        let acc = 0;
+        for (let i = 0; i < ratios.length - 1; i++) {
+          acc += ratios[i] / sum;
+          const nearest = Math.min(...stops.map(p => Math.abs(p - acc)));
+          if (nearest > 0.22) emit('B7', `beat ${beat.id}[${i + 1}]: [B7] điểm cắt ở ${Math.round(acc * 100)}% lời đọc lệch xa mọi chỗ ngắt câu (${stops.map(p => Math.round(p * 100) + '%').join(', ')}) — chỉnh ratio để hình bung đúng mệnh đề`);
+        }
+      }
+    }
+    // [E2] big flashes/explosions need an action in the narration
+    if (!detectPhysicalActions(beat.quote).length && !STRONG_ACTION_RE.test(String(beat.quote ?? ''))) {
+      for (const { cut, label } of items) {
+        const loud = [cut.impactFrame && 'impactFrame', cut.impact && 'impact', cut.flash && 'flash', cut.lightning && 'lightning'].filter(Boolean);
+        if (loud.length && String(beat.quote ?? '').trim()) emit('E2', `${label}: [E2] ${loud.join('+')} nhưng lời kể không có hành động mạnh — hiệu ứng phải gắn với một hành động thấy được, không nổ/chớp để tăng số`);
+      }
+    }
+    // [E4] bubbles only for quoted speech
+    if (beat.quote !== undefined && !QUOTE_RE.test(String(beat.quote))) {
+      for (const { cut, label } of items) if (cut.speech && (typeof cut.speech === 'object' ? (cut.speech.text || cut.speech.fromQuote) : true)) emit('E4', `${label}: [E4] bong bóng thoại trên beat thuần lời dẫn (không có "…") — lời dẫn để phụ đề classic`);
+    }
+  }
+  for (const { cut, label } of flat) {
+    // [E4] no speaker name inside a bubble
+    const text = typeof cut.speech === 'object' ? cut.speech?.text : undefined;
+    if (typeof text === 'string' && NAME_PREFIX_RE.test(text)) emit('E4', `${label}: [E4] bong bóng ghi tên người nói "${text.slice(0, 24)}" — bỏ tên, đuôi bóng đã chỉ người nói`);
+    // [C7] a table/counter between camera and actors is a front layer (z >= FRONT_PROP_Z)
+    for (const p of cut.props ?? []) {
+      if (p.attach || !TABLE_RE.test(`${p.id ?? ''} ${p.prop ?? ''} ${p.item ?? ''}`)) continue;
+      const px = xOf(p.at);
+      if ((p.z ?? 0) >= FRONT_PROP_Z || !Number.isFinite(px)) continue;
+      const near = (cut.actors ?? []).find(a => Number.isFinite(xOf(a.at)) && Math.abs(xOf(a.at) - px) < 360);
+      if (near) emit('C7', `${label}: [C7] "${p.id ?? p.prop}" là bàn/quầy cạnh ${near.who} nhưng z=${p.z ?? 0} — đặt z ≥ ${FRONT_PROP_Z} để thành lớp trước, nhân vật đứng sau`);
+    }
+    // [E5] system panels as picture, not fake HUD telemetry
+    const panel = cut.panel;
+    const panelText = typeof panel === 'string' ? panel : [panel?.title, panel?.text, ...(panel?.chunks ?? [])].filter(Boolean).join(' ');
+    if (panelText && HUD_RE.test(panelText)) emit('E5', `${label}: [E5] bảng có thanh tiến độ/chỉ số kiểu HUD — minh họa bằng hình và hành động, chữ ngắn`);
+    // [E7] cinematic title type, not pill/neon
+    if (cut.titleCard && LOUD_TITLE_STYLES.has(cut.titleCard.style ?? 'hero-title')) emit('E7', `${label}: [E7] titleCard "${cut.titleCard.style ?? 'hero-title'}" là kiểu banner/neon — dùng cinema-title/cinema-tag hoặc soft-title/soft-tag`);
+    // [F1] generated media must be a tracked gap-filler, never the first choice
+    for (const c of cut.clips ?? []) if (typeof c.src === 'string' && GENERATED_SRC_RE.test(c.src)) emit('F1', `${label}: [F1] clip "${c.src}" là ảnh/video tạo sinh — dùng kho PSD trước; nếu bắt buộc, phải có asset-request đã duyệt`);
+  }
+  return { errors, warnings };
+}
+
 export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
   const errors = [], warnings = [];
   const forbiddenSfx = new Set((seriesBible?.forbiddenSfx ?? []).map(s => String(s).trim()).filter(Boolean));
@@ -26,7 +152,7 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
   let prev = null, hook = false;
   for (const { beat, cut, label } of flat) {
     // [E3] text drawn in the picture must be Vietnamese
-    for (const t of [cut.speech?.text, typeof cut.sfxText === 'string' ? cut.sfxText : cut.sfxText?.text]) if (t && CJK.test(t)) errors.push(`${label}: [E3] chữ trong hình có ký tự Trung "${t.slice(0, 20)}" — Việt hóa`);
+    for (const t of [cut.speech?.text, cut.reactionCorner?.label, typeof cut.sfxText === 'string' ? cut.sfxText : cut.sfxText?.text]) if (t && CJK.test(t)) errors.push(`${label}: [E3] chữ trong hình có ký tự Trung "${t.slice(0, 20)}" — Việt hóa`);
     // [E6] series-bible forbidden SFX
     if (forbiddenSfx.size) {
       for (const preset of sfxPresetsOf(cut)) {
@@ -50,6 +176,9 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
     if (dir && prev && prev.dir === dir && prev.loc === loc) warnings.push(`${label}: [D2] camera lại ${dir > 0 ? 'đẩy vào' : 'kéo ra'} như cut trước cùng bối cảnh — dễ thành zoom lặp; nối ngược chiều hoặc để "off"`);
     prev = { dir, loc };
   }
+  warnings.push(...cameraJumpChecks(plan, flat));
+  warnings.push(...stagingChecks(plan, flat));
+  { const d = dialogueChecks(plan, flat); errors.push(...d.errors); warnings.push(...d.warnings); }
   // [C1] a solo cut that hides cast already standing on this location
   const stage = new Map(), sizes = new Map(), propH = new Map(), actorH = new Map(), shotLoc = new Map();
   let looping = 0, dressed = 0;
@@ -62,6 +191,14 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
       if (hidden.length) warnings.push(`${label}: [C1] cut solo làm ${hidden.join(', ')} biến mất khỏi bối cảnh đang đứng — dùng focus/angle thay vì solo`);
     }
     if (!cut.solo) for (const w of who) onStage.add(w);
+    // [C9] reactionCorner is for off-screen reactors, not actors already visible in the main frame
+    if (cut.reactionCorner?.who) {
+      const rcWho = cut.reactionCorner.who;
+      const inMainFrame = who.includes(rcWho) || (Boolean(plan.persistStage) && !cut.solo && onStage.has(rcWho));
+      if (inMainFrame) {
+        warnings.push(`${label}: [C9] reactionCorner cho "${rcWho}" bị thừa vì nhân vật này đã hiện trong khung chính — chỉ dùng reactionCorner cho nhân vật ngoài khung (off-screen)`);
+      }
+    }
     for (const w of [].concat(cut.leave ?? [])) onStage.delete(w);
     // [C2] shot sizes per location
     if (!cut.solo) { if (!sizes.has(loc)) sizes.set(loc, { set: new Set(), n: 0 }); const z = sizes.get(loc); z.n++; z.set.add(cut.angle ? 'angle:' + cut.angle : cut.shot ?? 'medium'); }
@@ -107,6 +244,178 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
     if (seriesBible?.audioPolicy?.mode !== 'voice-sfx-only' && sections(plan.bgm) === 1) warnings.push(`[E6] ${flat.length} cut chỉ dùng 1 bản nhạc — chia "bgm" thành đoạn {at, preset} ở chỗ truyện đổi cảm xúc (hoặc bỏ hẳn nếu xuất bản chỉ thoại + SFX)`);
     if (stage.size > 1 && sections(plan.ambience) === 1) warnings.push(`[E6] ${stage.size} bối cảnh nhưng ambience không đổi — chia "ambience" theo bối cảnh`);
     if (!flat.some(f => f.cut.sfx)) warnings.push('[E6] cảnh không có tiếng động nào gắn với hành động');
+  }
+  // [A5-action-gap] physical actions described in beat quote should be staged or substituted cleanly
+  const cutsByBeat = new Map();
+  for (const item of flat) {
+    if (!cutsByBeat.has(item.beat.id)) cutsByBeat.set(item.beat.id, []);
+    cutsByBeat.get(item.beat.id).push(item.cut);
+  }
+  for (const beat of plan.beats ?? []) {
+    const actions = detectPhysicalActions(beat.quote);
+    if (!actions.length) continue;
+    const cuts = cutsByBeat.get(beat.id) ?? [];
+    const staged = cuts.some(c =>
+      (c.actors ?? []).some(a => a.motion || a.actionMark || a.emote)
+      || (c.props ?? []).length > 0
+      || (c.clips ?? []).length > 0
+      || Boolean(c.signatureFx || c.eyeCut || c.impact || c.slashWave || c.cameraShake || c.shake || c.lines || c.impactFrame)
+      || Boolean(c.sfx && (c.sfxText || c.popText || c.shot === 'close' || ['push-snap', 'zoom-punch'].includes(camType(c)))),
+    );
+    if (!staged) {
+      warnings.push(`beat ${beat.id}: [A5-action-gap] lời kể có hành động "${actions.join(', ')}" nhưng các cut đang tĩnh — bổ sung motion / SFX+popText / close-up hoặc chèn video/GIF vào cut.clips[] / signatureFx`);
+    }
+  }
+  const extra = ontologyRuleChecks(plan, flat);
+  errors.push(...extra.errors); warnings.push(...extra.warnings);
+  return { errors, warnings };
+}
+
+/** Screen-space lateral camera jump allowed between two cuts on one location (px of a 1920 frame). */
+export const CAMERA_JUMP_PX = 250;
+// Between two cuts of the SAME shot size the viewer reads any slide as the group moving: a much tighter limit.
+export const CAMERA_DRIFT_SAME_SHOT_PX = 120;
+export const MIN_ACTOR_GAP_PX = 160;
+
+/**
+ * [C2] Under lockedStage the cast stays put and the camera makes every shot size. When consecutive cuts on one location
+ * frame very different points, everyone appears to change place on screen ("layer không được neo"). Estimates each cut's
+ * framing with the compiler's own lockedFraming over slot positions, and warns when the frame centre jumps too far.
+ */
+export function cameraJumpChecks(plan, flat, { thresholdPx = CAMERA_JUMP_PX, sameShotPx = CAMERA_DRIFT_SAME_SHOT_PX } = {}) {
+  if (plan?.lockedStage !== true) return [];
+  const slots = DEFAULT_STAGE.slots, out = [], pos = new Map();
+  let prev = null;
+  for (const { beat, cut, label } of flat) {
+    const loc = locOf(cut, beat, plan);
+    if (!pos.has(loc)) pos.set(loc, new Map());
+    const stage = pos.get(loc);
+    for (const a of cut.actors ?? []) {
+      const x = typeof a.at === 'number' ? a.at : slots[a.at] ?? (a.at === 'keep' ? stage.get(a.who)?.x : undefined) ?? stage.get(a.who)?.x ?? 960;
+      stage.set(a.who, { who: a.who, x, y: 960, h: a.height ?? 750 });
+    }
+    const present = (cut.actors ?? []).map(a => stage.get(a.who)).filter(Boolean);
+    const focus = cut.focus ? (Array.isArray(cut.focus) ? cut.focus : [cut.focus]) : [];
+    const targets = present.filter(e => focus.includes(e.who));
+    if (!present.length) { prev = null; continue; }
+    const fr = lockedFraming({ shot: cut.shot ?? 'medium', angle: cut.angle ?? 'standard', entities: present, targets });
+    const camX = 960 + fr.scale * (fr.X - 960) - fr.tx;
+    const angled = ['ots', 'reverse'].includes(cut.angle);
+    // shot/reverse-shot (ots, reverse) is meant to swap sides: not a jump
+    if (prev && prev.loc === loc && !angled && !prev.angled) {
+      const jump = Math.round(Math.abs(camX - prev.camX));
+      const sameShot = prev.shot === (cut.shot ?? 'medium');
+      if (sameShot && jump > sameShotPx && jump <= thresholdPx) out.push(`${label}: [C2] camera trôi ~${jump}px giữa hai cut cùng cỡ ${cut.shot ?? 'medium'} — cả nhóm trông như dạt sang một bên; giữ nguyên khung chính (cùng người ở hai mép khung) hoặc đổi hẳn cỡ cảnh`);
+      if (jump > thresholdPx) out.push(`${label}: [C2] camera nhảy ngang ~${jump}px so với cut trước cùng bối cảnh (${prev.shot} → ${cut.shot ?? 'medium'}) — nhân vật trông như đổi chỗ; giữ khung chính, cận cùng một phía hoặc dùng cut trung gian`);
+    }
+    prev = { loc, camX, shot: cut.shot ?? 'medium', angled };
+  }
+  return out;
+}
+
+const MOVING = new Set(['dash-left', 'dash-right', 'run-left', 'run-right', 'slide-in-left', 'slide-in-right', 'leap-out-left', 'leap-out-right', 'drop-in', 'walk-in-left', 'walk-in-right', 'step-in']);
+const movesIn = a => { const t = typeof a.motion === 'string' ? a.motion : a.motion?.type; return MOVING.has(t) || Boolean(a.exit); };
+/**
+ * [C11] staging on one set, from the direction alone (no render):
+ *  - two people standing closer than MIN_ACTOR_GAP_PX overlap at medium framing (a figure is ~270px wide there);
+ *  - two people side by side at different depth read as different sizes (one looks like a giant).
+ * Moving actors are skipped: a pass-by is meant to be close for a moment.
+ */
+export function stagingChecks(plan, flat, { minGap = MIN_ACTOR_GAP_PX } = {}) {
+  const out = [], slots = DEFAULT_STAGE.slots, last = new Map();
+  for (const { beat, cut, label } of flat) {
+    const loc = locOf(cut, beat, plan);
+    const placed = (cut.actors ?? []).map(a => {
+      const prev = last.get(loc + a.who);
+      const x = typeof a.at === 'number' ? a.at : slots[a.at] ?? prev;
+      if (typeof x === 'number') last.set(loc + a.who, x);
+      return { a, x, depth: a.depth ?? 'near' };
+    }).filter(p => typeof p.x === 'number' && !movesIn(p.a));
+    placed.sort((p, q) => p.x - q.x);
+    for (let i = 1; i < placed.length; i++) {
+      const p = placed[i - 1], q = placed[i], gap = q.x - p.x;
+      if (gap < minGap && p.depth === q.depth) out.push(`${label}: [C11] ${p.a.who} và ${q.a.who} đứng quá sát (${gap}px < ${minGap}) — ở khung trung hai người sẽ đè nhau; giãn ra hoặc cho một người đi tới/lùi bằng motion`);
+    }
+    for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+      const p = placed[i], q = placed[j];
+      if (Math.abs(q.x - p.x) < 450 && p.depth !== q.depth && !cut.angle) out.push(`${label}: [C11] ${p.a.who} (depth ${p.depth}) và ${q.a.who} (depth ${q.depth}) đứng cạnh nhau nhưng khác độ sâu — trông như khác cỡ; cùng một mặt phẳng thì để cùng depth`);
+    }
+  }
+  return out;
+}
+
+/** Words of a line for comparison: lowercase, no punctuation/quotes, NFC. */
+const dialogueWords = t => String(t ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+const speechOf = c => c.speech === undefined || c.speech === null ? null : typeof c.speech === 'string' ? { text: c.speech } : c.speech;
+const bubbleText = (sp, quoted) => sp.fromQuote ? quoted.join(' ') : Array.isArray(sp.chunks) && sp.chunks.length ? sp.chunks.join(' ') : sp.text ?? '';
+
+/**
+ * [E8] every quoted line is shown in full across the beat's bubbles (Douyin style: the bubble follows the voice,
+ * clause by clause — `fromQuote: true` or `chunks`, never a shortened sentence).
+ * [C12] in a dialogue cut the speaker faces the person spoken to and that person faces the speaker.
+ * Partner = the speaker's `faceTo`, else the nearest other speaker of the scene (previous, then next).
+ */
+export function dialogueChecks(plan, flat) {
+  const errors = [], warnings = [];
+  const emit = (code, msg) => (ruleSeverity(code) === 'error' ? errors : warnings).push(msg);
+  // E8 — completeness per beat
+  const byBeat = new Map();
+  for (const it of flat) { if (!byBeat.has(it.beat)) byBeat.set(it.beat, []); byBeat.get(it.beat).push(it); }
+  for (const [beat, items] of byBeat) {
+    const quoted = extractQuotedDialogueSegments(beat.quote).filter(q => q.quoted).map(q => q.text);
+    if (!quoted.length) continue;
+    const specs = [...items.map(i => speechOf(i.cut)).filter(Boolean), ...(speechOf(beat) ? [speechOf(beat)] : [])];
+    if (!specs.length) continue; // no bubble at all is a different choice (subtitle only), not a truncation
+    for (const { cut, label } of items) { const sp = speechOf(cut); if (sp?.text && Array.isArray(sp.chunks) && sp.chunks.length) emit('E8', `${label}: [E8] speech có cả "text" và "chunks" — compiler chỉ hiện "chunks", "text" bị bỏ mất; đưa cả câu vào "chunks" hoặc dùng "fromQuote": true`); }
+    const said = dialogueWords(specs.map(sp => bubbleText(sp, quoted)).join(' '));
+    const want = dialogueWords(quoted.join(' '));
+    let j = 0; const missing = []; let run = [];
+    for (const w of want) {
+      let k = j; while (k < said.length && said[k] !== w) k++;
+      if (k < said.length) { j = k + 1; if (run.length) { missing.push(run.join(' ')); run = []; } } else run.push(w);
+    }
+    if (run.length) missing.push(run.join(' '));
+    const lost = missing.reduce((n, m) => n + m.split(' ').length, 0);
+    if (lost >= Math.max(2, Math.ceil(want.length * 0.05))) {
+      emit('E8', `beat ${beat.id}: [E8] bong bóng thiếu ${lost}/${want.length} chữ của lời thoại (thiếu: "${missing.slice(0, 2).map(m => m.length > 60 ? m.slice(0, 60) + '…' : m).join('" · "')}") — dùng "fromQuote": true để bong bóng chạy theo giọng đọc từng vế, hoặc tách đủ câu vào "chunks"; không rút gọn lời thoại`);
+    }
+  }
+  // C12 — mutual facing
+  const slots = DEFAULT_STAGE.slots, lastX = new Map();
+  const cuts = flat.map(it => {
+    const loc = locOf(it.cut, it.beat, plan);
+    const pos = new Map();
+    for (const a of it.cut.actors ?? []) {
+      const x = typeof a.at === 'number' ? a.at : slots[a.at] ?? lastX.get(loc + a.who);
+      if (typeof x === 'number') { lastX.set(loc + a.who, x); pos.set(a.who, x); }
+    }
+    const sp = speechOf(it.cut) ?? (it.beat.cuts?.[0] === it.cut ? speechOf(it.beat) : null);
+    const who = sp && !sp.prop ? (sp.who ?? sp.speaker ?? it.cut.speaker ?? null) : null;
+    return { ...it, pos, who };
+  });
+  const dir = (a, pos) => {
+    if (typeof a.flip === 'boolean' && !a.look && !a.faceTo) return 'flip';
+    if (a.faceTo && pos.has(a.faceTo) && pos.has(a.who) && pos.get(a.faceTo) !== pos.get(a.who)) return pos.get(a.faceTo) < pos.get(a.who) ? 'left' : 'right';
+    return a.look ?? null;
+  };
+  for (let i = 0; i < cuts.length; i++) {
+    const { cut, label, pos, who } = cuts[i];
+    if (!who || cut.angle || !pos.has(who)) continue;
+    const actor = w => (cut.actors ?? []).find(a => a.who === w);
+    const speaker = actor(who);
+    let partner = speaker?.faceTo && pos.has(speaker.faceTo) ? speaker.faceTo : null;
+    for (let d = 1; !partner && d < cuts.length; d++) {
+      for (const k of [i - d, i + d]) { const o = cuts[k]; if (!partner && o?.who && o.who !== who && pos.has(o.who)) partner = o.who; }
+    }
+    if (!partner || !speaker) continue;
+    const listener = actor(partner);
+    if (!listener || movesIn(speaker) || movesIn(listener)) continue;
+    const sx = pos.get(who), lx = pos.get(partner);
+    if (sx === lx) continue;
+    const toL = lx < sx ? 'left' : 'right', toS = sx < lx ? 'left' : 'right';
+    const ds = dir(speaker, pos), dl = dir(listener, pos);
+    if (ds !== 'flip' && ds !== toL) emit('C12', `${label}: [C12] ${who} đang nói với ${partner} (ở bên ${toL === 'left' ? 'trái' : 'phải'}) nhưng ${ds ? `nhìn sang ${ds === 'left' ? 'trái' : 'phải'}` : 'chưa xác định hướng'} — đặt "faceTo": "${partner}" (tự đổi khi ai đó đi qua phía bên kia)`);
+    if (dl !== 'flip' && dl !== toS) emit('C12', `${label}: [C12] ${partner} đang nghe ${who} (ở bên ${toS === 'left' ? 'trái' : 'phải'}) nhưng ${dl ? `quay sang ${dl === 'left' ? 'trái' : 'phải'}` : 'chưa xác định hướng'} — đặt "faceTo": "${who}"`);
   }
   return { errors, warnings };
 }

@@ -1,8 +1,8 @@
 // Telemetry & detach signal logging (`<seriesDir>/metrics.jsonl`) for Stage 4/5 and eval/promotion tracking.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { episodePaths, nowIso, runCli } from './common.mjs';
+import { episodePaths, nowIso, runCli, writeJson } from './common.mjs';
 
 const RULE_CODE_RE = /\[([A-Za-z0-9_-]+)\]/g;
 
@@ -130,6 +130,20 @@ export function formatMetricsSummary(summary, { series, episode } = {}) {
   return lines.join('\n');
 }
 
+/** Turn promotion candidates into a reviewable proposal file (never edits the handbook or rules.json). */
+export function buildRuleProposals(summary, { series, episode, date = new Date().toISOString().slice(0, 10) } = {}) {
+  const proposals = summary.promotionCandidates.map(c => {
+    const code = c.key.match(/^[A-GW][0-9]{1,2}/)?.[0] ?? null;
+    const action = c.source === 'stage5_review'
+      ? (code ? `Reviewer bắt [${code}] ${c.count} lần — cân nhắc thêm guard đo từ plan hoặc pixel-check` : `Reviewer bắt ${c.key} ${c.count} lần`)
+      : c.source === 'stage4_guard'
+        ? `Guard [${c.key}] chặn ${c.count} lần — cân nhắc đưa thành mặc định compiler hoặc ví dụ vào brief`
+        : `Trường "${c.key}" bị sửa tay ${c.count} lần — cân nhắc đổi mặc định`;
+    return { ...c, ruleCode: code, action, status: 'proposed' };
+  });
+  return { version: 1, date, series: series ?? null, episode: episode ?? null, note: 'Đề xuất tự động từ metrics — cần người duyệt trước khi sửa STYLE-HANDBOOK/ontology.', proposals };
+}
+
 export async function main({ flags }, { log = console.log } = {}) {
   const paths = episodePaths({ series: flags.series, episode: flags.episode ?? 'ep01', root: flags.root ? resolve(flags.root) : undefined });
   const entries = readMetrics(paths, { episode: flags.episode });
@@ -137,6 +151,13 @@ export async function main({ flags }, { log = console.log } = {}) {
   const summary = summarizeMetrics(entries, { promotionThreshold: Number.isFinite(threshold) && threshold > 0 ? threshold : 3 });
   if (flags.json) log(JSON.stringify(summary, null, 2));
   else log(formatMetricsSummary(summary, { series: flags.series, episode: flags.episode }));
+  if (flags.propose) {
+    const doc = buildRuleProposals(summary, { series: flags.series, episode: flags.episode });
+    const dir = flags['proposals-dir'] ? resolve(String(flags['proposals-dir'])) : resolve(import.meta.dirname, '../../../creative-memory/proposals');
+    const file = join(dir, `${doc.date}${flags.series ? '-' + flags.series : ''}.json`);
+    writeJson(file, doc);
+    log(`✓ Đã ghi ${doc.proposals.length} đề xuất → ${file} (chưa sửa luật — cần duyệt)`);
+  }
   return summary;
 }
 

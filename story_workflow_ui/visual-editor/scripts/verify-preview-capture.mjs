@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import {ProjectStore} from '../project-store.mjs';
 import {storyHash} from '../story-chain.mjs';
 import {atomicWriteBytes} from '../atomic-write.mjs';
-import {capturePreviewEvidence,verifyPreviewEvidence} from '../preview-evidence.mjs';
+import {capturePreviewEvidence,verifyPreviewEvidence,closeCaptureBrowser} from '../preview-evidence.mjs';
 const folder=await mkdtemp(join(tmpdir(),'doyin-real-preview-')),mediaDirectory=join(folder,'media'),store=new ProjectStore(join(folder,'projects.sqlite'));
 try{
  store.create('Synthetic capture verification','fixture');
@@ -28,4 +28,4 @@ try{
  for(const evidence of result.evidence)assert.equal(await verifyPreviewEvidence(store,store.get('fixture'),evidence,options),true);
  const receipt={status:'pass',scope:'Synthetic pixel/position and provenance integration only; no story or native approval',folder,evidence:result.evidence};
  await writeFile(join(folder,'verification.json'),JSON.stringify(receipt,null,2));console.log(JSON.stringify(receipt));
-}finally{store.close();}
+}finally{try{await closeCaptureBrowser();}finally{store.close();}}

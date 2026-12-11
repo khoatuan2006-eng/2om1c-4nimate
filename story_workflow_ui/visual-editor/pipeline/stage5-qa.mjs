@@ -1,7 +1,7 @@
 // Stage 5 — Polish & Tier-2 Visual QA.
 //   node visual-editor/pipeline/stage5-qa.mjs --series=<s> --episode=<e> [--project=<id>] [--scene=a,b] [--frames=6] [--every-cut] [--no-shim]
 //   node visual-editor/pipeline/stage5-qa.mjs --series=<s> --episode=<e> --validate-review[=S01]
-//   --every-cut: one frame from the middle of EVERY cut (captured 6 at a time) → boards/<scene>-cuts.jpg, labelled by cut.
+//   --every-cut: one frame from the middle of EVERY cut → boards/<scene>-cuts.jpg, labelled by cut.
 // Reads the scene list from Studio 3022, captures 1–6 representative frames per scene through the server's own
 // ProjectComposition (/api/preview-evidence/:projectId, bound to the scene's current document.revision), stitches a
 // high-resolution contact sheet boards/<scene>-tier2.jpg, emits scenes/<key>.review-packet.json and writes 05-qa-report.md.
@@ -13,9 +13,41 @@ import { StudioClient, episodePaths, fail, loadEpisodeConfig, nowIso, readJson, 
 import { contactSheet } from './board.mjs';
 import { appendMetric } from './metrics.mjs';
 import { valueAt } from '../model.mjs';
+import { declaredMotion, motionFindings, pixelFindings } from './pixel-checks.mjs';
+import { expandRecipes } from './shot-recipes.mjs';
+import { rules as ontologyRules } from '../ontology/index.mjs';
+import sharp from 'sharp';
+
+/** Rules the vision reviewer must judge from frames (ontology: measurability=frames or checked by the reviewer). */
+export const reviewRubric = () => ontologyRules().filter(r => r.measurability === 'frames' || (r.checks ?? []).includes('reviewer')).map(r => ({ code: r.code, title: r.title, severity: r.severity }));
 
 export const STUDIO_ROOT = resolve(import.meta.dirname, '../..');
 export const SHIM_SOURCE = "export * from '../visual-editor/legacy-scenes.ts';\n";
+export const FX_PEEK_KINDS = Object.freeze(['slashWave', 'popText', 'impactFrame', 'mangaPanel', 'lightning', 'signatureFx', 'eyeCut', 'hitstop', 'lottieFx']);
+const MOTION_FIELDS = { x: 8, y: 8, scale: 0.02, rotation: 2, opacity: 0.1 };
+const keyValue = (keys, frame) => {
+  if (!keys?.length) return undefined;
+  let prev = keys[0];
+  for (const k of keys) { if (k.frame > frame) { if (k.frame === prev.frame || prev.frame > frame) return prev.value; const t = (frame - prev.frame) / (k.frame - prev.frame); return typeof prev.value === 'number' && typeof k.value === 'number' ? prev.value + (k.value - prev.value) * t : prev.value; } prev = k; }
+  return prev.value;
+};
+/** True when some layer (or its camera) has keyframes inside [from,to] that change a transform by a visible amount. */
+export function keyedMotion(document, from, to) {
+  for (const layer of Object.values(document?.layers ?? {})) {
+    for (const keys of [layer.keys ?? {}, layer.camera?.keys ?? {}]) {
+      for (const [field, min] of Object.entries(MOTION_FIELDS)) {
+        const list = keys[field];
+        if (!list?.length || list.at(-1).frame < from || list[0].frame > to) continue;
+        const a = keyValue(list, from), b = keyValue(list, to);
+        if (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) >= min) return true;
+        if (list.some(k => k.frame > from && k.frame < to && typeof k.value === 'number' && typeof a === 'number' && Math.abs(k.value - a) >= min)) return true;
+      }
+    }
+  }
+  return false;
+}
+// Every-cut evidence: up to 64 frames per capture request, QA frames at half size (960×540; --full-res for 1080p).
+export const MAX_CAPTURE_FRAMES = 64, QA_CAPTURE_SCALE = 0.5;
 export const MAX_QA_FRAMES = 6, LONG_CUT_FRAMES = 105, MAX_CUT_FRAMES = 195;
 
 /**
@@ -153,7 +185,10 @@ export function buildReviewPacket({ series, episode, projectId, scene, sceneKey,
     boards: {
       tier2: row.board ?? null,
       cuts: row.cutsBoard ?? null,
+      cutImages: row.cutImages ?? [],
     },
+    pixelFindings: row.pixelFindings ?? [],
+    rubric: reviewRubric(),
     storyboard: storyboardFile && episodeDir ? rel(episodeDir, storyboardFile) : storyboardFile ?? null,
     stats: row.stats,
     warnings: row.stats?.warnings ?? [],
@@ -195,6 +230,10 @@ export function validateReviewReport(review, { packet, currentRevision } = {}) {
 
   if (!['pass', 'revise'].includes(review.verdict)) {
     errors.push(`review.verdict "${review.verdict ?? ''}" phải là "pass" hoặc "revise"`);
+  }
+  const pixelBlockers = (packet?.pixelFindings ?? []).filter(f => f.severity === 'blocker');
+  if (review.verdict === 'pass' && pixelBlockers.length) {
+    errors.push(`[A5] pixel-check có ${pixelBlockers.length} lỗi blocker (${pixelBlockers.map(f => `${f.cutId}: ${f.check}`).join(', ')}) nhưng verdict=pass — xem lại khung hoặc giải thích trong defects`);
   }
 
   if (!Array.isArray(review.checklist) || review.checklist.length !== REVIEW_CHECKLIST.length) {
@@ -267,7 +306,7 @@ export function renderQaReport({ series, episode, projectId, rows, generatedAt }
 
 async function captureWithRetry(client, projectId, body, { attempts = 6, sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   for (let attempt = 1; ; attempt++) {
-    try { return await client.json(`/api/preview-evidence/${encodeURIComponent(projectId)}`, { method: 'POST', body }); }
+    try { return await client.previewEvidence(projectId, body); }
     catch (error) {
       const busy = error.details?.status === 429 || /busy/i.test(error.message);
       if (!busy || attempt >= attempts) throw error;
@@ -337,24 +376,70 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
       }
       try {
         row.frames = flags.frames && String(flags.frames).includes(',') ? String(flags.frames).split(',').map(Number) : pickFrames(scene, Number(flags.frames) || MAX_QA_FRAMES);
-        const capture = await captureWithRetry(client, projectId, { sceneId: scene.id, documentRevision: row.documentRevision, frames: row.frames }, { sleep });
-        row.fingerprint = capture.fingerprint;
         const shots = [];
-        for (const record of capture.evidence) {
-          const { bytes } = await client.bytes(`/api/preview-evidence/${encodeURIComponent(projectId)}/${record.captureId}`);
-          shots.push({ buffer: bytes, label: `${scene.id} · f${record.frame} · rev ${row.documentRevision}` });
+        // With --every-cut the cut mid-frames already cover the scene: the tier-2 board reuses them instead of a second capture.
+        if (!flags['every-cut']) {
+          const capture = await captureWithRetry(client, projectId, { sceneId: scene.id, documentRevision: row.documentRevision, frames: row.frames }, { sleep });
+          row.fingerprint = capture.fingerprint;
+          capture.evidence.forEach((record,i)=>shots.push({ buffer: capture.images[i], label: `${scene.id} · f${record.frame} · rev ${row.documentRevision}` }));
         }
         if (flags['every-cut']) {
           const mids = (scene.shots ?? []).map(sh => ({ frame: Math.floor((sh.from + sh.to - 1) / 2), label: sh.label }));
-          const cutShots = [];
-          for (let i = 0; i < mids.length; i += MAX_QA_FRAMES) {
-            const batch = mids.slice(i, i + MAX_QA_FRAMES);
-            const cap = await captureWithRetry(client, projectId, { sceneId: scene.id, documentRevision: row.documentRevision, frames: batch.map(m => m.frame) }, { sleep });
-            for (const record of cap.evidence) {
-              const { bytes } = await client.bytes(`/api/preview-evidence/${encodeURIComponent(projectId)}/${record.captureId}`);
-              cutShots.push({ buffer: bytes, label: `cut ${batch.find(m => m.frame === record.frame)?.label ?? '?'} · f${record.frame}` });
-            }
+          // A cut's middle frame misses timed effects (slash, RẦM!, manga inset, flash…): add one frame where each starts.
+          const peek = new Set(FX_PEEK_KINDS), taken = new Set(mids.map(m => m.frame));
+          for (const sh of scene.shots ?? []) {
+            const fx = (scene.effects ?? []).filter(e => peek.has(e.kind) && e.from >= sh.from && e.from < sh.to).sort((a, b) => (a.kind === 'impactFrame') - (b.kind === 'impactFrame') || a.from - b.from)[0]; // a 2-frame flash is gone by the time we look
+            if (!fx) continue;
+            const frame = Math.min(sh.to - 1, fx.from + Math.min(8, Math.max(2, Math.floor(((fx.to ?? fx.from + 8) - fx.from) / 3))));
+            if ([...taken].some(f => Math.abs(f - frame) < 6)) continue;
+            taken.add(frame); mids.push({ frame, label: `${sh.label}·${fx.kind}`, fxOf: sh.label });
           }
+          // motion: a cut that declares movement must change between its start and its (already captured) middle frame.
+          // One extra frame per moving cut instead of two, and every frame of the scene goes in ONE capture request.
+          let moving = [];
+          if (flags['motion-check'] !== false && flags['motion-check'] !== 'false') {
+            const rawDir = readJson(join(paths.scenesDir, `${sceneKey}.json`), null);
+            const dir = rawDir ? expandRecipes(rawDir, { castingLock: readJson(paths.castingLock, null), storyBeats }).direction : null;
+            const declaredOf = new Map();
+            for (const b of dir?.beats ?? []) (Array.isArray(b.cuts) && b.cuts.length ? b.cuts : [b]).forEach((c, i, arr) => { const d = declaredMotion(c, b); declaredOf.set(`${b.ref}.${i + 1}`, d); if (arr.length === 1) declaredOf.set(b.ref, d); });
+            moving = (scene.shots ?? []).map(sh => ({ cutId: sh.label, declared: declaredOf.get(sh.label) ?? declaredOf.get(String(sh.label).split('.')[0]) ?? [], start: sh.from + 2, mid: Math.floor((sh.from + sh.to - 1) / 2) }))
+              .filter(m => m.declared.length && m.mid - m.start >= 4);
+            // Movement already written as keyframes inside the window needs no picture to prove it: capture only the rest.
+            row.motionByKeys = moving.filter(m => keyedMotion(scene.document, m.start, m.mid)).map(m => m.cutId);
+            moving = moving.filter(m => !row.motionByKeys.includes(m.cutId));
+          }
+          const scale = flags['full-res'] ? 1 : QA_CAPTURE_SCALE;
+          const format = flags['full-res'] ? 'png' : 'jpeg';
+          const captureStart = Date.now();
+          const wanted = [...new Set([...mids.map(m => m.frame), ...moving.map(m => m.start)])].sort((a, b) => a - b), bufs = new Map();
+          for (let i = 0; i < wanted.length; i += MAX_CAPTURE_FRAMES) {
+            const cap = await captureWithRetry(client, projectId, { sceneId: scene.id, documentRevision: row.documentRevision, frames: wanted.slice(i, i + MAX_CAPTURE_FRAMES), scale, format }, { sleep });
+            row.fingerprint ??= cap.fingerprint;
+            cap.evidence.forEach((record,i)=>bufs.set(record.frame,cap.images[i]));
+          }
+          row.captureStats = { frames: wanted.length, cutFrames: mids.length, motionFrames: moving.length, motionByKeys: row.motionByKeys?.length ?? 0, ms: Date.now() - captureStart };
+          log(`  · chụp ${wanted.length} khung (${mids.length} cut/fx + ${moving.length} motion; ${row.motionByKeys?.length ?? 0} motion đã chứng minh bằng keyframe) trong ${(row.captureStats.ms / 1000).toFixed(0)}s`);
+          const cutShots = mids.filter(m => bufs.has(m.frame)).map(m => ({ buffer: bufs.get(m.frame), cutId: m.label ?? '?', fxOf: m.fxOf ?? null, frame: m.frame, label: `cut ${m.label ?? '?'} · f${m.frame}` }));
+          cutShots.sort((a, b) => a.frame - b.frame);
+          if (!shots.length) {
+            const step = Math.max(1, Math.ceil(cutShots.length / MAX_QA_FRAMES));
+            row.frames = [];
+            for (let k = 0; k < cutShots.length && shots.length < MAX_QA_FRAMES; k += step) { shots.push({ buffer: cutShots[k].buffer, label: `${scene.id} · ${cutShots[k].label} · rev ${row.documentRevision}` }); row.frames.push(cutShots[k].frame); }
+          }
+          row.pixelFindings = await pixelFindings(cutShots.filter(c => !c.fxOf).map(c => ({ buffer: c.buffer, cutId: c.cutId })));
+          // motion: first/last frame of every cut that declares movement must actually differ
+          if (moving.length || row.motionByKeys?.length) {
+            const motion = await motionFindings(moving.filter(m => bufs.has(m.start) && bufs.has(m.mid)).map(m => ({ cutId: m.cutId, declared: m.declared, start: bufs.get(m.start), end: bufs.get(m.mid) })));
+            row.motionChecked = moving.length + (row.motionByKeys?.length ?? 0);
+            row.pixelFindings.push(...motion);
+          }
+          row.cutImages = [];
+          for (const [ci, c] of cutShots.entries()) {
+            const cutFile = join(paths.boardsDir, `${scene.id}-cut-${String(ci + 1).padStart(2, '0')}.jpg`);
+            writeBytes(cutFile, await sharp(c.buffer).resize({ width: 640, withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer());
+            row.cutImages.push({ cutId: c.cutId, file: rel(paths.episodeDir, cutFile) });
+          }
+          if (row.pixelFindings.length) log(`  ⚠ pixel-check ${scene.id}: ${row.pixelFindings.map(f => `${f.cutId} ${f.check}`).join(', ')}`);
           const cutsFile = join(paths.boardsDir, `${scene.id}-cuts.jpg`);
           writeBytes(cutsFile, await contactSheet(cutShots, { cols: 4, thumbWidth: 640, thumbHeight: 360, quality: 88 }));
           row.cutsBoard = rel(paths.episodeDir, cutsFile);

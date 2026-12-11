@@ -6,13 +6,18 @@ import {inspectBeats} from './beats.mjs';
 export const productionFingerprint=project=>storyHash(project.scenes.map(s=>({id:s.id,source:s.scriptPlan,cues:s.cues,shots:s.shots,duration:s.duration,document:s.document})));
 
 // Evaluate saved inputs; never accept a caller's claimed canExpand/pass flag.
-export async function inspectProjectProduction(project,{readEvidence=readFile,verifyEvidence,verifyPlayback,mode='production'}={}){
+export async function inspectProjectProduction(project,{readEvidence=readFile,verifyEvidence,verifyPlayback,sceneReview,mode='production'}={}){
  const errors=[],warnings=[],chains=[],covered=new Set(),beatSummary={};
  for(const scene of project.scenes){
   const tasks=scene.scriptPlan?.tasks;
   if(scene.document?.beats&&!(Array.isArray(tasks)&&tasks.length)){
    // Beat-based scenes carry their own per-beat review; legacy task/chain checks do not apply.
-   const result=inspectBeats(scene);beatSummary[scene.id]={beats:result.beats,reviewed:result.reviewed};
+   const result=inspectBeats(scene);
+   // A human scene review (whole scene watched in Studio at this exact version) covers every still-pending beat.
+   const review=sceneReview?.(project,scene);
+   if(review?.verdict==='ok'){result.errors=result.errors.filter(e=>!/ chưa review$/.test(e));result.reviewed=result.beats-(scene.document.beats.items??[]).filter(b=>b.review?.status==='issue').length;}
+   else if(review?.verdict==='issue')result.errors.push('người duyệt ghi lỗi: '+review.note);
+   beatSummary[scene.id]={beats:result.beats,reviewed:result.reviewed,...(review?{sceneReview:{verdict:review.verdict,at:review.at}}:{})};
    errors.push(...result.errors.map(e=>scene.id+': '+e));warnings.push(...result.warnings.map(e=>scene.id+': '+e));continue;
   }
   if(!Array.isArray(tasks)||!tasks.length){errors.push(scene.id+': missing source/task contract (add beats or a script plan)');continue;}

@@ -35,11 +35,20 @@
     "video:edit:e2e": "npm.cmd run video:edit:build && playwright test -c visual-editor/playwright.config.mjs",
     "agent:run": "node visual-editor/agent-runtime/orchestrator.mjs",
     "agent:eval": "node visual-editor/evals/run-eval.mjs",
+    "agent:eval:agent": "node visual-editor/evals/agent-eval.mjs",
     "agent:metrics": "node visual-editor/pipeline/metrics.mjs",
-    "agent:doctor": "node visual-editor/agent-runtime/doctor.mjs"
+    "agent:rag": "node visual-editor/memory/knowledge-rag.mjs",
+    "agent:doctor": "node visual-editor/agent-runtime/doctor.mjs",
+    "agent:ontology": "node visual-editor/ontology/index.mjs",
+    "agent:check": "node visual-editor/ontology/index.mjs && node visual-editor/evals/run-eval.mjs && node visual-editor/evals/agent-eval.mjs && node visual-editor/evals/labels.mjs --regress && npm run video:edit:test",
+    "agent:review-agreement": "node visual-editor/evals/review-agreement.mjs",
+    "agent:labels": "node visual-editor/evals/labels.mjs",
+    "agent:episode-report": "node visual-editor/evals/episode-report.mjs",
+    "harness:monitor": "node visual-editor/harness-monitor/build.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@napi-rs/canvas": "^1.2.1",
     "@radix-ui/react-dialog": "^1.1.23",
     "@remotion/lottie": "^4.0.515",
     "@tanstack/react-query": "^5.102.8",

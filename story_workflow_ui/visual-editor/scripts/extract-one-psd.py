@@ -3,7 +3,12 @@ Reuses D:/Doyin/asset_browser/psd_bridge.py so extraction layout and bboxes stay
 
 Usage:
   python extract-one-psd.py --thumb <psd_path> --out <thumb.png> [--max-size=640]
-  python extract-one-psd.py --extract <psd_path> --out-root <imports_root> --id <asset_id> --type <characters|backgrounds|props|effects> --label <name>
+  python extract-one-psd.py --extract <psd_path> --out-root <imports_root> --id <asset_id> --type <characters|backgrounds|props|effects> --label <name> [--keep-canvas]
+
+--keep-canvas keeps every exported layer at full PSD canvas size (transparent padding, bbox = whole canvas) instead of
+cropping it to its alpha bbox. Use it for props drawn relative to their frame (e.g. a necklace laid out on a 480x320
+canvas to hang from a pose anchor): the scene compiler places a prop by its image box, so a cropped prop comes out
+off-centre and scaled up when `height`/`attach` assume the frame. The visible content box is kept as `contentBBox`.
 """
 from pathlib import Path
 import sys, json, hashlib, argparse
@@ -33,7 +38,23 @@ def make_thumb(psd_path: Path, out_path: Path, max_size: int = 640):
     print(json.dumps({'ok': True, 'width': im.width, 'height': im.height, 'canvas': [psd.width, psd.height], 'out': str(out_path)}, ensure_ascii=False))
 
 
-def extract_one(psd_path: Path, out_root: Path, asset_id: str, asset_type: str, label: str):
+def place_layer(im, origin, canvas, keep_canvas=False):
+    """Crop a rasterized layer to its alpha, or with keep_canvas pad it back onto the full PSD canvas.
+
+    im: RGBA image whose top-left sits at `origin` on the canvas. Returns (image, bbox, content_bbox) or None if empty.
+    """
+    alpha = im.getchannel('A').getbbox()
+    if not alpha:
+        return None
+    content = [origin[0] + alpha[0], origin[1] + alpha[1], origin[0] + alpha[2], origin[1] + alpha[3]]
+    if not keep_canvas:
+        return im.crop(alpha), content, content
+    full = Image.new('RGBA', (int(canvas[0]), int(canvas[1])), (0, 0, 0, 0))
+    full.paste(im, (int(origin[0]), int(origin[1])), im)
+    return full, [0, 0, int(canvas[0]), int(canvas[1])], content
+
+
+def extract_one(psd_path: Path, out_root: Path, asset_id: str, asset_type: str, label: str, keep_canvas: bool = False):
     if asset_type not in ('characters', 'backgrounds', 'props', 'effects'):
         raise ValueError('Invalid asset type: ' + asset_type)
     rel_dir = Path('assets') / asset_id / 'v1'
@@ -55,14 +76,13 @@ def extract_one(psd_path: Path, out_root: Path, asset_id: str, asset_type: str, 
             im = bridge.rasterize_layer(layer)
             if im is None:
                 raise ValueError('No raster data')
-            alpha = im.getchannel('A').getbbox()
-            if not alpha:
-                empty.append({'id': lid, 'name': layer.name})
-                return None
             original = list(layer.bbox)
             origin = (0, 0) if list(im.size) == canvas else original[:2]
-            bbox = [origin[0] + alpha[0], origin[1] + alpha[1], origin[0] + alpha[2], origin[1] + alpha[3]]
-            im = im.crop(alpha)
+            placed = place_layer(im, origin, canvas, keep_canvas)
+            if not placed:
+                empty.append({'id': lid, 'name': layer.name})
+                return None
+            im, bbox, content = placed
             dest = folder / kind / (lid.replace('/', '__') + '_' + bridge.safe_name(layer.name) + '.png')
             dest.parent.mkdir(parents=True, exist_ok=True)
             im.save(dest)
@@ -72,6 +92,7 @@ def extract_one(psd_path: Path, out_root: Path, asset_id: str, asset_type: str, 
                 'name': layer.name,
                 'bbox': bbox,
                 'originalBBox': original,
+                **({'contentBBox': content, 'keepCanvas': True} if keep_canvas else {}),
                 'width': im.width,
                 'height': im.height,
                 'path': str(dest),
@@ -134,6 +155,7 @@ def extract_one(psd_path: Path, out_root: Path, asset_id: str, asset_type: str, 
         'status': 'extracted' if not errors else 'extracted-with-errors',
         'source': {'path': str(psd_path), **fp},
         'canvas': canvas,
+        **({'keepCanvas': True} if keep_canvas else {}),
         'capabilities': {**choices, 'layers': leaves},
         'layerTree': tree,
         'emptyLayers': empty,
@@ -179,6 +201,7 @@ def main():
     p.add_argument('--type', type=str, default='characters')
     p.add_argument('--label', type=str)
     p.add_argument('--max-size', type=int, default=640)
+    p.add_argument('--keep-canvas', action='store_true', help='keep layers at full PSD canvas size (props aligned to their frame)')
     args = p.parse_args()
 
     if args.thumb:
@@ -189,7 +212,7 @@ def main():
         if not args.out_root or not args.id:
             raise SystemExit('--out-root and --id required for --extract')
         psd = Path(args.extract)
-        extract_one(psd, Path(args.out_root), args.id, args.type, args.label or psd.stem)
+        extract_one(psd, Path(args.out_root), args.id, args.type, args.label or psd.stem, keep_canvas=args.keep_canvas)
     else:
         raise SystemExit('Specify --thumb or --extract')
 

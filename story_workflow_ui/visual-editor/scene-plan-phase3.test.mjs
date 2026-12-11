@@ -598,3 +598,116 @@ test('placement guardrails prevent water-walking, obstacle overlap, actor eclips
   const portraitBottom=portraitHero.base.y+portraitHero.asset.height/2+(portraitHero.asset.height*portraitHero.base.scale)/2;
   assert(portraitBottom>1480&&portraitHero.base.scale>hero.base.scale,'portrait framing crops cleanly to head-and-shoulders');
 });
+
+test('flatCamera makes background and actors follow the camera together (no parallax drift)',async()=>{
+  const plan={
+    version:1,id:'flat-demo',title:'Flat camera demo',flatCamera:true,
+    location:{asset:'Phòng vệ sinh'},
+    cast:{hero:{asset:'Nhật Thành',faceStyle:'detailed'}},
+    beats:[
+      {id:'b1',quote:'Nhịp một đẩy máy nhẹ',frames:60,shot:'medium',camera:'push-in',actors:[{who:'hero',pose:'đứng',face:'hoảng sợ',at:'left',depth:'near'}],props:[{prop:'Sách cổ',at:1300}]},
+      {id:'b2',quote:'Nhịp hai giữ nguyên',frames:60,shot:'medium',actors:[{who:'hero',pose:'chống nạnh',face:'坏笑',at:'left',depth:'mid'}]},
+    ],
+  };
+  const scene=await buildScene(plan,{catalog,prepareSelections:makePrepare(`library-assets/${h('b')}.png`,`library-assets/${h('c')}.png`)});
+  const d=scene.document;
+  assert.doesNotThrow(()=>validateDocument(d,120));
+  const bg=d.layers['flat-demo/shot-0/op-bg'];
+  assert(bg.camera.keys.scale[1].value>1.05,'camera still moves');
+  for(const [id,l] of Object.entries(d.layers)) if(l.parentId==='flat-demo/shot-0/op-bg') assert.equal(l.depth,1,id+' follows the camera exactly');
+  assert.equal(bg.depth,1);
+  await assert.rejects(()=>buildScene({...plan,flatCamera:'yes'},{catalog,prepareSelections:makePrepare('a','b')}),/flatCamera/);
+});
+
+test('flatCamera keeps angle shots glued to the background while the camera moves',async()=>{
+  const {parallaxMatrix}=await import('./parallax.mjs');
+  const {worldMatrix,multiply,inverse}=await import('./scene-graph.mjs');
+  const plan={
+    version:1,id:'flat-angle',title:'Flat angle demo',flatCamera:true,
+    location:{asset:'Phòng vệ sinh'},
+    cast:{hero:{asset:'Nhật Thành',faceStyle:'detailed'}},
+    beats:[{id:'b1',quote:'Góc thấp đẩy máy',frames:90,shot:'close',angle:'hero-low',camera:'push-in',actors:[{who:'hero',pose:'đứng',face:'hoảng sợ',at:'left'}]}],
+  };
+  const d=(await buildScene(plan,{catalog,prepareSelections:makePrepare(`library-assets/${h('b')}.png`,`library-assets/${h('c')}.png`)})).document;
+  const bgId='flat-angle/shot-0/op-bg',bg=d.layers[bgId];
+  assert(bg.camera.keys.scale.at(-1).value>1.03,'camera moves inside the cut');
+  const actorId=Object.keys(d.layers).find(id=>d.layers[id].parentId===bgId&&d.layers[id].asset?.kind!=='prop');
+  assert.ok(actorId);assert.equal(d.layers[actorId].depth,1);
+  const screen=(id,f)=>multiply(parallaxMatrix(d.layers,id,f),worldMatrix(d.layers,id,f));
+  const {from,to}=d.layers[actorId].asset;
+  const rel=f=>multiply(inverse(screen(bgId,f)),screen(actorId,f));
+  const a=rel(from),b=rel(to-1);
+  a.forEach((v,i)=>assert.ok(Math.abs(v-b[i])<1e-6,'actor keeps its place on the background (component '+i+')'));
+});
+
+test('prop.attach pins a prop to a character anchor and mirrors with the pose',async()=>{
+  const {resolveAnchor}=await import('./pose-anchors.mjs');
+  const anchors={A:{p:{hand:[0.2,0.6]}}};
+  assert.deepEqual(resolveAnchor({asset:'A',pose:'p',x:500,placeX:520,y:1000,h:500,flipX:false},'hand',anchors),{x:620,y:700,calibrated:true});
+  assert.deepEqual(resolveAnchor({asset:'A',pose:'p',x:500,placeX:480,y:1000,h:500,flipX:true},'hand',anchors),{x:380,y:700,calibrated:true});
+  assert.equal(resolveAnchor({asset:'A',pose:'q',x:500,placeX:500,y:1000,h:500},'hand',anchors),null,'hands need calibration');
+  const plan=(props)=>({version:1,id:'attach-demo',title:'Attach',location:{asset:'Phòng vệ sinh'},cast:{hero:{asset:'Nhật Thành',faceStyle:'detailed'}},
+    beats:[{id:'b1',quote:'Gắn đạo cụ',frames:60,shot:'medium',actors:[{who:'hero',pose:'đứng',face:'hoảng sợ',at:700}],props}]});
+  const opts={catalog,prepareSelections:makePrepare(`library-assets/${h('b')}.png`,`library-assets/${h('c')}.png`)};
+  const scene=await buildScene(plan([{id:'gem',prop:'Sách cổ',height:100,attach:{who:'hero',point:'eye'}}]),opts);
+  const L=scene.document.layers,gem=L['attach-demo/shot-0/op-b0-prop0'],hero=L['attach-demo/shot-0/op-b0-hero'];
+  assert.ok(gem&&hero,'prop compiled');
+  const {worldMatrix}=await import('./scene-graph.mjs');
+  const box=id=>{const m=worldMatrix(L,id,0),a=L[id].asset,s=Math.hypot(m[0],m[1]);return {cx:m[4]+m[0]*a.width/2,top:m[5],h:a.height*s,bottom:m[5]+a.height*s};};
+  const g=box('attach-demo/shot-0/op-b0-prop0'),hb=box('attach-demo/shot-0/op-b0-hero');
+  assert.ok(Math.abs(g.cx-700)<0.06*hb.h,'eye anchor sits over the torso (x '+g.cx+')');
+  const eyeY=hb.bottom-0.8*hb.h;assert.ok(Math.abs((g.top+g.bottom)/2-eyeY)<2,'prop centred on the eye line');
+  assert.equal(gem.parentId,'attach-demo/shot-0/op-b0-hero','attached prop is a child layer of its holder');
+  await assert.rejects(()=>buildScene(plan([{prop:'Sách cổ',attach:{who:'hero',point:'hand'}}]),opts),/chưa hiệu chỉnh/);
+  await assert.rejects(()=>buildScene(plan([{prop:'Sách cổ',at:300,attach:{who:'hero',point:'eye'}}]),opts),/bỏ at\/y/);
+  await assert.rejects(()=>buildScene(plan([{prop:'Sách cổ',attach:{who:'nobody',point:'eye'}}]),opts),/không có trong cast/);
+});
+
+test('attached props are children: they keep their spot on a walking, tilted holder and on every face step',async()=>{
+  const {worldMatrix,inverse,multiply}=await import('./scene-graph.mjs');
+  const plan={version:1,id:'child-demo',title:'Child',location:{asset:'Phòng vệ sinh'},cast:{hero:{asset:'Nhật Thành',faceStyle:'detailed'}},lockedStage:true,persistStage:true,
+    beats:[{id:'b1',quote:'Vết máu đi theo người',frames:60,shot:'medium',actors:[{who:'hero',pose:'đứng',face:'hoảng sợ',at:700,rotate:8,motion:'walk-in-left',faceSteps:[{atRatio:.5,face:'坏笑'}]}],props:[{id:'blood',prop:'Sách cổ',height:40,attach:{who:'hero',point:'eye'}}]}]};
+  const scene=await buildScene(plan,{catalog,prepareSelections:makePrepare(`library-assets/${h('b')}.png`,`library-assets/${h('c')}.png`)}),L=scene.document.layers;
+  assert.doesNotThrow(()=>validateDocument(scene.document,60));
+  const kids=Object.entries(L).filter(([id])=>id.includes('-prop0'));assert.equal(kids.length,2,'one child per face piece');
+  const rel=(id,f)=>multiply(inverse(worldMatrix(L,L[id].parentId,f)),worldMatrix(L,id,f));
+  const first=rel(kids[0][0],0);
+  for(const [id,l] of kids)for(const f of [l.asset.from,l.asset.from+9,l.asset.to-1]){assert.equal(L[l.parentId].asset.from,l.asset.from);rel(id,f).forEach((v,i)=>assert.ok(Math.abs(v-first[i])<1e-6,'frame '+f+' component '+i));}
+});
+
+test('lockedStage focus never blurs, darkens or fades the rest of the cast; focusProp frames a set prop',async()=>{
+  const cast={hero:{asset:'Nhật Thành',faceStyle:'detailed'},ally:{asset:'Nhật Thành',faceStyle:'detailed'}};
+  const two=()=>[{who:'hero',pose:'đứng',face:'hoảng sợ',at:600},{who:'ally',pose:'đứng',face:'hoảng sợ',at:1200}];
+  const plan={version:1,id:'solid-demo',title:'Solid',location:{asset:'Phòng vệ sinh'},cast,lockedStage:true,persistStage:true,
+    beats:[{id:'b1',quote:'Lấy nét một người',frames:90,cuts:[{ratio:1,shot:'wide',actors:two(),props:[{id:'book',prop:'Sách cổ',at:1500,height:200}]},{ratio:1,shot:'close',focus:'hero',actors:two()},{ratio:1,shot:'close',focusProp:'book',actors:two()}]}]};
+  const opts={catalog,prepareSelections:makePrepare(`library-assets/${h('b')}.png`,`library-assets/${h('c')}.png`)},scene=await buildScene(plan,opts);
+  assert.ok(!(scene.source.effects??[]).some(e=>e.kind==='dof'),'no depth-of-field overlay without an explicit dof');
+  const bg=Object.values(scene.document.layers).find(l=>l.camera),keys=bg.camera.keys.scale,at=f=>keys.filter(k=>k.frame<=f).at(-1).value;
+  assert.ok(at(60)>1.4,'camera pushes in on the prop');
+  plan.beats[0].cuts[2].focusProp='nope';await assert.rejects(()=>buildScene(plan,opts),/focusProp/);
+});
+
+test('acting micro-motions nod/shake/tremble/sigh animate without moving the mark',async()=>{
+  for(const motion of ['nod','shake','tremble','sigh']){
+    const plan={version:1,id:'act-'+motion,title:motion,location:{asset:'Phòng vệ sinh'},cast:{hero:{asset:'Nhật Thành',faceStyle:'detailed'}},
+      beats:[{id:'b1',quote:'Diễn '+motion,frames:60,shot:'medium',actors:[{who:'hero',pose:'đứng',face:'hoảng sợ',at:700,motion}]}]};
+    const d=(await buildScene(plan,{catalog,prepareSelections:makePrepare(`library-assets/${h('b')}.png`,`library-assets/${h('c')}.png`)})).document;
+    assert.doesNotThrow(()=>validateDocument(d,60));
+    const hero=d.layers[`act-${motion}/shot-0/op-b0-hero`];
+    const fields=Object.entries(hero.keys??{}).filter(([,k])=>k.length>2);
+    assert.ok(fields.length,motion+' adds keyframes');
+    if(hero.keys.x?.length){assert.equal(hero.keys.x.at(-1).value,hero.base?.x??0,motion+' returns to its mark');}
+  }
+});
+
+test('compile warns when a free-standing prop above the cast covers the feet of an actor standing beside it',async()=>{
+  const plan=z=>({version:1,id:'feet-demo',title:'Feet',location:{asset:'Phòng vệ sinh'},cast:{hero:{asset:'Nhật Thành',faceStyle:'detailed'}},lockedStage:true,persistStage:true,
+    beats:[{id:'b1',quote:'Bàn đè chân',frames:60,shot:'medium',actors:[{who:'hero',pose:'đứng',face:'hoảng sợ',at:700}],props:[{id:'table',prop:'Sách cổ',at:760,y:960,height:300,z}]}]});
+  const opts={catalog,prepareSelections:makePrepare(`library-assets/${h('b')}.png`,`library-assets/${h('c')}.png`)};
+  const bad=await buildScene(plan(520),opts);
+  const hits=bad.warnings.filter(w=>/đè lên vùng chân/.test(w));
+  assert.equal(hits.length,1,bad.warnings.join('\n'));
+  assert.match(hits[0],/beat b1: đạo cụ "table" \(z 520\).*"hero"/);
+  const ok=await buildScene(plan(90),opts);
+  assert.deepEqual(ok.warnings.filter(w=>/đè lên vùng chân/.test(w)),[],'prop behind the cast is fine');
+});

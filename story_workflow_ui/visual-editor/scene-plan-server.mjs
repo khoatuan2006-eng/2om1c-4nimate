@@ -52,6 +52,8 @@ export function scenePlanPlugin({store:providedStore,mediaDirectory=mediaRoot,ca
           });
 
           if(path==='/api/scene-plans/preview'){
+            // probe: the compiled document only (layout probe runs on the client) — no rendering, no SQLite
+            if(input.probe===true)return jsonResponse(res,200,{tier:'layout-probe',duration:built.source.duration,warnings:built.warnings,document:built.document,speech:(built.source.panels??[]).filter(p=>p.style==='speech').map(p=>({id:p.id,from:p.from,to:p.to,text:p.text,left:p.left,top:p.top,width:p.width,speakerLayerId:p.speakerLayerId??null})),overlays:(built.source.effects??[]).filter(e=>e.kind==='mangaPanel').map(e=>({kind:e.kind,side:e.side,who:e.who,from:e.from,to:e.to}))});
             const frames=Array.isArray(input.frames)&&input.frames.length
               ?input.frames.map(Number).filter(f=>Number.isInteger(f)&&f>=0&&f<built.source.duration)
               :defaultFramesForBeats(built.document.beats?.items);

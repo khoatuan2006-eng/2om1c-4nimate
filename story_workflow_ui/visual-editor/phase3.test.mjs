@@ -8,9 +8,11 @@ import sharp from 'sharp';
 import { StudioClient, episodePaths, readJson, writeJson } from './pipeline/common.mjs';
 import * as stage1 from './pipeline/stage1-beats.mjs';
 import * as stage2 from './pipeline/stage2-casting.mjs';
+import { buildTimingLock } from './pipeline/stage3-timing.mjs';
 import { BudgetTracker, estimateCostUsd } from './agent-runtime/budget.mjs';
-import { createGeminiProvider, createMockProvider, createOpenAICompatibleProvider, extractJsonObject } from './agent-runtime/providers.mjs';
-import { runAgentEpisode, runStatePath, runWithConcurrency } from './agent-runtime/orchestrator.mjs';
+import { createGeminiProvider, createMockProvider, createOpenAICompatibleProvider, extractJsonObject, applyDirectionPatches } from './agent-runtime/providers.mjs';
+import { agentEventsPath, createSerialQueue, formatRunStatus, loadBoardImages, runAgentEpisode, runStatePath, runWithConcurrency } from './agent-runtime/orchestrator.mjs';
+import { readFileSync } from 'node:fs';
 import { formatDoctorReport, runDoctor } from './agent-runtime/doctor.mjs';
 
 const quiet = () => { const lines = []; return { log: m => lines.push(String(m)), lines }; };
@@ -57,7 +59,7 @@ test('Phase 3.2 providers parse fenced JSON and format multimodal Gemini/OpenAI 
     boardImages: [{ mimeType: 'image/jpeg', base64: 'QUJD' }],
   });
   assert.equal(gemRes.usage.inputTokens, 120);
-  assert.equal(gemRes.review.reviewer, 'vision-reviewer:gemini-2.5-pro');
+  assert.equal(gemRes.review.reviewer, 'vision-reviewer:gemini-flash-latest');
   assert.equal(calls[0].body.contents[0].parts[1].inlineData.data, 'QUJD');
 
   const openai = createOpenAICompatibleProvider({
@@ -92,7 +94,9 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
     { id: 'eval/street', name: 'Đường phố', type: 'backgrounds', collection: 'eval', canvas: [1920, 1080], groups: { layers: [item('1', 'nền')] } },
     { id: 'eval/hero', name: 'Minh', type: 'characters', collection: 'eval', canvas: [900, 1200], groups: { poses: [item('2', '站立'), item('3', '双手抱胸')], faces: [item('4', '认真', { style: 'detailed' })] } },
   ];
-  const png = await sharp({ create: { width: 96, height: 54, channels: 3, background: '#334455' } }).png().toBuffer();
+  // a frame with real detail (horizontal gradient) so Stage 5 pixel-checks do not flag it as a blank render
+  const gradient = Buffer.alloc(96 * 54 * 3); for (let i = 0; i < 96 * 54; i++) { const v = Math.round((i % 96) * 255 / 95); gradient.fill(v, i * 3, i * 3 + 3); }
+  const png = await sharp(gradient, { raw: { width: 96, height: 54, channels: 3 } }).png().toBuffer();
 
   const studioCalls = [];
   const server = createServer(async (req, res) => {
@@ -122,7 +126,7 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
     const ev = /^\/api\/preview-evidence\/proj-3\/?([a-f0-9-]{36})?$/.exec(url.pathname);
     if (ev) {
       if (ev[1]) return send(200, png, 'image/png');
-      return send(201, { fingerprint: 'f'.repeat(64), evidence: [{ captureId: '00000000-0000-4000-8000-000000000001', frame: 45 }] });
+      return send(201, { fingerprint: 'f'.repeat(64), evidence: (body?.frames ?? [45]).map((frame, i) => ({ captureId: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, frame })) });
     }
     return send(404, { error: 'not found ' + url.pathname });
   });
@@ -154,11 +158,12 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
     await stage2.main({ flags: { series: 'demo-series', episode: 'ep01', root, lock: true, 'no-images': true }, getAll: () => [] }, { client, log: out.log });
 
     // 3. Run orchestrator with mock provider testing guard self-heal + vision loop + 409 detached
+    const events0 = () => readFileSync(agentEventsPath(paths), 'utf8').trim().split(/\r?\n/).map(l => JSON.parse(l));
     const s1Briefs = [];
     let s1ReviewCount = 0;
     const provider = createMockProvider({
-      onDirect: async ({ sceneId, currentDirection, round, attempt, briefMarkdown }) => {
-        if (sceneId === 'S01') s1Briefs.push({ round, attempt, briefMarkdown });
+      onDirect: async ({ sceneId, currentDirection, round, attempt, briefMarkdown, outputSchema }) => {
+        if (sceneId === 'S01') s1Briefs.push({ round, attempt, briefMarkdown, outputSchema });
         const doc = structuredClone(currentDirection);
         doc.location = 'street';
         doc.cast = ['minh'];
@@ -202,9 +207,45 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
     assert.equal(finalRun.scenes.S01.rounds, 2);
     assert.equal(finalRun.scenes.S02.status, 'detached');
     assert.ok(s1Briefs.some(b => b.round === 2 && /## 0\. Phản hồi từ Reviewer Độc lập/.test(b.briefMarkdown)), 'round 2 brief receives Vision QA defects');
+    assert.ok(s1Briefs.every(b => b.outputSchema?.properties?.scene?.enum?.[0] === 'S01'), 'every director call carries the per-scene output schema');
+    assert.deepEqual(s1Briefs[0].outputSchema.properties.cast.items.enum, Object.keys(readJson(paths.castingLock).cast));
     assert.ok(existsSync(runStatePath(paths)), 'agent-run.json persisted');
+    assert.deepEqual([finalRun.continuity?.errors, finalRun.continuity?.warnings], [0, 0], 'episode continuity pass ran after directing');
+    assert.ok(events0().some(e => e.type === 'continuity'));
     assert.ok(finalRun.budget.totalCalls >= 4);
     assert.equal(studioCalls.some(c => c.path.includes('export')), false, 'Rule A1: never auto-export');
+
+    // Step 7: append-only event log, readable status
+    const events = readFileSync(agentEventsPath(paths), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    for (const sc of ['S01', 'S02']) assert.ok(events.some(e => e.type === 'scene-end' && e.scene === sc), `scene-end for ${sc}`);
+    assert.ok(events.some(e => e.type === 'llm-call' && e.role === 'vision-reviewer'));
+    assert.ok(events.filter(e => e.type === 'review' && e.scene === 'S01').length >= 2, 'per-round review history survives');
+    const status = formatRunStatus(readJson(runStatePath(paths)));
+    assert.match(status, /S01\s+ready-for-human-review/);
+    assert.match(status, /S02\s+detached/);
+    const prepareAudio = async () => ({ publicPath: 'audio/p.mp3', sha256: 'c'.repeat(64), durationSec: 2.0 });
+
+    // Step 6+7: a CLI cap given on resume wins over the saved one; running out pauses the run instead of crashing
+    const calls0 = readJson(runStatePath(paths)).budget.totalCalls;
+    const paused = await runAgentEpisode(
+      { series: 'demo-series', episode: 'ep01', root, studio: studioUrl, force: true, scenes: 'S01', maxTotalCalls: calls0 + 1 },
+      { client, prepareAudio, provider, log: out.log },
+    );
+    assert.equal(paused.budget.maxTotalCalls, calls0 + 1, 'CLI cap overrides the saved cap');
+    assert.equal(paused.state, 'paused-budget');
+    assert.equal(paused.scenes.S01.status, 'paused-budget');
+    assert.match(paused.nextCommand, /--retry-failed --max-calls=/);
+
+    // --retry-failed only touches retryable scenes; one scene throwing never takes down the run
+    const boom = createMockProvider({ onDirect: async () => { throw Object.assign(new Error('provider down'), { code: 'PROVIDER_HTTP' }); } });
+    const retried = await runAgentEpisode(
+      { series: 'demo-series', episode: 'ep01', root, studio: studioUrl, retryFailed: true, maxTotalCalls: 999 },
+      { client, prepareAudio, provider: boom, log: out.log },
+    );
+    assert.equal(retried.state, 'awaiting-final-review');
+    assert.equal(retried.scenes.S01.status, 'failed');
+    assert.deepEqual(retried.scenes.S01.error, { code: 'PROVIDER_HTTP', message: 'provider down' });
+    assert.equal(retried.scenes.S02.status, 'detached', 'detached scene was not retried');
 
     // Bounded concurrency utility check
     const order = await runWithConcurrency([10, 20, 30], 2, async x => x * 2);
@@ -234,4 +275,120 @@ test('Phase 3.4 doctor reports runtime checks and counts stale leases read-only'
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('Phase 3.5 token optimizations: systemInstruction caching, model routing, patch mode, and board dedup/resize', async () => {
+  // 1. Patch mode unit tests + full-direction fallback
+  const baseDir = {
+    version: 1, scene: 'S01', location: 'street',
+    beats: [{ ref: 'b1', cuts: [{ _intent: 'Cũ', shot: 'wide', camera: 'drift', tmpKey: 1 }] }],
+  };
+  const patched = applyDirectionPatches(baseDir, {
+    sceneSet: { flatCamera: true },
+    patches: [{ ref: 'b1', cutIndex: 0, set: { shot: 'close', _intent: 'Mới đã sửa' }, remove: ['tmpKey'] }],
+  });
+  assert.equal(patched.flatCamera, true);
+  assert.equal(patched.beats[0].cuts[0].shot, 'close');
+  assert.equal(patched.beats[0].cuts[0]._intent, 'Mới đã sửa');
+  assert.equal('tmpKey' in patched.beats[0].cuts[0], false);
+  const fullFallback = applyDirectionPatches(baseDir, { ...baseDir, location: 'forest' });
+  assert.equal(fullFallback.location, 'forest');
+
+  // 2. Gemini & OpenAI routing + systemInstruction / role:system + Patch Mode on attempt >= 2
+  const gemCalls = [];
+  const gem = createGeminiProvider({
+    apiKey: 'k', model: 'gemini-2.5-pro', repairModel: 'gemini-2.5-flash', reviewerModel: 'gemini-2.5-flash',
+    fetchImpl: async (url, init) => {
+      const body = JSON.parse(init.body);
+      gemCalls.push({ url, body });
+      const text = url.includes('gemini-2.5-flash') && body.systemInstruction.parts[0].text.includes('PATCH')
+        ? JSON.stringify({ patches: [{ ref: 'b1', cutIndex: 0, set: { _intent: 'Đã vá bằng flash' } }] })
+        : JSON.stringify({ version: 1, scene: 'S01', documentRevision: 1, verdict: 'pass', checklist: [true, true, true, true], defects: [] });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 } }), { status: 200 });
+    },
+  });
+  const gemRepair = await gem.directScene({ briefMarkdown: '# B', currentDirection: baseDir, guardErrors: ['thiếu _intent'], attempt: 2, round: 1 });
+  assert.equal(gemRepair.model, 'gemini-2.5-flash');
+  assert.equal(gemRepair.direction.beats[0].cuts[0]._intent, 'Đã vá bằng flash');
+  assert.ok(gemCalls[0].body.systemInstruction.parts[0].text.length > 20);
+  const gemRev = await gem.reviewScene({ packet: { sceneKey: 'S01', documentRevision: 1 }, boardImages: [] });
+  assert.equal(gemRev.model, 'gemini-2.5-flash');
+
+  const oaiCalls = [];
+  const oai = createOpenAICompatibleProvider({
+    apiKey: 'k', model: 'gpt-4.1', repairModel: 'gpt-4.1-mini', reviewerModel: 'gpt-4.1-mini',
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      oaiCalls.push(body);
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ patches: [{ ref: 'b1', cutIndex: 0, set: { shot: 'medium' } }] }) } }],
+        usage: { prompt_tokens: 40, completion_tokens: 15 },
+      }), { status: 200 });
+    },
+  });
+  const oaiRepair = await oai.directScene({ briefMarkdown: '# B', currentDirection: baseDir, reviewDefects: [{ cutId: 'b1.1' }], attempt: 1, round: 2 });
+  assert.equal(oaiRepair.model, 'gpt-4.1-mini');
+  assert.equal(oaiRepair.direction.beats[0].cuts[0].shot, 'medium');
+  assert.equal(oaiCalls[0].messages[0].role, 'system');
+
+  // 3. Board deduplication (prefer cuts over tier2) + resize down to <= 1440px
+  const epDir = mkdtempSync(join(tmpdir(), 'board-opt-'));
+  try {
+    mkdirSync(join(epDir, 'boards'), { recursive: true });
+    const big = await sharp({ create: { width: 2400, height: 1200, channels: 3, background: '#112233' } }).jpeg().toBuffer();
+    writeFileSync(join(epDir, 'boards/S01-tier2.jpg'), big);
+    writeFileSync(join(epDir, 'boards/S01-cuts.jpg'), big);
+    const imgs = await loadBoardImages({ episodeDir: epDir }, { boards: { tier2: 'boards/S01-tier2.jpg', cuts: 'boards/S01-cuts.jpg' } });
+    assert.equal(imgs.length, 1, 'deduplicates to single cuts board');
+    assert.equal(imgs[0].label, 'boards/S01-cuts.jpg');
+    const meta = await sharp(Buffer.from(imgs[0].base64, 'base64')).metadata();
+    assert.equal(meta.width, 1440);
+  } finally {
+    rmSync(epDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 3.6 speed optimizations: bounded parallel TTS preserves deterministic order and createSerialQueue prevents capture collisions', async () => {
+  // 1. Bounded parallel TTS
+  let activeTts = 0, maxTts = 0;
+  const storyBeats = {
+    series: 'demo', episode: 'ep01',
+    scenes: [
+      { id: 'S01', title: 'S1', beats: [{ id: 'b1', quote: 'Một.' }, { id: 'b2', quote: 'Hai.' }, { id: 'b3', quote: 'Ba.' }] },
+      { id: 'S02', title: 'S2', beats: [{ id: 'b4', quote: 'Bốn.' }, { id: 'b5', quote: 'Năm.' }] },
+    ],
+  };
+  const { lock, stats } = await buildTimingLock({
+    storyBeats,
+    config: { voiceId: 'v1', speed: 1.5, fps: 30, padFrames: 10 },
+    concurrency: 3,
+    prepareAudio: async quote => {
+      activeTts++;
+      maxTts = Math.max(maxTts, activeTts);
+      await new Promise(r => setTimeout(r, 25));
+      activeTts--;
+      return { publicPath: 'audio/x.mp3', sha256: 'a'.repeat(64), durationSec: quote.length * 0.2 };
+    },
+  });
+  assert.ok(maxTts >= 2 && maxTts <= 3, `expected 2..3 concurrent TTS calls, got ${maxTts}`);
+  assert.equal(stats.synthesised, 5);
+  assert.deepEqual(Object.keys(lock.beats), ['b1', 'b2', 'b3', 'b4', 'b5'], 'deterministic beat order preserved');
+  assert.deepEqual(Object.keys(lock.scenes), ['S01', 'S02']);
+
+  // 2. Serialized capture queue (max 1 in-flight, recovers after error)
+  const queue = createSerialQueue();
+  let activeCap = 0, maxCap = 0;
+  const runTask = (id, failFirst = false) => queue.run(async () => {
+    activeCap++;
+    maxCap = Math.max(maxCap, activeCap);
+    await new Promise(r => setTimeout(r, 15));
+    activeCap--;
+    if (failFirst) throw new Error('boom');
+    return id;
+  });
+  const settled = await Promise.allSettled([runTask('c1'), runTask('c2', true), runTask('c3')]);
+  assert.equal(maxCap, 1, 'capture queue strictly limits concurrency to 1');
+  assert.equal(settled[0].value, 'c1');
+  assert.equal(settled[1].status, 'rejected');
+  assert.equal(settled[2].value, 'c3', 'queue recovers cleanly after a rejected task');
 });

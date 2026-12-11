@@ -1,0 +1,905 @@
+{
+  "generatedAt": "2026-12-02T14:34:56.322Z",
+  "count": 96,
+  "tracks": [
+    {
+      "preset": "story",
+      "kind": "bgm",
+      "file": "bgm/naruto-evening.mp3",
+      "sourceUrl": "https://archive.org/download/naruto-original-soundtrack-i-svwc-1323-tva/14%20-%20Evening.mp3",
+      "durationSec": 103.52,
+      "bytes": 2486118
+    },
+    {
+      "preset": "tension",
+      "kind": "bgm",
+      "file": "bgm/naruto-kyuubi.mp3",
+      "sourceUrl": "https://archive.org/download/naruto-original-soundtrack-i-svwc-1323-tva/03%20-%20Nine-Tailed%20Demon%20Fox.mp3",
+      "durationSec": 98.77,
+      "bytes": 2372654
+    },
+    {
+      "preset": "action",
+      "kind": "bgm",
+      "file": "bgm/naruto-fighting-spirit.mp3",
+      "sourceUrl": "https://archive.org/download/naruto-original-soundtrack-i-svwc-1323-tva/07%20-%20The%20Rising%20Fighting%20Spirit.mp3",
+      "durationSec": 96.61,
+      "bytes": 2320612
+    },
+    {
+      "preset": "trailer",
+      "kind": "bgm",
+      "file": "bgm/naruto-strong-strike.mp3",
+      "sourceUrl": "https://archive.org/download/naruto-original-soundtrack-i-svwc-1323-tva/18%20-%20Strong%20and%20Strike.mp3",
+      "durationSec": 127.47,
+      "bytes": 3061019
+    },
+    {
+      "preset": "naruto-sorrow",
+      "kind": "bgm",
+      "file": "bgm/naruto-sadness-sorrow.mp3",
+      "sourceUrl": "https://archive.org/download/naruto-original-soundtrack-i-svwc-1323-tva/08%20-%20Sadness%20and%20Sorrow.mp3",
+      "durationSec": 179.52,
+      "bytes": 4310509
+    },
+    {
+      "preset": "naruto-resolve",
+      "kind": "bgm",
+      "file": "bgm/naruto-need-to-be-strong.mp3",
+      "sourceUrl": "https://archive.org/download/naruto-original-soundtrack-i-svwc-1323-tva/16%20-%20Need%20to%20Be%20Strong.mp3",
+      "durationSec": 186.33,
+      "bytes": 4474139
+    },
+    {
+      "preset": "naruto-danger",
+      "kind": "bgm",
+      "file": "bgm/naruto-bad-situation.mp3",
+      "sourceUrl": "https://archive.org/download/naruto-original-soundtrack-i-svwc-1323-tva/17%20-%20Bad%20Situation.mp3",
+      "durationSec": 85.41,
+      "bytes": 2051642
+    },
+    {
+      "preset": "naruto-main",
+      "kind": "bgm",
+      "file": "bgm/naruto-main-theme.mp3",
+      "sourceUrl": "https://archive.org/download/naruto-original-soundtrack-i-svwc-1323-tva/21%20-%20NARUTO%20Main%20Theme.mp3",
+      "durationSec": 266.92,
+      "bytes": 6408245
+    },
+    {
+      "preset": "naruto-sinister",
+      "kind": "bgm",
+      "file": "bgm/naruto-orochimaru.mp3",
+      "sourceUrl": "https://archive.org/download/toshio-masuda-naruto-original-soundtrack-ii/13%20-%20Orochimaru%27s%20Theme.mp3",
+      "durationSec": 153.87,
+      "bytes": 3695222
+    },
+    {
+      "preset": "naruto-village",
+      "kind": "bgm",
+      "file": "bgm/naruto-afternoon-konoha.mp3",
+      "sourceUrl": "https://archive.org/download/toshio-masuda-naruto-original-soundtrack-ii/07%20-%20Afternoon%20of%20Konoha.mp3",
+      "durationSec": 76.4,
+      "bytes": 1835008
+    },
+    {
+      "preset": "ambience-forest",
+      "kind": "ambience",
+      "file": "ambience/forest-nature.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/amami-nature1.mp3",
+      "durationSec": 57.56,
+      "bytes": 1383261
+    },
+    {
+      "preset": "ambience-cave",
+      "kind": "ambience",
+      "file": "ambience/cave-drip.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/cave1.mp3",
+      "durationSec": 72.19,
+      "bytes": 1734346
+    },
+    {
+      "preset": "ambience-fire",
+      "kind": "ambience",
+      "file": "ambience/fire-crackle.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/fire1.mp3",
+      "durationSec": 60.09,
+      "bytes": 1444074
+    },
+    {
+      "preset": "ambience-water",
+      "kind": "ambience",
+      "file": "ambience/mountain-stream.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/mountain-stream1.mp3",
+      "durationSec": 64.41,
+      "bytes": 1547329
+    },
+    {
+      "preset": "ambience-room",
+      "kind": "ambience",
+      "file": "ambience/quiet-room.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/quiet-residential-area1.mp3",
+      "durationSec": 54.73,
+      "bytes": 1315361
+    },
+    {
+      "preset": "ambience-warm",
+      "kind": "ambience",
+      "file": "ambience/furin-warm.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/furin-house1.mp3",
+      "durationSec": 43.79,
+      "bytes": 1052864
+    },
+    {
+      "preset": "ambience-sewer",
+      "kind": "ambience",
+      "file": "ambience/sewer-mindscape.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/sewer1.mp3",
+      "durationSec": 58.53,
+      "bytes": 1406433
+    },
+    {
+      "preset": "ambience-night",
+      "kind": "ambience",
+      "file": "ambience/forest-night.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/amami-nature-night1.mp3",
+      "durationSec": 164.31,
+      "bytes": 3944932
+    },
+    {
+      "preset": "ambience-mystic",
+      "kind": "ambience",
+      "file": "ambience/mystic-dimension.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/different-dimension1.mp3",
+      "durationSec": 31.54,
+      "bytes": 758640
+    },
+    {
+      "preset": "ambience-rain",
+      "kind": "ambience",
+      "file": "ambience/rain.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/rain1.mp3",
+      "durationSec": 30.08,
+      "bytes": 723531
+    },
+    {
+      "preset": "ambience-crow",
+      "kind": "ambience",
+      "file": "ambience/evening-crow.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/evening-crow1.mp3",
+      "rawDurationSec": 38.24,
+      "durationSec": 38.24,
+      "bytes": 919326
+    },
+    {
+      "preset": "impact",
+      "kind": "sfx",
+      "file": "sfx/punch-heavy.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/battle/mp3/punch-heavy1.mp3",
+      "rawDurationSec": 1.01,
+      "durationSec": 1.01,
+      "bytes": 25748
+    },
+    {
+      "preset": "chime",
+      "kind": "sfx",
+      "file": "sfx/anime-chime.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/anime/mp3/tirin1.mp3",
+      "rawDurationSec": 3.09,
+      "durationSec": 2.99,
+      "bytes": 73395
+    },
+    {
+      "preset": "breath",
+      "kind": "sfx",
+      "file": "sfx/foley-breath.mp3",
+      "sourceUrl": "local://motion_intro/public/foley_breath.wav",
+      "rawDurationSec": 0.75,
+      "durationSec": 0.75,
+      "bytes": 19479
+    },
+    {
+      "preset": "whoosh",
+      "kind": "sfx",
+      "file": "sfx/shunshin-whoosh.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/battle/mp3/highspeed-movement1.mp3",
+      "rawDurationSec": 1.24,
+      "durationSec": 1.24,
+      "bytes": 31391
+    },
+    {
+      "preset": "splash",
+      "kind": "sfx",
+      "file": "sfx/water-drop.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/anime/mp3/teardrop1.mp3",
+      "rawDurationSec": 1.74,
+      "durationSec": 1.74,
+      "bytes": 43302
+    },
+    {
+      "preset": "door",
+      "kind": "sfx",
+      "file": "sfx/iron-door.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/iron-door-close1.mp3",
+      "rawDurationSec": 1.22,
+      "durationSec": 1.22,
+      "bytes": 30954
+    },
+    {
+      "preset": "fire-boom",
+      "kind": "sfx",
+      "file": "sfx/magic-flame.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/battle/mp3/magic-flame1.mp3",
+      "rawDurationSec": 1.01,
+      "durationSec": 1.01,
+      "bytes": 25748
+    },
+    {
+      "preset": "tension-hit",
+      "kind": "sfx",
+      "file": "sfx/anime-doon.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/anime/mp3/doon1.mp3",
+      "rawDurationSec": 2.47,
+      "durationSec": 2.47,
+      "bytes": 60857
+    },
+    {
+      "preset": "sparkle",
+      "kind": "sfx",
+      "file": "sfx/sage-sparkle.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/battle/mp3/magic-cure1.mp3",
+      "rawDurationSec": 2.08,
+      "durationSec": 2.08,
+      "bytes": 51453
+    },
+    {
+      "preset": "taiko-don",
+      "kind": "sfx",
+      "file": "sfx/taiko-don.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/anime/mp3/drum-japanese1.mp3",
+      "rawDurationSec": 3.35,
+      "durationSec": 2.95,
+      "bytes": 72142
+    },
+    {
+      "preset": "sharingan",
+      "kind": "sfx",
+      "file": "sfx/naruto-sharingan.mp3",
+      "sourceUrl": "https://www.myinstants.com/media/sounds/itachi-mangekyou-sharingan-sound-effect.mp3",
+      "rawDurationSec": 4.09,
+      "durationSec": 2.99,
+      "bytes": 73488
+    },
+    {
+      "preset": "kamui",
+      "kind": "sfx",
+      "file": "sfx/naruto-kamui.mp3",
+      "sourceUrl": "https://www.myinstants.com/media/sounds/obito-no-kamui.mp3",
+      "rawDurationSec": 1.6,
+      "durationSec": 1.59,
+      "bytes": 39622
+    },
+    {
+      "preset": "smoke-poof",
+      "kind": "sfx",
+      "file": "sfx/naruto-poof.mp3",
+      "sourceUrl": "https://www.myinstants.com/media/sounds/naruto_shadow_clones.mp3",
+      "rawDurationSec": 3.6,
+      "durationSec": 2.9,
+      "bytes": 71515
+    },
+    {
+      "preset": "jutsu-fire",
+      "kind": "sfx",
+      "file": "sfx/naruto-katon.mp3",
+      "sourceUrl": "https://www.myinstants.com/media/sounds/katon.mp3",
+      "rawDurationSec": 2.19,
+      "durationSec": 2.19,
+      "bytes": 53960
+    },
+    {
+      "preset": "jutsu-wind",
+      "kind": "sfx",
+      "file": "sfx/naruto-rasengan.mp3",
+      "sourceUrl": "https://www.myinstants.com/media/sounds/naruto-rasenganshippuden-mp3cut.mp3",
+      "rawDurationSec": 2.34,
+      "durationSec": 2.34,
+      "bytes": 57868
+    },
+    {
+      "preset": "jutsu-lightning",
+      "kind": "sfx",
+      "file": "sfx/naruto-chidori.mp3",
+      "sourceUrl": "https://www.myinstants.com/media/sounds/chidori-lightning.mp3",
+      "rawDurationSec": 2.67,
+      "durationSec": 2.67,
+      "bytes": 66110
+    },
+    {
+      "preset": "jutsu-earth",
+      "kind": "sfx",
+      "file": "sfx/earth-tremor.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/battle/mp3/earth-tremor1.mp3",
+      "rawDurationSec": 10.79,
+      "durationSec": 3,
+      "bytes": 73395
+    },
+    {
+      "preset": "jutsu-water",
+      "kind": "sfx",
+      "file": "sfx/water-wave.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/environment/mp3/wave1.mp3",
+      "rawDurationSec": 31.59,
+      "durationSec": 2.2,
+      "bytes": 54587
+    },
+    {
+      "preset": "chakra-aura",
+      "kind": "sfx",
+      "file": "sfx/chakra-aura.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/battle/mp3/aura1.mp3",
+      "rawDurationSec": 9.44,
+      "durationSec": 3,
+      "bytes": 73395
+    },
+    {
+      "preset": "katana-slash",
+      "kind": "sfx",
+      "file": "sfx/katana-slash.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/battle/mp3/katana-slash1.mp3",
+      "rawDurationSec": 0.8,
+      "durationSec": 0.8,
+      "bytes": 20733
+    },
+    {
+      "preset": "heartbeat",
+      "kind": "sfx",
+      "file": "sfx/heartbeat.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/anime/mp3/heart1.mp3",
+      "rawDurationSec": 3.87,
+      "durationSec": 2.97,
+      "bytes": 72769
+    },
+    {
+      "preset": "flashback",
+      "kind": "sfx",
+      "file": "sfx/flashback.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/anime/mp3/remember-the-past1.mp3",
+      "rawDurationSec": 2.41,
+      "durationSec": 2.41,
+      "bytes": 59603
+    },
+    {
+      "preset": "beast-roar",
+      "kind": "sfx",
+      "file": "sfx/beast-roar.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/battle/mp3/dragon-cry1.mp3",
+      "rawDurationSec": 3.2,
+      "durationSec": 2.9,
+      "bytes": 71515
+    },
+    {
+      "preset": "jutsu-seal",
+      "kind": "sfx",
+      "file": "sfx/naruto-hand-seal.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/KiritoAsunaYui2022/NarutoVR/WizardsMasterBrew/Assets/Sound%20Effects/Hand%20Seals%20Sound%20Effect.mp3",
+      "rawDurationSec": 0.33,
+      "durationSec": 0.33,
+      "bytes": 9575,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "jutsu-cast",
+      "kind": "sfx",
+      "file": "sfx/naruto-jutsu-cast.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/KiritoAsunaYui2022/NarutoVR/WizardsMasterBrew/Assets/Sound%20Effects/Jutsu%20Sound%20Effect.mp3",
+      "rawDurationSec": 0.62,
+      "durationSec": 0.62,
+      "bytes": 16471,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "ninja-run",
+      "kind": "sfx",
+      "file": "sfx/naruto-ninja-run.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/KiritoAsunaYui2022/NarutoVR/WizardsMasterBrew/Assets/Sound%20Effects/NarutoRunningSound.mp3",
+      "rawDurationSec": 23.39,
+      "durationSec": 2.6,
+      "bytes": 63991,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "summon-jutsu",
+      "kind": "sfx",
+      "file": "sfx/naruto-summon.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/logiczsniper/Naruto-Jutsu-Detection-on-Android-Wear/master/app/src/main/res/raw/summoning_jutsu.mp3",
+      "rawDurationSec": 2.95,
+      "durationSec": 2.95,
+      "bytes": 72217,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "sage-mode",
+      "kind": "sfx",
+      "file": "sfx/naruto-sage-mode.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/logiczsniper/Naruto-Jutsu-Detection-on-Android-Wear/master/app/src/main/res/raw/sage_mode.mp3",
+      "rawDurationSec": 0.81,
+      "durationSec": 0.81,
+      "bytes": 21435,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "headband-tighten",
+      "kind": "sfx",
+      "file": "sfx/naruto-headband.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/logiczsniper/Naruto-Jutsu-Detection-on-Android-Wear/master/app/src/main/res/raw/headband_tighten.mp3",
+      "rawDurationSec": 0.26,
+      "durationSec": 0.26,
+      "bytes": 8297,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "rasenshuriken",
+      "kind": "sfx",
+      "file": "sfx/naruto-rasenshuriken.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/nirajmchauhan/naruto/master/soundtracks/rasen-shuriken.mp3",
+      "rawDurationSec": 9.4,
+      "durationSec": 3,
+      "bytes": 73395,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "kunai-throw",
+      "kind": "sfx",
+      "file": "sfx/kunai-throw.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Combat/Single/Arrow%20Fly-By/arrow-fly-by-1.mp3",
+      "rawDurationSec": 0.44,
+      "durationSec": 0.44,
+      "bytes": 12117,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "kunai-hit",
+      "kind": "sfx",
+      "file": "sfx/kunai-hit.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Combat/Single/Arrow%20Impact/arrow-impact-1.mp3",
+      "rawDurationSec": 0.27,
+      "durationSec": 0.27,
+      "bytes": 8356,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "weapon-clash",
+      "kind": "sfx",
+      "file": "sfx/weapon-clash.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Combat/Single/Shield%20Hit/shield-hit-1.mp3",
+      "rawDurationSec": 0.35,
+      "durationSec": 0.35,
+      "bytes": 10237,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "melee-hit",
+      "kind": "sfx",
+      "file": "sfx/melee-hit.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Combat/Single/Melee%20Hit/melee-hit-12.mp3",
+      "rawDurationSec": 0.97,
+      "durationSec": 0.97,
+      "bytes": 25473,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "jutsu-impact",
+      "kind": "sfx",
+      "file": "sfx/jutsu-impact.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Combat/Single/Spell%20Impact/spell-impact-2.mp3",
+      "rawDurationSec": 4.37,
+      "durationSec": 2.97,
+      "bytes": 73169,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "spell-whoosh",
+      "kind": "sfx",
+      "file": "sfx/spell-whoosh.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Combat/Single/Spell%20Whoosh/spell-whoosh-2.mp3",
+      "rawDurationSec": 1.96,
+      "durationSec": 1.96,
+      "bytes": 48985,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "kurama-growl",
+      "kind": "sfx",
+      "file": "sfx/kurama-growl.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Creatures/Monsters/Growl/growl-3.mp3",
+      "rawDurationSec": 2.32,
+      "durationSec": 2.32,
+      "bytes": 57211,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "thunder-crack",
+      "kind": "sfx",
+      "file": "sfx/thunder-crack.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Nature/Single/Thunder/thunder-1.mp3",
+      "rawDurationSec": 15,
+      "durationSec": 3,
+      "bytes": 73429,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "water-splash",
+      "kind": "sfx",
+      "file": "sfx/water-splash.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Misc/Single/Water%20Splash/water-splash-2.mp3",
+      "rawDurationSec": 2.52,
+      "durationSec": 2.52,
+      "bytes": 62111,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "coins-clink",
+      "kind": "sfx",
+      "file": "sfx/coins-clink.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/handle_coins.ogg",
+      "rawDurationSec": 0.85,
+      "durationSec": 0.85,
+      "bytes": 21986,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "scroll-flip",
+      "kind": "sfx",
+      "file": "sfx/scroll-flip.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/book_flip_1.ogg",
+      "rawDurationSec": 0.77,
+      "durationSec": 0.77,
+      "bytes": 20106,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "cloth-rustle",
+      "kind": "sfx",
+      "file": "sfx/cloth-rustle.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/cloth_1.ogg",
+      "rawDurationSec": 0.66,
+      "durationSec": 0.66,
+      "bytes": 17598,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "kunai-draw",
+      "kind": "sfx",
+      "file": "sfx/kunai-draw.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/draw_knife_1.ogg",
+      "rawDurationSec": 0.4,
+      "durationSec": 0.4,
+      "bytes": 11329,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "wood-door",
+      "kind": "sfx",
+      "file": "sfx/wood-door.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/door_open_1.ogg",
+      "rawDurationSec": 0.92,
+      "durationSec": 0.92,
+      "bytes": 23867,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "metal-latch",
+      "kind": "sfx",
+      "file": "sfx/metal-latch.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/metal_latch.ogg",
+      "rawDurationSec": 0.26,
+      "durationSec": 0.26,
+      "bytes": 8194,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "wood-creak",
+      "kind": "sfx",
+      "file": "sfx/wood-creak.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/Boyquotes/kenney-rpg-audio-for-godot/main/addons/kenney%20rpg%20audio/creak_1.ogg",
+      "rawDurationSec": 0.66,
+      "durationSec": 0.66,
+      "bytes": 17598,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "ambience-tavern",
+      "kind": "ambience",
+      "file": "ambience/tavern-chatter.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Tavern/Loops/Chatter/chatter-1.mp3",
+      "rawDurationSec": 13.22,
+      "durationSec": 13.22,
+      "bytes": 319155,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "ambience-village",
+      "kind": "ambience",
+      "file": "ambience/village-market.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Town/Loops/Market/market-4.mp3",
+      "rawDurationSec": 94.1,
+      "durationSec": 94.1,
+      "bytes": 2260158,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "ambience-wind",
+      "kind": "ambience",
+      "file": "ambience/mountain-wind.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Nature/Loops/Wind/wind-2.mp3",
+      "rawDurationSec": 32.18,
+      "durationSec": 32.18,
+      "bytes": 773814,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "ambience-ocean",
+      "kind": "ambience",
+      "file": "ambience/ocean-waves.mp3",
+      "sourceUrl": "https://raw.githubusercontent.com/MaterialFoundry/SoundFxLibrary/master/Nature/Loops/Ocean/ocean-1.mp3",
+      "rawDurationSec": 120.77,
+      "durationSec": 120.77,
+      "bytes": 2900279,
+      "batch": "github-v2"
+    },
+    {
+      "preset": "fusuma-open",
+      "kind": "sfx",
+      "file": "sfx/fusuma-open.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/fusuma-open1.mp3",
+      "rawDurationSec": 2.52,
+      "durationSec": 2.52,
+      "bytes": 62111,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "door-knock",
+      "kind": "sfx",
+      "file": "sfx/door-knock.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/door-wood-knock1.mp3",
+      "rawDurationSec": 0.58,
+      "durationSec": 0.58,
+      "bytes": 15717,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "window-open",
+      "kind": "sfx",
+      "file": "sfx/window-open.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/window-open1.mp3",
+      "rawDurationSec": 1.95,
+      "durationSec": 1.95,
+      "bytes": 48318,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "chair-sit",
+      "kind": "sfx",
+      "file": "sfx/chair-sit.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/chair-sit1.mp3",
+      "rawDurationSec": 0.56,
+      "durationSec": 0.56,
+      "bytes": 15090,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "tatami-sit",
+      "kind": "sfx",
+      "file": "sfx/tatami-sit.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/tatami-sitdown1.mp3",
+      "rawDurationSec": 2.99,
+      "durationSec": 2.99,
+      "bytes": 73395,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "ramen-slurp",
+      "kind": "sfx",
+      "file": "sfx/ramen-slurp.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/ramen1.mp3",
+      "rawDurationSec": 12.5,
+      "durationSec": 3,
+      "bytes": 73395,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "cup-put",
+      "kind": "sfx",
+      "file": "sfx/cup-put.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/cup-put1.mp3",
+      "rawDurationSec": 0.35,
+      "durationSec": 0.35,
+      "bytes": 10075,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "tea-pour",
+      "kind": "sfx",
+      "file": "sfx/tea-pour.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/glass-water1.mp3",
+      "rawDurationSec": 3.58,
+      "durationSec": 2.98,
+      "bytes": 72769,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "drink-gulp",
+      "kind": "sfx",
+      "file": "sfx/drink-gulp.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/drink1.mp3",
+      "rawDurationSec": 2.41,
+      "durationSec": 2.41,
+      "bytes": 59603,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "chopsticks",
+      "kind": "sfx",
+      "file": "sfx/chopsticks.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/chopsticks-katikati1.mp3",
+      "rawDurationSec": 0.45,
+      "durationSec": 0.45,
+      "bytes": 12582,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "walk-wood",
+      "kind": "sfx",
+      "file": "sfx/walk-wood.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/walk-flooring1.mp3",
+      "rawDurationSec": 9.73,
+      "durationSec": 3,
+      "bytes": 73395,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "walk-gravel",
+      "kind": "sfx",
+      "file": "sfx/walk-gravel.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/walk-gravel1.mp3",
+      "rawDurationSec": 10.06,
+      "durationSec": 3,
+      "bytes": 73395,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "walk-geta",
+      "kind": "sfx",
+      "file": "sfx/walk-geta.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/walk-geta1.mp3",
+      "rawDurationSec": 22.81,
+      "durationSec": 3,
+      "bytes": 73395,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "bush-rustle",
+      "kind": "sfx",
+      "file": "sfx/bush-rustle.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/bush1.mp3",
+      "rawDurationSec": 1.4,
+      "durationSec": 1.4,
+      "bytes": 35152,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "desk-hit",
+      "kind": "sfx",
+      "file": "sfx/desk-hit.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/desk-hit1.mp3",
+      "rawDurationSec": 1.02,
+      "durationSec": 1.02,
+      "bytes": 25748,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "paper-tear",
+      "kind": "sfx",
+      "file": "sfx/paper-tear.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/paper-tear1.mp3",
+      "rawDurationSec": 0.82,
+      "durationSec": 0.82,
+      "bytes": 21360,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "writing-pen",
+      "kind": "sfx",
+      "file": "sfx/writing-pen.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/mechanical-pencil-write1.mp3",
+      "rawDurationSec": 7.39,
+      "durationSec": 3,
+      "bytes": 73395,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "shop-chime",
+      "kind": "sfx",
+      "file": "sfx/shop-chime.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/shop-chime1.mp3",
+      "rawDurationSec": 2.55,
+      "durationSec": 2.55,
+      "bytes": 62737,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "wallet-open",
+      "kind": "sfx",
+      "file": "sfx/wallet-open.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/wallet-open1.mp3",
+      "rawDurationSec": 0.45,
+      "durationSec": 0.45,
+      "bytes": 12582,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "glasses-push",
+      "kind": "sfx",
+      "file": "sfx/glasses-push.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/glasses-up1.mp3",
+      "rawDurationSec": 0.82,
+      "durationSec": 0.82,
+      "bytes": 21550,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "clapping",
+      "kind": "sfx",
+      "file": "sfx/clapping.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/clapping-hands1.mp3",
+      "rawDurationSec": 2.88,
+      "durationSec": 2.88,
+      "bytes": 70888,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "head-pat",
+      "kind": "sfx",
+      "file": "sfx/head-pat.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/head-stroke1.mp3",
+      "rawDurationSec": 2.41,
+      "durationSec": 2.41,
+      "bytes": 59603,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "furin-bell",
+      "kind": "sfx",
+      "file": "sfx/furin-bell.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/furin1.mp3",
+      "rawDurationSec": 4.54,
+      "durationSec": 2.94,
+      "bytes": 72332,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "clock-tick",
+      "kind": "sfx",
+      "file": "sfx/clock-tick.mp3",
+      "sourceUrl": "https://soundeffect-lab.info/sound/various/mp3/clock-hand1.mp3",
+      "rawDurationSec": 13.98,
+      "durationSec": 3,
+      "bytes": 73395,
+      "batch": "daily-v3"
+    },
+    {
+      "preset": "dog-bark",
+      "kind": "sfx",
+      "file": "sfx/dog-bark.mp3",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Barking_of_a_dog.ogg",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attribution": "\"Barking of a dog\" by Amada44, Wikimedia Commons, CC BY-SA 3.0 (cut to two barks, pitched up)",
+      "rawDurationSec": 2.61,
+      "durationSec": 0.37,
+      "bytes": 10702,
+      "batch": "manual"
+    }
+  ]
+}

@@ -478,10 +478,10 @@ test('prop enter: drop-in animates from above screen to target Y, and speech bub
   });
   validateDocument(out.document, out.source.duration);
 
-  // Close-up right speaker bubble inherits cast.name & cast.color, clears left actor (x=560) and keeps tail outside speaker face
+  // Close-up right speaker bubble: no speaker name (E4), keeps cast.color, clears left actor (x=560) and keeps tail outside speaker face
   const b1Panel = out.source.panels.find((p) => p.id.includes('-b1-'));
   assert(b1Panel);
-  assert.equal(b1Panel.title, 'Naruto');
+  assert.equal(b1Panel.title, null, 'E4: no speaker name inside the bubble');
   assert.equal(b1Panel.speakerColor, '#ea580c');
   assert(b1Panel.left >= 560 + 115, `expected Naruto bubble left (${b1Panel.left}) to clear Jiraiya x=560`);
   assert(b1Panel.tailTipX <= 1360 - 120, `expected close-up tailTipX (${b1Panel.tailTipX}) to stop outside speaker face`);

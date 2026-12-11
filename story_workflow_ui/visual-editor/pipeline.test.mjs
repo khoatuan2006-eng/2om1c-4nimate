@@ -562,15 +562,17 @@ test('Auto-Guard: _intent is mandatory and distinct per cut, omitFace blocks fac
     assert.equal(studio.calls.length,before,'nothing reached Studio');process.exitCode=savedExit;
     assert.match(readFileSync(ctx.paths.directReport,'utf8'),/thiếu "_intent"/);
 
-    const lockWith={...castingLock,cast:{...castingLock.cast,kurama:{...castingLock.cast.kurama,omitFace:true,facePalette:{}},naruto:{...castingLock.cast.naruto,posePalette:{'站立':'đứng'},facePalette:{'认真':'nghiêm túc'}}}};
+    const lockWith={...castingLock,cast:{...castingLock.cast,kurama:{...castingLock.cast.kurama,omitFace:true,facePalette:{}},naruto:{...castingLock.cast.naruto,posePalette:{'站立':'đứng'},facePalette:{'认真':'nghiêm túc'},inventory:{poses:['站立','逃跑'],faces:['认真']}}}};
     const run=(direction,lock=lockWith)=>{const {plan}=stage4.composePlan({direction,storyBeats,castingLock:lock,timingLock,paths:ctx.paths,config:{}});return stage4.guardScene({plan,timingLock,castingLock:lock});};
     assert.match(run(scene1()).errors.join('\n'),/kurama có omitFace.*face "愤怒"/);
     const clean=scene1();for(const b of clean.beats)for(const c of b.cuts)for(const a of c.actors)if(a.who==='kurama')delete a.face;
     assert.deepEqual(run(clean).errors,[],'dropping face satisfies the guard');
     const outside=scene1();outside.beats[2].cuts[1].actors[0].pose='双手抱胸';outside.beats[0].cuts[0].actors[0].face='惊讶';
     const warn=run(outside).warnings.join('\n');
-    assert.match(warn,/pose "双手抱胸" của naruto nằm ngoài posePalette/);assert.match(warn,/face "惊讶" của naruto nằm ngoài facePalette/);
-    assert.doesNotMatch(run(scene1()).warnings.join('\n'),/"站立" của naruto nằm ngoài|"认真" của naruto nằm ngoài/,'palette members raise no warning');
+    assert.match(warn,/pose "双手抱胸" của naruto không có trong asset/);assert.match(warn,/face "惊讶" của naruto không có trong asset/);
+    const inInventory=scene1();inInventory.beats[2].cuts[1].actors[0].pose='逃跑';
+    assert.doesNotMatch(run(inInventory).warnings.join('\n'),/"逃跑"/,'a pose the asset really has is usable even outside the palette');
+    assert.doesNotMatch(run(scene1()).warnings.join('\n'),/"站立" của naruto|"认真" của naruto/,'palette members raise no warning');
     assert.doesNotMatch(run(scene1(),castingLock).warnings.join('\n'),/palette/i,'locks without palettes (older episodes) stay silent');
 
     const speechOf=mutate=>{const d=scene1();mutate(d);return run(d,castingLock);};
@@ -592,7 +594,7 @@ test('stage 5 report carries an independent-reviewer checklist per scene',()=>{
   assert.doesNotMatch(report,/- \[x\]/i,'never ticks on the reviewer\'s behalf');
 });
 
-test('TTS speed 1.5x default: stage 3 passes speed and invalidates reuse on speed change, timing-resolver & scene-plan accept speed',async()=>{
+test('TTS speed 1.25x default: stage 3 passes speed and invalidates reuse on speed change, timing-resolver & scene-plan accept speed',async()=>{
   const ctx=setup('ep01'),out=quiet();
   await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}));
   await stage1.main(ctx.args({approve:true}));
@@ -603,16 +605,16 @@ test('TTS speed 1.5x default: stage 3 passes speed and invalidates reuse on spee
   };
   await stage3.main(ctx.args({}),{prepareAudio,log:out.log});
   const lock=readJson(ctx.paths.timingLock);
-  assert.equal(lock.speed,1.5,'pipeline stage 3 defaults to 1.5x speed');
-  assert.ok(seenSpeeds.every(s=>s===1.5));
-  assert.match(readFileSync(ctx.paths.timingReport,'utf8'),/tốc độ 1\.5x/);
+  assert.equal(lock.speed,1.25,'pipeline stage 3 defaults to 1.25x speed');
+  assert.ok(seenSpeeds.every(s=>s===1.25));
+  assert.match(readFileSync(ctx.paths.timingReport,'utf8'),/tốc độ 1\.25x/);
 
   // Changing speed overrides default and invalidates cached beats from old speed
   seenSpeeds.length=0;
-  const {stats}=await stage3.main(ctx.args({speed:'1.25'}),{prepareAudio,log:out.log});
+  const {stats}=await stage3.main(ctx.args({speed:'1.5'}),{prepareAudio,log:out.log});
   assert.equal(stats.synthesised,6);
-  assert.equal(readJson(ctx.paths.timingLock).speed,1.25);
-  assert.ok(seenSpeeds.every(s=>s===1.25));
+  assert.equal(readJson(ctx.paths.timingLock).speed,1.5);
+  assert.ok(seenSpeeds.every(s=>s===1.5));
 
   // scene-plan + resolvePlanTiming validation
   const basePlan={version:1,id:'S1',location:{asset:'film/forest'},cast:{naruto:{asset:'film/naruto'}},

@@ -260,6 +260,14 @@ Designed as a local-first React 19 + Remotion 4 workbench ([`App.tsx`](story_wor
 
 ---
 
+## AI Agent Harness Architecture
+
+<img src="docs/assets/harness-architecture.svg" alt="AI Agent Harness: LLM core wrapped by eight harness modules and four human gates, inside the Studio 3022 environment" width="100%" />
+
+The language model sits at the core and only proposes intent: a high-level direction JSON. Around it, the harness supplies eight things the model does not have on its own: context, memory, tools, guardrails, verification, evals, budget and resumable state. Four human gates sit on its boundary. Studio 3022 is the environment and stays the single source of truth, and the harness changes it only through the versioned HTTP API. Editable source: [`harness-architecture.drawio`](docs/assets/harness-architecture.drawio), which has English and Vietnamese pages.
+
+---
+
 ## System Architecture
 
 ```mermaid

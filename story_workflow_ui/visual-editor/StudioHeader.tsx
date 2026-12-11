@@ -40,6 +40,9 @@ export interface StudioHeaderProps {
   dirty: boolean;
   onSave: () => void;
   onExport: () => void;
+  /** Human review of the scene version on screen (needs a full playback in Studio first). */
+  onMarkReviewed?: () => void;
+  reviewDisabled?: boolean;
   proMode: boolean;
   onToggleProMode: () => void;
   onOpenHistory: () => void;
@@ -69,6 +72,8 @@ export function StudioHeader({
   dirty,
   onSave,
   onExport,
+  onMarkReviewed,
+  reviewDisabled,
   proMode,
   onToggleProMode,
   onOpenHistory,
@@ -336,6 +341,18 @@ export function StudioHeader({
               </div>
             )}
           </div>
+
+          {onMarkReviewed && (
+            <button
+              type="button"
+              className="studio-btn"
+              disabled={reviewDisabled}
+              onClick={onMarkReviewed}
+              title="Đánh dấu đã xem hết cảnh này ở phiên bản hiện tại và thấy đạt (cần phát hết cảnh trong Studio trước)"
+            >
+              <span>Đánh dấu đã xem</span>
+            </button>
+          )}
 
           <button
             type="button"

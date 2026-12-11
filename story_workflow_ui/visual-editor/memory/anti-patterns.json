@@ -1,0 +1,44 @@
+[
+  {
+    "id": "table-layer-order",
+    "ruleId": "C7",
+    "title": "Kỵ đặt nhân vật đứng đè lên bàn/quầy [C7]",
+    "body": "Bàn, quầy, sạp hàng nằm giữa máy quay và người phải đặt prop.z >= 500; nhân vật đứng sau lùi nhẹ bằng yOffset âm. Sau khi cắt sang hồi ức ở bối cảnh khác quay lại phải đặt lại lớp bàn này.",
+    "tags": ["anti-pattern", "ban", "quay", "sap", "z", "c7", "chan"]
+  },
+  {
+    "id": "ghost-dimming",
+    "ruleId": "C1",
+    "title": "Kỵ dùng solo hoặc làm mờ người phụ thành bóng ma [C1]",
+    "body": "Cùng một bối cảnh phải bật persistStage: true + lockedStage: true để giữ đủ mọi người đứng nguyên vị trí. Tuyệt đối không xóa người đang đứng hay làm mờ/trong suốt như bóng ma; nhấn mạnh bằng angle/focus/push-in.",
+    "tags": ["anti-pattern", "solo", "bong ma", "persistStage", "c1"]
+  },
+  {
+    "id": "multi-quote-speech",
+    "ruleId": "E4",
+    "title": "Kỵ gộp 2 câu thoại khác người nói vào beat.speech.fromQuote [E4]",
+    "body": "Khi 1 beat có >= 2 câu trong ngoặc kép \"…\", phải gắn speech: {\"who\":\"…\",\"text\":\"…\"} riêng lên từng cut đúng miệng người nói, không đặt chung beat.speech.fromQuote ở cấp beat; không ghi tên nhân vật trong bong bóng.",
+    "tags": ["anti-pattern", "bong bong", "nhieu thoai", "fromQuote", "e4"]
+  },
+  {
+    "id": "static-wide-streak",
+    "ruleId": "C2",
+    "title": "Kỵ giữ >= 3 cut liên tiếp dùng shot=\"wide\" tĩnh [C2/D1]",
+    "body": "Không xếp 3 cut wide tĩnh nối nhau hoặc cut dài > 3.5s không có diễn biến. Luôn đổi cỡ cảnh (wide → medium → close / ots / reverse / eyeCut) và dùng faceSteps/motion 1 nhịp để mỗi cut có lý do tồn tại.",
+    "tags": ["anti-pattern", "wide", "dung im", "slideshow", "c2", "d1"]
+  },
+  {
+    "id": "prop-floating",
+    "ruleId": "C4",
+    "title": "Kỵ để đạo cụ cầm tay hoặc vết thương lơ lửng cạnh người [C4]",
+    "body": "Mọi vật cầm tay (ví, cuộn giấy, vũ khí), Sharingan trên mắt hay vết máu phải gắn bằng prop.attach {who, point: \"hand|eye|chest|head\"} làm layer con theo chuyển động nhân vật, không tự ước lượng tọa độ x/y trôi nổi.",
+    "tags": ["anti-pattern", "dao cu", "lo lung", "attach", "c4"]
+  },
+  {
+    "id": "voice-sfx-only-bgm",
+    "ruleId": "E6",
+    "title": "Kỵ nhồi BGM/Ambience ồn vào series chỉ thoại + SFX [E6]",
+    "body": "Với series hoặc tập yêu cầu bản sạch (voice-sfx-only), để trống hoàn toàn bgm & ambience; bù chiều sâu bằng foley đời thường thật (cup-put, cloth-rustle, desk-hit, breath) và khoảng lặng pauseAfter 10–20f.",
+    "tags": ["anti-pattern", "bgm", "ambience", "foley", "voice-sfx-only", "e6"]
+  }
+]

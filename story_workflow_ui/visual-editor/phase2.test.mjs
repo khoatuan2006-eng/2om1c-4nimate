@@ -118,13 +118,13 @@ test('Phase 2.1 metrics summarize guard pass rates, detach signal, promotion can
   }
 });
 
-test('Phase 2.2 Golden Eval passes 5/5 golden scenes, catches 7/7 mutants, compares baseline and evaluates an episode', async () => {
+test('Phase 2.2 Golden Eval passes 5/5 golden scenes, catches every mutant, compares baseline and evaluates an episode', async () => {
   const report = await runGoldenEval();
   assert.equal(report.summary.goldenTotal, 5);
   assert.equal(report.summary.goldenPassed, 5);
   assert.equal(report.summary.compilePassed, 5);
-  assert.equal(report.summary.mutantTotal, 7);
-  assert.equal(report.summary.mutantCaught, 7);
+  assert.ok(report.summary.mutantTotal >= 15);
+  assert.equal(report.summary.mutantCaught, report.summary.mutantTotal);
 
   // Compare against a worse baseline to verify regression/improvement deltas
   const baseline = structuredClone(report);

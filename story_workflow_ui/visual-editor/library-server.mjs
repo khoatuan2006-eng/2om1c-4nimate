@@ -265,11 +265,12 @@ export function libraryPlugin() {
               } catch {
                 return send(400, { error: "JSON không hợp lệ" });
               }
-              const { id, type, label } = body;
+              const { id, type, label, keepCanvas } = body;
               if (typeof id !== "string" || !id.trim()) return send(400, { error: "Thiếu id PSD" });
               const result = await extractPsdAsset(id.trim(), {
                 type: type || undefined,
                 label: label || undefined,
+                keepCanvas: keepCanvas === true,
                 onExtracted: () => invalidateImportedCatalog(),
               });
               return send(200, { ok: true, id: id.trim(), catalogId: "import/" + id.trim(), result });

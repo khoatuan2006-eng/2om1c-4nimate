@@ -64,10 +64,11 @@ export function productionInputsDigest(project,mediaDirectory){
   }
   for(const cue of scene.cues??[]){if(scene.kind==='authored'&&!cue.publicPath&&!cue.contentHash)continue;const ref=audioReference(cue);paths.set(ref.path,ref.expected);}
   for(const track of scene.audioTracks??[]){const ref=audioReference(track);paths.set(ref.path,ref.expected);}
+  for(const fx of scene.effects??[])if(fx?.kind==='mediaClip'&&typeof fx.src==='string'){const path=relativeProductionMedia(fx.src);paths.set(path,expectedProductionMediaHash(path));}
   for(const image of Object.values(scene.document.casting?.images??{}))if(image.src){const path=relativeProductionMedia(image.src);paths.set(path,expectedProductionMediaHash(path));}
  }
  // Authored legacy composition also uses staticFile assets outside document.layers.
- const tree=path=>{for(const e of readdirSync(resolve(mediaDirectory,path),{withFileTypes:true})){const child=path+'/'+e.name;if(e.isSymbolicLink()){if(!selection||selection.includes(child)||selection.mayDescend(child))throw Error('Linked production media');continue;}if(e.isDirectory()){if(!selection||selection.mayDescend(child))tree(child);}else if(e.isFile()&&!paths.has(child)&&(!selection||selection.includes(child)))paths.set(child,null);}};
+ const tree=path=>{let entries;try{entries=readdirSync(resolve(mediaDirectory,path),{withFileTypes:true});}catch(error){if(error.code==='ENOENT')return;throw error;}for(const e of entries){const child=path+'/'+e.name;if(e.isSymbolicLink()){if(!selection||selection.includes(child)||selection.mayDescend(child))throw Error('Linked production media');continue;}if(e.isDirectory()){if(!selection||selection.mayDescend(child))tree(child);}else if(e.isFile()&&!paths.has(child)&&(!selection||selection.includes(child)))paths.set(child,null);}};
  if(selection){for(const path of selection.exact)if(!paths.has(path)&&(selection.required.includes(path)||existsSync(resolve(mediaDirectory,path))))paths.set(path,expectedProductionMediaHash(path));if(selection.images)tree('images');if(selection.audio)tree('audio');}
  else if(project.scenes.some(s=>s.kind==='authored')){tree('images');tree('audio');}
  const media=[];

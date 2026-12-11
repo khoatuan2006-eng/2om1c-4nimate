@@ -6,6 +6,8 @@ import sharp from 'sharp';
 import {resolve} from 'node:path';
 import {valueAt} from './model.mjs';
 import {visibleInHierarchy} from './scene-graph.mjs';
+import {screenTransform} from './screen-transform.mjs';
+export {screenTransform};
 import {effectiveZ} from './layer-order.mjs';
 
 const CANVAS_W=1920,CANVAS_H=1080;
@@ -30,7 +32,7 @@ async function applyOpacity(pngBuffer,opacity){
 }
 
 /** Compose an asset's multi-part sprite (e.g. pose + face) into one tight RGBA buffer at native asset size. */
-async function buildAssetBuffer(asset,mediaDirectory,cache){
+export async function buildAssetBuffer(asset,mediaDirectory,cache){
   const key=asset.width+'x'+asset.height+'|'+asset.parts.map(p=>`${p.src}@${p.left},${p.top},${p.width},${p.height}`).join(';');
   if(cache.has(key))return cache.get(key);
   const composites=[];
@@ -71,18 +73,22 @@ export async function renderFastFrame({document,frame,mediaDirectory,width=CANVA
   active.sort((a,b)=>(a.z-b.z)||(a.order-b.order));
 
   const composites=[];
-  for(const {asset,v} of active){
+  for(const {id,asset,v} of active){
+    // Same screen transform as the Remotion renderer: camera/parallax × parent hierarchy × own keys.
+    // Without the camera matrix every shot would preview as the wide master frame.
+    const s=screenTransform(layers,id,frame,asset,v);
     let buf=await buildAssetBuffer(asset,mediaDirectory,cache);
-    const sw=Math.max(1,Math.round(asset.width*v.scale));
-    const sh=Math.max(1,Math.round(asset.height*v.scale));
+    const sw=Math.max(1,Math.round(asset.width*s.scale));
+    const sh=Math.max(1,Math.round(asset.height*s.scale));
+    if(sw>8000||sh>8000)continue;
     let pipe=sharp(buf).resize(sw,sh,{fit:'fill'});
-    if(v.flipX)pipe=pipe.flop();
+    if(s.flipX)pipe=pipe.flop();
     if(v.flipY)pipe=pipe.flip();
-    if(v.rotation&&Math.abs(v.rotation)>0.01)pipe=pipe.rotate(v.rotation,{background:{r:0,g:0,b:0,alpha:0}});
+    if(s.rotation&&Math.abs(s.rotation)>0.01)pipe=pipe.rotate(s.rotation,{background:{r:0,g:0,b:0,alpha:0}});
     const {data,info}=await pipe.png().toBuffer({resolveWithObject:true});
     let outBuf=await applyOpacity(data,v.opacity);
-    const cx=asset.left+asset.width/2+v.x;
-    const cy=asset.top+asset.height/2+v.y;
+    const cx=s.cx;
+    const cy=s.cy;
     const left=Math.round(cx-info.width/2);
     const top=Math.round(cy-info.height/2);
 
