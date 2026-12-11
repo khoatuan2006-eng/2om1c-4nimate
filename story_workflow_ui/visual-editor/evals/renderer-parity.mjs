@@ -93,7 +93,7 @@ async function buildParitySheet(rows, outPath) {
   writeFileSync(outPath, sheet);
 }
 
-export async function runParity({ sceneId = 'EP09-S01', maxFrames = 19, scale = 0.5, imageFormat = 'jpeg', outPath = null, keepBrowser = false } = {}) {
+export async function runParity({ sceneId = 'EP09-S01', maxFrames = 19, scale = 0.5, imageFormat = 'jpeg', outPath = null, keepBrowser = false, workBaseDir = null } = {}) {
   const store = getProjectStore();
   let proj = null, scene = null;
   for (const p of store.list()) {
@@ -111,7 +111,7 @@ export async function runParity({ sceneId = 'EP09-S01', maxFrames = 19, scale = 
   if (!frames.length) frames = [0];
 
   const support = inspectSceneCanvasSupport(scene, frames);
-  const work = mkdtempSync(join(tmpdir(), 'parity-'));
+  const work = workBaseDir ? resolve(workBaseDir) : join(tmpdir(), 'doyin-parity-cache');
   const workDir = join(work, 'req');
   mkdirSync(workDir, { recursive: true });
 
@@ -168,7 +168,6 @@ export async function runParity({ sceneId = 'EP09-S01', maxFrames = 19, scale = 
     };
   } finally {
     if (!keepBrowser) await closeCaptureBrowser();
-    rmSync(work, { recursive: true, force: true });
   }
 }
 
@@ -177,10 +176,13 @@ const SUITE_SCENES = ['EP09-S01', 'EP09-S02', 'EP09-S03', 'EP08-S05', 'EP08-S02'
 export async function runParitySuite({ sceneIds = SUITE_SCENES, maxFrames = 12, scale = 0.5, imageFormat = 'jpeg', outDir = null } = {}) {
   const results = [];
   if (outDir) mkdirSync(resolve(outDir), { recursive: true });
+  const sharedWork = join(tmpdir(), 'doyin-parity-cache');
   try {
     for (const sceneId of sceneIds) {
       const outPath = outDir ? join(resolve(outDir), `parity-${sceneId}.${imageFormat === 'png' ? 'png' : 'jpg'}`) : null;
-      results.push(await runParity({ sceneId, maxFrames, scale, imageFormat, outPath, keepBrowser: true }));
+      const r = await runParity({ sceneId, maxFrames, scale, imageFormat, outPath, keepBrowser: true, workBaseDir: sharedWork });
+      results.push(r);
+      console.error(`  [${results.length}/${sceneIds.length}] ${r.sceneId}: Rem=${r.timing.remotionWarmMs}ms | Can=${r.timing.canvasWarmMs}ms (${r.timing.speedupVsWarm}x) | sim=${(r.parity.avgSimilarity * 100).toFixed(2)}% | MAE=${r.parity.avgMae}`);
     }
   } finally {
     await closeCaptureBrowser();
