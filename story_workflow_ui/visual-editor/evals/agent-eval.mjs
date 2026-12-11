@@ -299,7 +299,7 @@ function mockDirectForCase(evalCase, input) {
               speech: { who: 'hero', text: 'Tránh đường ra!' },
               actors: [
                 { who: 'hero', pose: '指指点点', face: '愤怒', at: 'left', flip: true, speaking: 'excited' },
-                { who: 'rival', pose: '双手抱胸', face: '严肃', at: 'right' },
+                { who: 'rival', pose: '双手抱胸', face: '严肃', at: 'right', faceTo: 'hero' },
               ],
             },
             {

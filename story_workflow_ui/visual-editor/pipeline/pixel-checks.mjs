@@ -53,3 +53,40 @@ export async function pixelFindings(shots, thresholds = PIXEL_THRESHOLDS) {
   }
   return out;
 }
+
+/** Mean absolute luma difference (0..255) between two frames, on a 64×36 thumbnail. */
+export async function frameDelta(a, b) {
+  const [x, y] = await Promise.all([a, b].map(buf => sharp(buf).resize(64, 36, { fit: 'fill' }).greyscale().raw().toBuffer()));
+  let sum = 0;
+  for (let i = 0; i < x.length; i++) sum += Math.abs(x[i] - y[i]);
+  return +(sum / x.length).toFixed(2);
+}
+
+export const MOTION_THRESHOLDS = Object.freeze({ staticDelta: 1.2 });
+
+/**
+ * Motion check on the first/last frame of each cut that declares movement (camera move, actor/prop motion, shake).
+ * @param {{cutId, declared: string[], start: Buffer, end: Buffer}[]} pairs
+ */
+export async function motionFindings(pairs, thresholds = MOTION_THRESHOLDS) {
+  const out = [];
+  for (const p of pairs) {
+    if (!p.declared?.length) continue;
+    try {
+      const d = await frameDelta(p.start, p.end);
+      if (d < thresholds.staticDelta) out.push({ cutId: p.cutId, check: 'static-motion', severity: 'major', ruleId: 'D1', observed: `cut khai chuyển động (${p.declared.join(', ')}) nhưng khung đầu và cuối gần như giống hệt (lệch ${d}/255) — chuyển động không hiện ra` });
+    } catch (e) { out.push({ cutId: p.cutId, check: 'decode', severity: 'major', ruleId: 'A5', observed: `không đọc được khung đầu/cuối: ${e.message}` }); }
+  }
+  return out;
+}
+
+/** What a direction cut declares as on-screen movement (for motionFindings). */
+export function declaredMotion(cut = {}, beat = {}) {
+  const out = [];
+  const cam = cut.camera ?? beat.camera, camType = typeof cam === 'string' ? cam : cam?.type;
+  if (camType && camType !== 'off') out.push(`camera ${camType}`);
+  for (const a of cut.actors ?? []) { const m = typeof a.motion === 'string' ? a.motion : a.motion?.type; if (m && m !== 'none') out.push(`${a.who} ${m}`); }
+  for (const p of cut.props ?? []) { const m = typeof p.motion === 'string' ? p.motion : p.motion?.type; if (m && m !== 'none') out.push(`${p.id ?? p.prop} ${m}`); }
+  if (cut.cameraShake || cut.shake) out.push('shake');
+  return out;
+}

@@ -1116,7 +1116,7 @@ export function ComicPanelBox({ panel, frame }: { panel: any; frame: number }) {
     const filterCss = isShout ? `drop-shadow(7px 8px 0 ${panel.speakerColor ?? 'rgba(220,38,38,0.82)'})` : isThought ? 'drop-shadow(5px 6px 0 rgba(23,36,43,0.72))' : undefined;
     const progress = Math.max(0, Math.min(0.999999, local / dur));
     const speechText = String(panel.text ?? '');
-    const activeIdx = style === 'speech' && panel.highlightWords !== false ? activeCaptionWordIndex(speechText, progress) : -1;
+    const activeIdx = style === 'speech' && panel.highlightWords === true ? activeCaptionWordIndex(speechText, progress) : -1;
     const speechWords = activeIdx >= 0 ? speechText.split(' ') : null;
 
     return <div style={{

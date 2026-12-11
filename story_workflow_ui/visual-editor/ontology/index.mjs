@@ -212,20 +212,20 @@ export function menuText(o = loadOntology()) {
 }
 
 /** Rule codes mentioned as `[X9]` / "X9" literals in a source text. */
-const codesIn = text => new Set([...String(text).matchAll(/\[([A-GW][0-9])(?:-[a-z-]+)?\]/g)].map(m => m[1]));
+const codesIn = text => new Set([...String(text).matchAll(/\[([A-GW][0-9]{1,2})(?:-[a-z-]+)?\]/g)].map(m => m[1]));
 
 /** Drift checks across every source the ontology unifies. */
 export function checkOntology({ o = loadOntology({ fresh: true }), handbookFile = HANDBOOK_FILE } = {}) {
   const errors = [], warnings = [];
   const codes = new Set((o.rulesDoc.rules ?? []).map(r => r.code));
   for (const r of o.rulesDoc.rules ?? []) {
-    if (!/^[A-GW][0-9]$/.test(r.code)) errors.push(`rules.json: mã "${r.code}" sai dạng`);
+    if (!/^[A-GW][0-9]{1,2}$/.test(r.code)) errors.push(`rules.json: mã "${r.code}" sai dạng`);
     if (!MEASURABILITY.includes(r.measurability)) errors.push(`rules.json ${r.code}: measurability "${r.measurability}" không hợp lệ`);
     if (!SEVERITIES.includes(r.severity)) errors.push(`rules.json ${r.code}: severity "${r.severity}" không hợp lệ`);
     for (const c of r.checks ?? []) if (!CHECK_IDS.includes(c)) errors.push(`rules.json ${r.code}: check "${c}" không tồn tại (${CHECK_IDS.join(', ')})`);
   }
   if (existsSync(handbookFile)) {
-    const hb = new Set([...readFileSync(handbookFile, 'utf8').matchAll(/^\|\s*([A-GW][0-9])\s*\|/gm)].map(m => m[1]));
+    const hb = new Set([...readFileSync(handbookFile, 'utf8').matchAll(/^\|\s*([A-GW][0-9]{1,2})\s*\|/gm)].map(m => m[1]));
     for (const c of hb) if (!codes.has(c)) errors.push(`STYLE-HANDBOOK có ${c} nhưng ontology/rules.json chưa có`);
     for (const c of codes) if (!hb.has(c)) errors.push(`ontology/rules.json có ${c} nhưng STYLE-HANDBOOK không còn`);
   } else warnings.push(`không tìm thấy ${handbookFile}`);

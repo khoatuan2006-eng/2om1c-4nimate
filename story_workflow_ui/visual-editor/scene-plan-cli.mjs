@@ -29,11 +29,13 @@ try{
     console.log('fast-preview',frames.join(','),'in',elapsedMs+'ms');
   }
   if(flags.render){
-    const {captureCompositionFrames}=await import('./preview-evidence.mjs'),frames=String(flags.render).split(',').map(Number);
+    const {captureCompositionFrames,closeCaptureBrowser}=await import('./preview-evidence.mjs'),frames=String(flags.render).split(',').map(Number);
     const full={...scene.source,document:scene.document,from:0,to:scene.source.duration};
     const project={id:'plan-preview',title:plan.title??plan.id,revision:0,fps:30,width:1920,height:1080,sceneOrder:[full.id],lockedPrefix:[],duration:full.duration,scenes:[full]};
     mkdirSync(resolve(out,'work'),{recursive:true});
-    const images=await captureCompositionFrames({project,scene:full,frames,workDirectory:resolve(out,'work'),mediaDirectory:resolve(out,'media')});
+    let images;
+    try{images=await captureCompositionFrames({project,scene:full,frames,workDirectory:resolve(out,'work'),mediaDirectory:resolve(out,'media')});}
+    finally{await closeCaptureBrowser();}
     frames.forEach((f,i)=>writeFileSync(resolve(out,'frame-'+String(f).padStart(4,'0')+'.png'),images[i]));console.log('rendered',frames.join(','));
   }
 }catch(error){console.error(error.message);process.exitCode=1;}

@@ -5,6 +5,7 @@
 //   • Reviewer: a small, fully closed schema (every key required) that OpenAI can enforce in strict mode.
 // A schema is a decoding aid, not a replacement for validatePlanAll / Auto-Guard / visual QA: those still run.
 import { rules, terms } from '../ontology/index.mjs';
+import { RECIPE_NAMES, EMOTIONS } from '../pipeline/shot-recipes.mjs';
 import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS, PROP_KEYS, SPEECH_KEYS } from '../scene-compiler/validate.mjs';
 
 /** Enums longer than this become plain strings (provider schema size limits; the guard still checks the value). */
@@ -66,8 +67,10 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) 
     solo: { type: 'boolean' },
   };
   const cut = closed(['_intent', ...CUT_KEYS], visual, ['_intent']);
-  const beatKeys = ['ref', '_intent', '_quote', '_durationSec', '_speechNote', ...BEAT_KEYS.filter(k => !FORBIDDEN_BEAT_KEYS.has(k))];
-  const beat = closed(beatKeys, { ...visual, ref: str(beatIds), cuts: { type: 'array', minItems: 1, items: cut } }, ['ref']);
+  const beatKeys = ['ref', '_intent', '_quote', '_durationSec', '_speechNote', 'recipe', 'with', 'poses', 'ratios', 'cutAtWords', ...BEAT_KEYS.filter(k => !FORBIDDEN_BEAT_KEYS.has(k))];
+  const aliasStr = aliases.length ? str(aliases) : { type: 'string' };
+  const recipeWith = { type: 'object', properties: { speaker: aliasStr, listener: aliasStr, reactor: aliasStr, who: aliasStr, caster: aliasStr, victim: aliasStr, attacker: aliasStr, target: aliasStr, emotion: str(EMOTIONS), others: { type: 'array', items: aliasStr }, table: { type: 'string' }, speech: { type: 'boolean' }, lines: { type: 'array', items: aliasStr } } };
+  const beat = closed(beatKeys, { ...visual, ref: str(beatIds), cuts: { type: 'array', minItems: 1, items: cut }, recipe: str(RECIPE_NAMES), with: recipeWith, poses: OBJ, ratios: { type: 'array', items: { type: 'number' } }, cutAtWords: { type: 'array', items: { type: 'string' } } }, ['ref']);
 
   return {
     title: `scene_direction_${sceneId}`,
@@ -145,8 +148,11 @@ export function reviewerOutputSchema({ sceneKey, documentRevision } = {}) {
       verdict: { type: 'string', enum: ['pass', 'revise'] },
       checklist: { type: 'array', items: { type: 'boolean' } },
       defects: { type: 'array', items: defect },
+      // What the reviewer actually saw in each cut image (P0: a review must prove every cut was looked at).
+      storyCoverage: { type: 'array', items: { type: 'object', properties: { actionId: { type: 'string' }, cutId: { anyOf: [{ type: 'string' }, { type: 'null' }] }, how: { type: 'string' } }, required: ['actionId', 'cutId', 'how'], additionalProperties: false } },
+      observations: { type: 'array', items: { type: 'object', properties: { cutId: { type: 'string' }, seen: { type: 'string' } }, required: ['cutId', 'seen'], additionalProperties: false } },
     },
-    required: ['version', 'scene', 'documentRevision', 'reviewer', 'verdict', 'checklist', 'defects'],
+    required: ['version', 'scene', 'documentRevision', 'reviewer', 'verdict', 'checklist', 'defects', 'observations', 'storyCoverage'],
     additionalProperties: false,
   };
 }
@@ -170,7 +176,7 @@ export function validateAgainstSchema(value, schema, path = '$') {
     return branches.some(b => !b.length) ? [] : branches.sort((a, b) => a.length - b.length)[0];
   }
   const errs = [];
-  const typeOk = t => t === 'integer' ? Number.isInteger(value) : t === 'number' ? typeof value === 'number' && Number.isFinite(value)
+  const typeOk = t => t === 'null' ? value === null : t === 'integer' ? Number.isInteger(value) : t === 'number' ? typeof value === 'number' && Number.isFinite(value)
     : t === 'array' ? Array.isArray(value) : t === 'object' ? value !== null && typeof value === 'object' && !Array.isArray(value) : typeof value === t;
   if (schema.type && !typeOk(schema.type)) return [{ path, message: `phải là ${schema.type}` }];
   if (schema.enum && !schema.enum.includes(value)) errs.push({ path, message: `"${value}" không thuộc enum (${schema.enum.slice(0, 8).join(', ')}${schema.enum.length > 8 ? ', …' : ''})` });
@@ -191,4 +197,40 @@ export function validateAgainstSchema(value, schema, path = '$') {
     }
   }
   return errs;
+}
+
+/** Provider-side simplification ladder. The full schema stays the local contract (validateAgainstSchema, evals);
+ *  serving constrained decoders get a lighter copy. Measured on Gemini 3.5 Flash (2026-12): every beat field is
+ *  accepted alone, but a beat with ~50 optional fields nesting cuts → actors is "too many states for serving".
+ *    level 0 — unchanged
+ *    level 1 — enums > 40 values become strings; no length/size/number bounds
+ *    level 2 — also enums > 12 become strings
+ *    level 3 — core only: objects list just their required keys + CORE_KEYS and stay open for the rare effect
+ *              fields (additionalProperties allowed), anyOf collapsed to its first branch
+ *  The guard + validatePlanAll still check every dropped constraint after decoding. */
+export const SCHEMA_LEVELS = 4;
+export const CORE_KEYS = Object.freeze(['ref', '_intent', 'recipe', 'with', 'poses', 'ratio', 'shot', 'angle', 'camera', 'location', 'speech', 'sfx', 'actors', 'props', 'cuts',
+  'who', 'pose', 'face', 'at', 'depth', 'motion', 'flip', 'look', 'prop', 'text',
+  'version', 'scene', 'cast', 'beats', 'bgm', 'ambience', 'title', 'patches', 'sceneSet', 'set', 'remove', 'cutIndex']);
+const BOUND_KEYS = ['minLength', 'maxLength', 'minItems', 'maxItems', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'];
+export function compactSchema(schema, level = 0) {
+  if (!level || !schema || typeof schema !== 'object') return schema;
+  const maxEnum = level === 1 ? 40 : 12;
+  const walk = node => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (!node || typeof node !== 'object') return node;
+    if (level >= 3 && node.anyOf) return walk(node.anyOf[0]);
+    const out = {};
+    for (const [k, v] of Object.entries(node)) {
+      if (BOUND_KEYS.includes(k)) continue;
+      if (k === 'enum' && Array.isArray(v) && v.length > maxEnum) continue;
+      if (k === 'additionalProperties' && level >= 3) continue;
+      if (k === 'properties') {
+        const keep = level >= 3 ? Object.entries(v).filter(([p]) => CORE_KEYS.includes(p) || (node.required ?? []).includes(p)) : Object.entries(v);
+        out[k] = Object.fromEntries(keep.map(([p, sub]) => [p, walk(sub)]));
+      } else out[k] = walk(v);
+    }
+    return out;
+  };
+  return walk(schema);
 }

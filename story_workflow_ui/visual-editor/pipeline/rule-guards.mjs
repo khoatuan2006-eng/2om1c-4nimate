@@ -2,6 +2,8 @@
 // Rules added after the ontology registry (B5, B7, C7, E2, E4, E5, E7, F1) take their severity from ontology/rules.json.
 import { ruleSeverity } from '../ontology/index.mjs';
 import { DEFAULT_STAGE, FRONT_PROP_Z } from '../scene-compiler/constants.mjs';
+import { lockedFraming } from '../scene-compiler/camera.mjs';
+import { extractQuotedDialogueSegments } from '../fx-presets.mjs';
 const CJK = /[㐀-鿿]/;
 const camType = c => typeof c.camera === 'string' ? c.camera : c.camera?.type;
 const ZOOM_DIR = { 'push-in': 1, 'zoom-punch': 1, 'push-snap': 1, 'pull-out': -1 };
@@ -174,6 +176,9 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
     if (dir && prev && prev.dir === dir && prev.loc === loc) warnings.push(`${label}: [D2] camera lại ${dir > 0 ? 'đẩy vào' : 'kéo ra'} như cut trước cùng bối cảnh — dễ thành zoom lặp; nối ngược chiều hoặc để "off"`);
     prev = { dir, loc };
   }
+  warnings.push(...cameraJumpChecks(plan, flat));
+  warnings.push(...stagingChecks(plan, flat));
+  { const d = dialogueChecks(plan, flat); errors.push(...d.errors); warnings.push(...d.warnings); }
   // [C1] a solo cut that hides cast already standing on this location
   const stage = new Map(), sizes = new Map(), propH = new Map(), actorH = new Map(), shotLoc = new Map();
   let looping = 0, dressed = 0;
@@ -263,5 +268,154 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
   }
   const extra = ontologyRuleChecks(plan, flat);
   errors.push(...extra.errors); warnings.push(...extra.warnings);
+  return { errors, warnings };
+}
+
+/** Screen-space lateral camera jump allowed between two cuts on one location (px of a 1920 frame). */
+export const CAMERA_JUMP_PX = 250;
+// Between two cuts of the SAME shot size the viewer reads any slide as the group moving: a much tighter limit.
+export const CAMERA_DRIFT_SAME_SHOT_PX = 120;
+export const MIN_ACTOR_GAP_PX = 160;
+
+/**
+ * [C2] Under lockedStage the cast stays put and the camera makes every shot size. When consecutive cuts on one location
+ * frame very different points, everyone appears to change place on screen ("layer không được neo"). Estimates each cut's
+ * framing with the compiler's own lockedFraming over slot positions, and warns when the frame centre jumps too far.
+ */
+export function cameraJumpChecks(plan, flat, { thresholdPx = CAMERA_JUMP_PX, sameShotPx = CAMERA_DRIFT_SAME_SHOT_PX } = {}) {
+  if (plan?.lockedStage !== true) return [];
+  const slots = DEFAULT_STAGE.slots, out = [], pos = new Map();
+  let prev = null;
+  for (const { beat, cut, label } of flat) {
+    const loc = locOf(cut, beat, plan);
+    if (!pos.has(loc)) pos.set(loc, new Map());
+    const stage = pos.get(loc);
+    for (const a of cut.actors ?? []) {
+      const x = typeof a.at === 'number' ? a.at : slots[a.at] ?? (a.at === 'keep' ? stage.get(a.who)?.x : undefined) ?? stage.get(a.who)?.x ?? 960;
+      stage.set(a.who, { who: a.who, x, y: 960, h: a.height ?? 750 });
+    }
+    const present = (cut.actors ?? []).map(a => stage.get(a.who)).filter(Boolean);
+    const focus = cut.focus ? (Array.isArray(cut.focus) ? cut.focus : [cut.focus]) : [];
+    const targets = present.filter(e => focus.includes(e.who));
+    if (!present.length) { prev = null; continue; }
+    const fr = lockedFraming({ shot: cut.shot ?? 'medium', angle: cut.angle ?? 'standard', entities: present, targets });
+    const camX = 960 + fr.scale * (fr.X - 960) - fr.tx;
+    const angled = ['ots', 'reverse'].includes(cut.angle);
+    // shot/reverse-shot (ots, reverse) is meant to swap sides: not a jump
+    if (prev && prev.loc === loc && !angled && !prev.angled) {
+      const jump = Math.round(Math.abs(camX - prev.camX));
+      const sameShot = prev.shot === (cut.shot ?? 'medium');
+      if (sameShot && jump > sameShotPx && jump <= thresholdPx) out.push(`${label}: [C2] camera trôi ~${jump}px giữa hai cut cùng cỡ ${cut.shot ?? 'medium'} — cả nhóm trông như dạt sang một bên; giữ nguyên khung chính (cùng người ở hai mép khung) hoặc đổi hẳn cỡ cảnh`);
+      if (jump > thresholdPx) out.push(`${label}: [C2] camera nhảy ngang ~${jump}px so với cut trước cùng bối cảnh (${prev.shot} → ${cut.shot ?? 'medium'}) — nhân vật trông như đổi chỗ; giữ khung chính, cận cùng một phía hoặc dùng cut trung gian`);
+    }
+    prev = { loc, camX, shot: cut.shot ?? 'medium', angled };
+  }
+  return out;
+}
+
+const MOVING = new Set(['dash-left', 'dash-right', 'run-left', 'run-right', 'slide-in-left', 'slide-in-right', 'leap-out-left', 'leap-out-right', 'drop-in', 'walk-in-left', 'walk-in-right', 'step-in']);
+const movesIn = a => { const t = typeof a.motion === 'string' ? a.motion : a.motion?.type; return MOVING.has(t) || Boolean(a.exit); };
+/**
+ * [C11] staging on one set, from the direction alone (no render):
+ *  - two people standing closer than MIN_ACTOR_GAP_PX overlap at medium framing (a figure is ~270px wide there);
+ *  - two people side by side at different depth read as different sizes (one looks like a giant).
+ * Moving actors are skipped: a pass-by is meant to be close for a moment.
+ */
+export function stagingChecks(plan, flat, { minGap = MIN_ACTOR_GAP_PX } = {}) {
+  const out = [], slots = DEFAULT_STAGE.slots, last = new Map();
+  for (const { beat, cut, label } of flat) {
+    const loc = locOf(cut, beat, plan);
+    const placed = (cut.actors ?? []).map(a => {
+      const prev = last.get(loc + a.who);
+      const x = typeof a.at === 'number' ? a.at : slots[a.at] ?? prev;
+      if (typeof x === 'number') last.set(loc + a.who, x);
+      return { a, x, depth: a.depth ?? 'near' };
+    }).filter(p => typeof p.x === 'number' && !movesIn(p.a));
+    placed.sort((p, q) => p.x - q.x);
+    for (let i = 1; i < placed.length; i++) {
+      const p = placed[i - 1], q = placed[i], gap = q.x - p.x;
+      if (gap < minGap && p.depth === q.depth) out.push(`${label}: [C11] ${p.a.who} và ${q.a.who} đứng quá sát (${gap}px < ${minGap}) — ở khung trung hai người sẽ đè nhau; giãn ra hoặc cho một người đi tới/lùi bằng motion`);
+    }
+    for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+      const p = placed[i], q = placed[j];
+      if (Math.abs(q.x - p.x) < 450 && p.depth !== q.depth && !cut.angle) out.push(`${label}: [C11] ${p.a.who} (depth ${p.depth}) và ${q.a.who} (depth ${q.depth}) đứng cạnh nhau nhưng khác độ sâu — trông như khác cỡ; cùng một mặt phẳng thì để cùng depth`);
+    }
+  }
+  return out;
+}
+
+/** Words of a line for comparison: lowercase, no punctuation/quotes, NFC. */
+const dialogueWords = t => String(t ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+const speechOf = c => c.speech === undefined || c.speech === null ? null : typeof c.speech === 'string' ? { text: c.speech } : c.speech;
+const bubbleText = (sp, quoted) => sp.fromQuote ? quoted.join(' ') : Array.isArray(sp.chunks) && sp.chunks.length ? sp.chunks.join(' ') : sp.text ?? '';
+
+/**
+ * [E8] every quoted line is shown in full across the beat's bubbles (Douyin style: the bubble follows the voice,
+ * clause by clause — `fromQuote: true` or `chunks`, never a shortened sentence).
+ * [C12] in a dialogue cut the speaker faces the person spoken to and that person faces the speaker.
+ * Partner = the speaker's `faceTo`, else the nearest other speaker of the scene (previous, then next).
+ */
+export function dialogueChecks(plan, flat) {
+  const errors = [], warnings = [];
+  const emit = (code, msg) => (ruleSeverity(code) === 'error' ? errors : warnings).push(msg);
+  // E8 — completeness per beat
+  const byBeat = new Map();
+  for (const it of flat) { if (!byBeat.has(it.beat)) byBeat.set(it.beat, []); byBeat.get(it.beat).push(it); }
+  for (const [beat, items] of byBeat) {
+    const quoted = extractQuotedDialogueSegments(beat.quote).filter(q => q.quoted).map(q => q.text);
+    if (!quoted.length) continue;
+    const specs = [...items.map(i => speechOf(i.cut)).filter(Boolean), ...(speechOf(beat) ? [speechOf(beat)] : [])];
+    if (!specs.length) continue; // no bubble at all is a different choice (subtitle only), not a truncation
+    for (const { cut, label } of items) { const sp = speechOf(cut); if (sp?.text && Array.isArray(sp.chunks) && sp.chunks.length) emit('E8', `${label}: [E8] speech có cả "text" và "chunks" — compiler chỉ hiện "chunks", "text" bị bỏ mất; đưa cả câu vào "chunks" hoặc dùng "fromQuote": true`); }
+    const said = dialogueWords(specs.map(sp => bubbleText(sp, quoted)).join(' '));
+    const want = dialogueWords(quoted.join(' '));
+    let j = 0; const missing = []; let run = [];
+    for (const w of want) {
+      let k = j; while (k < said.length && said[k] !== w) k++;
+      if (k < said.length) { j = k + 1; if (run.length) { missing.push(run.join(' ')); run = []; } } else run.push(w);
+    }
+    if (run.length) missing.push(run.join(' '));
+    const lost = missing.reduce((n, m) => n + m.split(' ').length, 0);
+    if (lost >= Math.max(2, Math.ceil(want.length * 0.05))) {
+      emit('E8', `beat ${beat.id}: [E8] bong bóng thiếu ${lost}/${want.length} chữ của lời thoại (thiếu: "${missing.slice(0, 2).map(m => m.length > 60 ? m.slice(0, 60) + '…' : m).join('" · "')}") — dùng "fromQuote": true để bong bóng chạy theo giọng đọc từng vế, hoặc tách đủ câu vào "chunks"; không rút gọn lời thoại`);
+    }
+  }
+  // C12 — mutual facing
+  const slots = DEFAULT_STAGE.slots, lastX = new Map();
+  const cuts = flat.map(it => {
+    const loc = locOf(it.cut, it.beat, plan);
+    const pos = new Map();
+    for (const a of it.cut.actors ?? []) {
+      const x = typeof a.at === 'number' ? a.at : slots[a.at] ?? lastX.get(loc + a.who);
+      if (typeof x === 'number') { lastX.set(loc + a.who, x); pos.set(a.who, x); }
+    }
+    const sp = speechOf(it.cut) ?? (it.beat.cuts?.[0] === it.cut ? speechOf(it.beat) : null);
+    const who = sp && !sp.prop ? (sp.who ?? sp.speaker ?? it.cut.speaker ?? null) : null;
+    return { ...it, pos, who };
+  });
+  const dir = (a, pos) => {
+    if (typeof a.flip === 'boolean' && !a.look && !a.faceTo) return 'flip';
+    if (a.faceTo && pos.has(a.faceTo) && pos.has(a.who) && pos.get(a.faceTo) !== pos.get(a.who)) return pos.get(a.faceTo) < pos.get(a.who) ? 'left' : 'right';
+    return a.look ?? null;
+  };
+  for (let i = 0; i < cuts.length; i++) {
+    const { cut, label, pos, who } = cuts[i];
+    if (!who || cut.angle || !pos.has(who)) continue;
+    const actor = w => (cut.actors ?? []).find(a => a.who === w);
+    const speaker = actor(who);
+    let partner = speaker?.faceTo && pos.has(speaker.faceTo) ? speaker.faceTo : null;
+    for (let d = 1; !partner && d < cuts.length; d++) {
+      for (const k of [i - d, i + d]) { const o = cuts[k]; if (!partner && o?.who && o.who !== who && pos.has(o.who)) partner = o.who; }
+    }
+    if (!partner || !speaker) continue;
+    const listener = actor(partner);
+    if (!listener || movesIn(speaker) || movesIn(listener)) continue;
+    const sx = pos.get(who), lx = pos.get(partner);
+    if (sx === lx) continue;
+    const toL = lx < sx ? 'left' : 'right', toS = sx < lx ? 'left' : 'right';
+    const ds = dir(speaker, pos), dl = dir(listener, pos);
+    if (ds !== 'flip' && ds !== toL) emit('C12', `${label}: [C12] ${who} đang nói với ${partner} (ở bên ${toL === 'left' ? 'trái' : 'phải'}) nhưng ${ds ? `nhìn sang ${ds === 'left' ? 'trái' : 'phải'}` : 'chưa xác định hướng'} — đặt "faceTo": "${partner}" (tự đổi khi ai đó đi qua phía bên kia)`);
+    if (dl !== 'flip' && dl !== toS) emit('C12', `${label}: [C12] ${partner} đang nghe ${who} (ở bên ${toS === 'left' ? 'trái' : 'phải'}) nhưng ${dl ? `quay sang ${dl === 'left' ? 'trái' : 'phải'}` : 'chưa xác định hướng'} — đặt "faceTo": "${who}"`);
+  }
   return { errors, warnings };
 }

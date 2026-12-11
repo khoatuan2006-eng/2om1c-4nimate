@@ -2,7 +2,7 @@
 // Schema errors already arrive structured (validatePlanAll); guard strings are parsed from their stable "<where>: [CODE] message — fix" layout.
 
 const PLAN_RE = /^Kế hoạch cảnh: \[([A-Z_]+)\] ([^:]+): (.*?)(?: → (.*))?$/s;
-const RULE_RE = /\[([A-G][0-9])(?:-[a-z-]+)?\]/;
+const RULE_RE = /\[([A-GW][0-9]{1,2})(?:-[a-z-]+)?\]/;
 const WHERE_RE = /^((?:beat|cut) [^:]+|b[\w.[\]]+):\s*/;
 
 /** Parse one guard/compose message into {code, path, message, fix}. Objects pass through untouched. */

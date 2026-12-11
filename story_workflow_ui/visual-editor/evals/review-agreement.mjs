@@ -9,7 +9,7 @@ import { fail, readJson, runCli } from '../pipeline/common.mjs';
 
 const ratio = (a, b) => b ? +(a / b).toFixed(3) : null;
 const f1 = (p, r) => p === null || r === null || p + r === 0 ? null : +((2 * p * r) / (p + r)).toFixed(3);
-const pairKey = d => `${d.cutId}|${String(d.ruleId ?? '').slice(0, 2)}`;
+const pairKey = d => `${d.cutId}|${(String(d.ruleId ?? '').match(/^[A-GW]\d{1,2}/)?.[0] ?? String(d.ruleId ?? '').slice(0, 2))}`;
 
 function prf(predicted, truth) {
   const tp = [...predicted].filter(k => truth.has(k)).length;

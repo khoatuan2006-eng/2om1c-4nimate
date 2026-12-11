@@ -133,7 +133,7 @@ export function formatMetricsSummary(summary, { series, episode } = {}) {
 /** Turn promotion candidates into a reviewable proposal file (never edits the handbook or rules.json). */
 export function buildRuleProposals(summary, { series, episode, date = new Date().toISOString().slice(0, 10) } = {}) {
   const proposals = summary.promotionCandidates.map(c => {
-    const code = /^[A-G][0-9]/.test(c.key) ? c.key.slice(0, 2) : null;
+    const code = c.key.match(/^[A-GW][0-9]{1,2}/)?.[0] ?? null;
     const action = c.source === 'stage5_review'
       ? (code ? `Reviewer bắt [${code}] ${c.count} lần — cân nhắc thêm guard đo từ plan hoặc pixel-check` : `Reviewer bắt ${c.key} ${c.count} lần`)
       : c.source === 'stage4_guard'

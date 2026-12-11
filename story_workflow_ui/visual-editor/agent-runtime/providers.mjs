@@ -1,9 +1,12 @@
 // Pluggable LLM + Vision provider adapters (Gemini, OpenAI-compatible, Mock) with Model Routing and Patch Mode.
 // Caching: no explicit cache API is used. The director system instruction = fixed rules + the static ontology guide,
 // byte-identical across scenes, so provider-side implicit prefix caching (Gemini 2.5 / OpenAI) can apply.
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { fail, fetchWithRetry } from '../pipeline/common.mjs';
 import { structureGuardMessages } from '../pipeline/structured-errors.mjs';
-import { directorPatchSchema, geminiSchemaConfig, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema } from './output-schemas.mjs';
+import { compactSchema, directorPatchSchema, geminiSchemaConfig, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema, SCHEMA_LEVELS } from './output-schemas.mjs';
 
 /** Pick the response schema for a director call: full-scene schema, or its PATCH variant on repair rounds. */
 export function directorSchemaFor(input, isRepair) {
@@ -11,18 +14,25 @@ export function directorSchemaFor(input, isRepair) {
   return isRepair ? (input.patchSchema ?? directorPatchSchema(input.outputSchema)) : input.outputSchema;
 }
 
-/** Send with a response schema while the provider accepts it; if the API rejects the schema itself (HTTP 400),
- *  turn schemas off for this provider and resend once without one. Returns the call result + `structured`. */
-async function sendWithSchema(state, schema, send) {
-  const use = Boolean(schema) && state.enabled;
-  try {
-    return { ...(await send(use ? schema : null)), structured: use ? 'schema' : 'off' };
-  } catch (err) {
-    if (!use || err?.code !== 'SCHEMA_REJECTED') throw err;
-    state.enabled = false;
-    state.rejection = err.message;
-    return { ...(await send(null)), structured: 'fallback' };
+/** Send with a response schema while the provider accepts it. If the API rejects the schema itself (HTTP 400,
+ *  e.g. Gemini "too many states"), step down the compactSchema ladder for that kind of schema and resend; the level
+ *  that worked is remembered for later calls. Only when even the lightest level is refused does that kind go
+ *  schema-less ('fallback'). Rejections cost no tokens. Returns the call result + `structured` + `schemaLevel`. */
+async function sendWithSchema(state, schema, send, kind = 'default') {
+  if (!schema || !state.enabled || (state.levels?.[kind] ?? 0) >= SCHEMA_LEVELS) return { ...(await send(null)), structured: 'off', schemaLevel: null };
+  state.levels ??= {};
+  for (let level = state.levels[kind] ?? 0; level < SCHEMA_LEVELS; level++) {
+    try {
+      const out = await send(compactSchema(schema, level));
+      state.levels[kind] = level;
+      return { ...out, structured: 'schema', schemaLevel: level };
+    } catch (err) {
+      if (err?.code !== 'SCHEMA_REJECTED') throw err;
+      state.rejection = err.message;
+    }
   }
+  state.levels[kind] = SCHEMA_LEVELS;
+  return { ...(await send(null)), structured: 'fallback', schemaLevel: null };
 }
 
 export const DIRECTOR_SYSTEM_PROMPT = [
@@ -118,11 +128,49 @@ export function buildDirectorPrompt({ briefMarkdown, currentDirection, guardErro
   return parts.join('\n');
 }
 
-export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], reviewDefects = [] }) {
+/** Where every cast member stands, beat by beat and cut by cut (path → at), in the guard's own path notation.
+ *  Repairs of axis/jump errors need the whole track: patching one beat in isolation moves the jump to its neighbour. */
+export function actorPositionTrack(direction) {
+  const track = {};
+  const visit = (node, path) => {
+    for (const a of node?.actors ?? []) if (a?.who) (track[a.who] ??= []).push(`${path}=${a.at === undefined ? '(giữ)' : typeof a.at === 'string' ? a.at : Math.round(a.at)}`);
+  };
+  for (const beat of direction?.beats ?? []) {
+    visit(beat, beat.ref);
+    (beat.cuts ?? []).forEach((cut, i) => visit(cut, `${beat.ref}[${i}]`));
+  }
+  return Object.fromEntries(Object.entries(track).map(([who, steps]) => [who, steps.join(' → ')]));
+}
+
+export const REPAIR_RULES = [
+  'Luật PATCH:',
+  '- Trả ÍT NHẤT một patch cho mỗi lỗi trong GUARD_ERRORS; patches rỗng bị coi là thất bại.',
+  '- Không làm hỏng chỗ đang đúng: chỉ set các trường cần đổi, giữ nguyên phần còn lại.',
+  '- Lỗi "nhảy vị trí"/trục: xem ACTOR_POSITIONS. Chọn MỘT vị trí cho nhân vật trong cả bối cảnh, rồi ở mọi beat/cut sau lần xuất hiện đầu đặt actors[].at = "keep" (hoặc đúng cùng giá trị đó). Muốn đổi chỗ thì phải kèm motion di chuyển (step-in, dash-*, run-*, slide-in-*).',
+  '- Sửa actors trong một beat/cut thì gửi lại CẢ mảng actors của beat/cut đó (set thay cả mảng).',
+  '- Lỗi Studio "pose … không có trong …": thay bằng một pose có thật trong danh sách "Có:" đi kèm lỗi.',
+].join('\n');
+
+/** Pose/face names each cast member in the direction may use (the casting lock's curated palettes). */
+export function castPalettes(direction, castingLock) {
+  const who = new Set();
+  const visit = n => (n?.actors ?? []).forEach(a => a?.who && who.add(a.who));
+  for (const b of direction?.beats ?? []) { visit(b); (b.cuts ?? []).forEach(visit); }
+  const names = p => Object.entries(p ?? {}).map(([k, v]) => (k === v ? k : `${k}=${v}`));
+  return Object.fromEntries([...who].filter(w => castingLock?.cast?.[w]).map(w => {
+    const c = castingLock.cast[w];
+    return [w, { pose: names(c.posePalette), ...(c.omitFace ? { face: 'KHÔNG gán face' } : { face: names(c.facePalette) }) }];
+  }));
+}
+
+export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], reviewDefects = [], palettes = null }) {
   const parts = [
     'CHẾ ĐỘ PATCH: chỉ sửa đúng phần lỗi bên dưới và trả JSON {"sceneSet"?:{...},"patches":[{"ref":"b1","cutIndex":0,"set":{...},"remove"?:[...]}]}.',
+    REPAIR_RULES,
     'CURRENT_JSON:' + JSON.stringify(compactDirectionForPrompt(currentDirection)),
+    'ACTOR_POSITIONS (đường dẫn=at, theo thứ tự thời gian):' + JSON.stringify(actorPositionTrack(currentDirection)),
   ];
+  if (palettes && Object.keys(palettes).length) parts.push('POSE_FACE_PALETTE (CHỈ dùng tên có ở đây, hoặc trong danh sách "Có:" của lỗi Studio; KHÔNG tự đặt tên pose/face mới — nếu không có pose khớp lời kể thì chọn pose gần nhất):' + JSON.stringify(palettes));
   if (guardErrors.length) parts.push('GUARD_ERRORS:' + JSON.stringify(structureGuardMessages(guardErrors)));
   if (reviewDefects.length) parts.push('REVIEW_DEFECTS:' + JSON.stringify(reviewDefects));
   return parts.join('\n');
@@ -143,51 +191,149 @@ export function buildReviewerPrompt({ packet, boardImages = [], validationErrors
   return parts.join('\n\n');
 }
 
+/** Default location of extra Gemini keys (one per line, `#` comments). Outside the repo on purpose. */
+export const GEMINI_KEYS_FILE = join(homedir(), '.doyin', 'gemini-keys.txt');
+
+/** Gemini keys in priority order: GEMINI_API_KEYS (comma/newline list), the keys file, then GEMINI_API_KEY. Deduplicated. */
+export function loadGeminiKeys({ env = process.env, file = env.DOYIN_GEMINI_KEYS_FILE ?? GEMINI_KEYS_FILE } = {}) {
+  const split = text => String(text ?? '').split(/[\s,]+/).map(k => k.trim()).filter(k => k && !k.startsWith('#'));
+  const fromFile = file && existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\n/).filter(l => !l.trim().startsWith('#')).join('\n') : '';
+  return [...new Set([...split(env.GEMINI_API_KEYS), ...split(fromFile), ...split(env.GEMINI_API_KEY)])];
+}
+
+/** Key pool: sticks to one key, moves on when that key is rate-limited/quota-exhausted (429) or rejected (400 key/401/403).
+ *  A failed key is parked for the rest of the run (`cooldownMs` for 429, forever for an invalid key). Never exposes keys. */
+export function createKeyPool(keys, { now = Date.now, cooldownMs = 60_000, deadKeys = new Set() } = {}) {
+  // `deadKeys` can be shared between pools so an invalid key is dropped for every model at once
+  const state = keys.map((k) => ({ until: 0, get dead() { return deadKeys.has(k); }, set dead(v) { if (v) deadKeys.add(k); } }));
+  let current = 0;
+  const usable = i => !state[i].dead && state[i].until <= now();
+  return {
+    size: keys.length,
+    get index() { return current; },
+    /** Next usable key starting from the current one, or null when every key is parked. */
+    pick() {
+      for (let step = 0; step < keys.length; step++) {
+        const i = (current + step) % keys.length;
+        if (usable(i)) { current = i; return { key: keys[i], index: i }; }
+      }
+      return null;
+    },
+    park(index, { invalid = false } = {}) {
+      if (invalid) state[index].dead = true; else state[index].until = now() + cooldownMs;
+      current = (index + 1) % keys.length;
+    },
+    status: () => state.map((s, i) => ({ index: i, dead: s.dead, coolingDown: !s.dead && s.until > now() })),
+  };
+}
+
+const INVALID_KEY_RE = /API[_ ]KEY[_ ]INVALID|API key not valid|PERMISSION_DENIED|API key expired/i;
+
 export function createGeminiProvider({
-  apiKey = process.env.GEMINI_API_KEY,
-  model = 'gemini-2.5-pro',
-  repairModel = 'gemini-2.5-flash',
-  reviewerModel = 'gemini-2.5-flash',
+  apiKey,
+  apiKeys,
+  model = 'gemini-pro-latest',
+  repairModel = 'gemini-flash-latest',
+  reviewerModel = 'gemini-flash-latest',
+  // tried in order when a model is overloaded (503), retired (404) or out of quota on every key
+  fallbackModels = ['gemini-3.5-flash', 'gemini-flash-lite-latest'],
   fetchImpl = globalThis.fetch,
   retry = {},
   structuredOutput = true,
+  keyCooldownMs = 60_000,
+  // when every model is overloaded (503 / dropped connection) wait and try the whole chain again
+  overloadWaitsMs = [30_000, 60_000],
+  sleep = ms => new Promise(r => setTimeout(r, ms)),
 } = {}) {
   const schemaState = { enabled: Boolean(structuredOutput), rejection: null };
-  if (!apiKey) fail('Thiếu GEMINI_API_KEY cho provider "gemini"', { code: 'MISSING_API_KEY' });
+  const keys = apiKeys?.length ? [...new Set(apiKeys)] : apiKey ? [apiKey] : loadGeminiKeys();
+  if (!keys.length) fail('Thiếu GEMINI_API_KEY (hoặc GEMINI_API_KEYS / ~/.doyin/gemini-keys.txt) cho provider "gemini"', { code: 'MISSING_API_KEY' });
+  // Gemini quotas are per model: one key pool per model, invalid keys shared across them
+  const deadKeys = new Set();
+  const pools = new Map();
+  const poolFor = m => { if (!pools.has(m)) pools.set(m, createKeyPool(keys, { cooldownMs: keyCooldownMs, deadKeys })); return pools.get(m); };
+  // 429 is handled by switching keys, not by waiting on the same key
+  const retryStatuses = new Set([408, 500, 502, 504, ...(retry.retryStatuses ?? [503])]);
 
-  async function callGemini({ activeModel, systemPrompt, parts, schema = null }) {
+  async function callOnce({ activeModel, systemPrompt, parts, schema, key }) {
     // key in the x-goog-api-key header (never in the URL, which ends up in logs/proxies)
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent`;
-    const t0 = Date.now();
     let attempts = 0;
     const res = await fetchWithRetry(fetchImpl, endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts }],
         generationConfig: { responseMimeType: 'application/json', temperature: 0.3, ...geminiSchemaConfig(schema) },
       }),
-    }, { ...retry, onRetry: () => { attempts++; } });
-    const data = await res.json();
-    if (!res.ok) {
-      const message = data?.error?.message ?? JSON.stringify(data).slice(0, 200);
-      fail(`Gemini HTTP ${res.status}: ${message}`, { code: schema && isSchemaRejection(res.status, message) ? 'SCHEMA_REJECTED' : 'PROVIDER_HTTP' });
+    }, { attempts: 2, timeoutMs: 180_000, ...retry, retryStatuses, onRetry: () => { attempts++; } });
+    const data = await res.json().catch(() => ({}));
+    return { res, data, attempts: attempts + 1 };
+  }
+
+  async function callGemini({ activeModel, systemPrompt, parts, schema = null }) {
+    const t0 = Date.now();
+    const models = [activeModel, ...fallbackModels.filter(m => m !== activeModel)];
+    const tried = [];
+    let attempts = 0;
+    for (let wave = 0; ; wave++) {
+    const waveStart = tried.length;
+    for (const m of models) {
+      const pool = poolFor(m);
+      let entry;
+      while ((entry = pool.pick())) {
+        let once;
+        try {
+          once = await callOnce({ activeModel: m, systemPrompt, parts, schema, key: entry.key });
+        } catch (err) {
+          // an overloaded model often shows up as a timeout / dropped connection rather than a 503: try the next model
+          if (err?.code !== 'PROVIDER_NETWORK') throw err;
+          attempts += 1;
+          tried.push({ model: m, keyIndex: entry.index, status: 'network' });
+          break;
+        }
+        const { res, data, attempts: n } = once;
+        attempts += n;
+        const message = data?.error?.message ?? (res.ok ? '' : JSON.stringify(data).slice(0, 200));
+        if (res.ok) {
+          const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
+          const usageMeta = data?.usageMetadata ?? {};
+          return {
+            json: extractJsonObject(text),
+            usage: {
+              inputTokens: usageMeta.promptTokenCount ?? 0,
+              outputTokens: usageMeta.candidatesTokenCount ?? 0,
+              cachedInputTokens: usageMeta.cachedContentTokenCount ?? 0,
+              thoughtsTokens: usageMeta.thoughtsTokenCount ?? 0, // billed as output, not included in candidatesTokenCount
+            },
+            durationMs: Date.now() - t0,
+            attempts,
+            model: m,
+            keyIndex: entry.index,
+            fallbackFrom: m !== activeModel ? activeModel : null,
+            tried,
+          };
+        }
+        tried.push({ model: m, keyIndex: entry.index, status: res.status });
+        if (schema && isSchemaRejection(res.status, message)) fail(`Gemini HTTP ${res.status}: ${message}`, { code: 'SCHEMA_REJECTED' });
+        if (res.status === 429) { pool.park(entry.index); continue; }                                    // next key
+        if ([401, 403].includes(res.status) || (res.status === 400 && INVALID_KEY_RE.test(message))) { pool.park(entry.index, { invalid: true }); continue; }
+        if ([404, 503].includes(res.status)) break;                                                        // next model
+        fail(`Gemini HTTP ${res.status}: ${message}`, { code: 'PROVIDER_HTTP', details: { model: m, keyIndex: entry.index } });
+      }
+      if (keys.every(k => deadKeys.has(k))) break; // no valid key left at all
     }
-    const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
-    const usageMeta = data?.usageMetadata ?? {};
-    return {
-      json: extractJsonObject(text),
-      usage: {
-        inputTokens: usageMeta.promptTokenCount ?? 0,
-        outputTokens: usageMeta.candidatesTokenCount ?? 0,
-        cachedInputTokens: usageMeta.cachedContentTokenCount ?? 0,
-        thoughtsTokens: usageMeta.thoughtsTokenCount ?? 0, // billed as output, not included in candidatesTokenCount
-      },
-      durationMs: Date.now() - t0,
-      attempts: attempts + 1,
-      model: activeModel,
-    };
+    const wavesTried = tried.slice(waveStart);
+    const overloaded = wavesTried.length && wavesTried.every(t => t.status === 503 || t.status === 'network');
+    if (!overloaded || wave >= overloadWaitsMs.length) break;
+    tried.push({ model: '*', keyIndex: -1, status: `wait${Math.round(overloadWaitsMs[wave] / 1000)}s` });
+    await sleep(overloadWaitsMs[wave]);
+    }
+    const last = [...tried].reverse().find(t => t.model !== '*');
+    fail(`Gemini: hết đường gọi (${tried.map(t => `${t.model}#k${t.keyIndex}→${t.status}`).join(', ') || 'không còn key dùng được'})`, {
+      code: last?.status === 429 || !last ? 'PROVIDER_QUOTA' : last.status === 'network' ? 'PROVIDER_NETWORK' : 'PROVIDER_HTTP', details: { tried, keys: poolFor(activeModel).status() },
+    });
   }
 
   return {
@@ -199,20 +345,21 @@ export function createGeminiProvider({
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
-      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }], schema }));
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }], schema }), isRepair ? 'patch' : 'director');
       const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
+      return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
     },
     async reviewScene({ packet, boardImages = [], validationErrors = [] }) {
       const parts = [{ text: buildReviewerPrompt({ packet, boardImages, validationErrors }) }];
       for (const img of boardImages) {
         parts.push({ inlineData: { mimeType: img.mimeType ?? 'image/jpeg', data: img.base64 } });
       }
-      const res = await sendWithSchema(schemaState, reviewerOutputSchema({ sceneKey: packet?.sceneKey ?? packet?.sceneId, documentRevision: packet?.documentRevision }), schema => callGemini({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, parts, schema }));
+      const res = await sendWithSchema(schemaState, reviewerOutputSchema({ sceneKey: packet?.sceneKey ?? packet?.sceneId, documentRevision: packet?.documentRevision }), schema => callGemini({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, parts, schema }), 'reviewer');
       const review = res.json;
-      if (!review.reviewer) review.reviewer = `vision-reviewer:${reviewerModel}`;
-      return { review, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
+      if (!review.reviewer) review.reviewer = `vision-reviewer:${res.model ?? reviewerModel}`;
+      return { review, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
     },
+    keyStatus: (m = model) => poolFor(m).status(),
   };
 }
 
@@ -277,7 +424,7 @@ export function createOpenAICompatibleProvider({
       const activeModel = isRepair ? repairModel : model;
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
       // director schema keeps rare effect fields open and keys optional, so it cannot use strict mode
-      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }], schema }));
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }], schema }), isRepair ? 'patch' : 'director');
       const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
       return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
     },
@@ -286,7 +433,7 @@ export function createOpenAICompatibleProvider({
       for (const img of boardImages) {
         content.push({ type: 'image_url', image_url: { url: `data:${img.mimeType ?? 'image/jpeg'};base64,${img.base64}` } });
       }
-      const res = await sendWithSchema(schemaState, reviewerOutputSchema({ sceneKey: packet?.sceneKey ?? packet?.sceneId, documentRevision: packet?.documentRevision }), schema => callChat({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, content, schema, strict: true }));
+      const res = await sendWithSchema(schemaState, reviewerOutputSchema({ sceneKey: packet?.sceneKey ?? packet?.sceneId, documentRevision: packet?.documentRevision }), schema => callChat({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, content, schema, strict: true }), 'reviewer');
       const review = res.json;
       if (!review.reviewer) review.reviewer = `vision-reviewer:${reviewerModel}`;
       return { review, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
@@ -342,6 +489,8 @@ export function resolveProvider({
   fetchImpl,
   retry,
   structuredOutput,
+  apiKeys,
+  fallbackModels,
 } = {}) {
   const key = String(provider).toLowerCase();
   const dirM = directorModel ?? model;
@@ -349,6 +498,8 @@ export function resolveProvider({
   if (key === 'gemini') {
     return createGeminiProvider({
       apiKey,
+      ...(apiKeys?.length ? { apiKeys } : {}),
+      ...(fallbackModels ? { fallbackModels } : {}),
       ...(dirM ? { model: dirM } : {}),
       ...(repairModel ? { repairModel } : {}),
       ...(reviewerModel ? { reviewerModel } : {}),

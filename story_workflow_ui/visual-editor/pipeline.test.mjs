@@ -562,15 +562,17 @@ test('Auto-Guard: _intent is mandatory and distinct per cut, omitFace blocks fac
     assert.equal(studio.calls.length,before,'nothing reached Studio');process.exitCode=savedExit;
     assert.match(readFileSync(ctx.paths.directReport,'utf8'),/thiếu "_intent"/);
 
-    const lockWith={...castingLock,cast:{...castingLock.cast,kurama:{...castingLock.cast.kurama,omitFace:true,facePalette:{}},naruto:{...castingLock.cast.naruto,posePalette:{'站立':'đứng'},facePalette:{'认真':'nghiêm túc'}}}};
+    const lockWith={...castingLock,cast:{...castingLock.cast,kurama:{...castingLock.cast.kurama,omitFace:true,facePalette:{}},naruto:{...castingLock.cast.naruto,posePalette:{'站立':'đứng'},facePalette:{'认真':'nghiêm túc'},inventory:{poses:['站立','逃跑'],faces:['认真']}}}};
     const run=(direction,lock=lockWith)=>{const {plan}=stage4.composePlan({direction,storyBeats,castingLock:lock,timingLock,paths:ctx.paths,config:{}});return stage4.guardScene({plan,timingLock,castingLock:lock});};
     assert.match(run(scene1()).errors.join('\n'),/kurama có omitFace.*face "愤怒"/);
     const clean=scene1();for(const b of clean.beats)for(const c of b.cuts)for(const a of c.actors)if(a.who==='kurama')delete a.face;
     assert.deepEqual(run(clean).errors,[],'dropping face satisfies the guard');
     const outside=scene1();outside.beats[2].cuts[1].actors[0].pose='双手抱胸';outside.beats[0].cuts[0].actors[0].face='惊讶';
     const warn=run(outside).warnings.join('\n');
-    assert.match(warn,/pose "双手抱胸" của naruto nằm ngoài posePalette/);assert.match(warn,/face "惊讶" của naruto nằm ngoài facePalette/);
-    assert.doesNotMatch(run(scene1()).warnings.join('\n'),/"站立" của naruto nằm ngoài|"认真" của naruto nằm ngoài/,'palette members raise no warning');
+    assert.match(warn,/pose "双手抱胸" của naruto không có trong asset/);assert.match(warn,/face "惊讶" của naruto không có trong asset/);
+    const inInventory=scene1();inInventory.beats[2].cuts[1].actors[0].pose='逃跑';
+    assert.doesNotMatch(run(inInventory).warnings.join('\n'),/"逃跑"/,'a pose the asset really has is usable even outside the palette');
+    assert.doesNotMatch(run(scene1()).warnings.join('\n'),/"站立" của naruto|"认真" của naruto/,'palette members raise no warning');
     assert.doesNotMatch(run(scene1(),castingLock).warnings.join('\n'),/palette/i,'locks without palettes (older episodes) stay silent');
 
     const speechOf=mutate=>{const d=scene1();mutate(d);return run(d,castingLock);};

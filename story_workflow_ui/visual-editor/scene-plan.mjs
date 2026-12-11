@@ -9,6 +9,7 @@
 //    beats:[{id:'b1',quote:'…',frames:84,shot:'medium',
 //            actors:[{who:'hero',pose:'逃跑',face:'惊吓',at:'left',enter:'pop-in'}],
 //            fx:[{effect:'Hiệu ứng va chạm',at:50,frames:10}],shake:true}]}
+import { bubbleBox, faceBox, solveBubble } from './scene-compiler/bubble-solver.mjs';
 import { createHash } from 'node:crypto';
 import { applyAuthoringOperations } from './authoring-operations.mjs';
 import { validateDocument } from './model.mjs';
@@ -20,7 +21,7 @@ import { resolveAnchor } from './pose-anchors.mjs';
 import { SWARM_EXITS } from './bug-swarm.mjs';
 import { prepareAudioPreset } from './audio-presets.mjs';
 import { CUT_TRANSITION_DEFAULTS, splitSpeechChunks, computeReadableSpeechSpans, allocateChunkSpans, locateQuoteSpan, extractQuotedDialogueSegments, FOREGROUND_NAMES, STRONG_MOTIONS, ambientGradeError, resolveAmbientGrade, applyDepthAtmosphere, idleParamsFor, SIGNATURE_FX_PRESETS } from './fx-presets.mjs';
-import { PLAN_VERSION, CAMERA_PRESETS, MOTION_PRESETS, PROP_MOTION_PRESETS, BACKDROP_NAMES, ACTION_MARK_NAMES, MANGA_PANEL_SIDES, MANGA_PANEL_ENTERS, POP_TEXT_COLORS, LOTTIE_FX_NAMES, FRONT_PROP_Z, DEFAULT_STAGE } from './scene-compiler/constants.mjs';
+import { PLAN_VERSION, CAMERA_PRESETS, MOTION_PRESETS, PROP_MOTION_PRESETS, BACKDROP_NAMES, ACTION_MARK_NAMES, MANGA_PANEL_SIDES, MANGA_PANEL_ENTERS, MANGA_PANEL_BOXES, POP_TEXT_COLORS, LOTTIE_FX_NAMES, FRONT_PROP_Z, DEFAULT_STAGE } from './scene-compiler/constants.mjs';
 import { propsOverFeet, propOverFeetMessage, resolveStagePositions } from './scene-compiler/placement.mjs';
 import { parseCamera, lockedFraming, frameSpan, cameraSpan } from './scene-compiler/camera.mjs';
 import { applyActorMotion, applyPropEnter, applyPropMotion, motionEndX } from './scene-compiler/motions.mjs';
@@ -326,7 +327,8 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
               .map(p => ({ x: p.x, halfW: Math.min(260, Math.round(p.h * 0.36)) })),
           ];
           const castMeta = !spec.prop && targetWho ? plan.cast[targetWho] : null;
-          const resolvedTitle = spec.title ?? castMeta?.name ?? null;
+          // E4: bubbles carry no speaker name; only an explicit speech.title (e.g. an off-screen prop voice) shows one
+          const resolvedTitle = typeof spec.title === 'string' && spec.title.trim() ? spec.title : null;
           const resolvedColor = spec.color ?? castMeta?.color ?? null;
 
           const maxLen = span.text.length;
@@ -433,6 +435,22 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
               emoteFx.side = bubbleCenter <= mouthX ? 'right' : 'left';
             }
           }
+          // C6: final 2D pass — move the bubble (never a character) off every visible face and concurrent bubble
+          {
+            const faces = st.cutActorLayers.filter(a => !a.isOtsShoulder && Number.isFinite(a.x) && Number.isFinite(a.y)).map(faceBox);
+            const others = panels.filter(pn => pn.style === 'speech' && pn.from < subTo && pn.to > subFrom && Number.isFinite(pn.left)).map(pn => bubbleBox({ left: pn.left, top: pn.top, width: pn.width, text: pn.text }));
+            // A manga inset in this cut is an obstacle too: a bubble under it is unreadable (probe L5).
+            for (const mp of st.cut?.mangaPanels ?? []) { const b = MANGA_PANEL_BOXES[mp.side ?? 'left']; if (b) others.push({ x0: b[0], y0: b[1], x1: b[2], y1: b[3] }); }
+            const solved = solveBubble({ left, top, width: bubbleW, text: span.text }, faces, others);
+            if (solved.moved) {
+              left = solved.left; top = solved.top;
+              if (anchored && tailTipX !== null) {
+                if (left + bubbleW <= mouthX - 110) { tailTipX = Math.round(Math.max(left + bubbleW + 24, Math.min(mouthX - 142, left + bubbleW + 38))); tailTipY = Math.round(mouthY); }
+                else if (left >= mouthX + 110) { tailTipX = Math.round(Math.min(left - 24, Math.max(mouthX + 142, left - 38))); tailTipY = Math.round(mouthY); }
+                else { tailTipX = mouthX; tailTipY = Math.round(Math.max(top + 100, headTopY - 24)); }
+              }
+            }
+          }
           panels.push({
             id: multiCut ? `${idPrefix}-speech-${span.turnIndex}-${segCounter++}` : `${idPrefix}-speech-${span.turnIndex}`,
             from: subFrom,
@@ -442,7 +460,7 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
             text: span.text,
             style: 'speech',
             variant: spec.variant ?? 'normal',
-            highlightWords: spec.highlightWords ?? true,
+            highlightWords: spec.highlightWords ?? false, // karaoke word highlight is opt-in (user: bỏ kiểu karaoke)
             side: spec.side ?? (mouthX >= 960 ? 'right' : 'left'),
             left,
             top,
@@ -921,7 +939,9 @@ export function compilePlan(plan, resolved, selections, { stage, registry = load
         }
         if (!carried && p.exit === 'fade-out' && cut.frames >= 12) commands.push({ op: 'fade', layerId: lastLayer, from: to - 10, to, opacity: [1, 0] });
         if (!carried) { stageProps.set(pKey, { p, use }); lines.push('prop: ' + use.name); }
-        beatLayerIds.add(layer);
+        // A held prop exists only as its child layers (added above); its base id may name no layer when the holder's
+        // first pose piece starts after the cut does.
+        if (!p.attach) beatLayerIds.add(layer);
       }
 
       // Actor lower-body clipping when seated/standing behind foreground set pieces (table/counter)

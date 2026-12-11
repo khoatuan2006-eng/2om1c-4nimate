@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "studio-3022",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "visual-editor/launch-editor.mjs"
+      ],
+      "cwd": "story_workflow_ui",
+      "env": {
+        "EDITOR_NO_BROWSER": "1"
+      },
+      "port": 3022
+    }
+  ]
+}

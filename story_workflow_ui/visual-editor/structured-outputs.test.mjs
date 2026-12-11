@@ -58,7 +58,7 @@ test('reviewer schema is strict-mode compatible (closed, every key required) and
   const r = reviewerOutputSchema({ sceneKey: 'S01', documentRevision: 4 });
   const walk = s => { if (s.type === 'object') { assert.equal(s.additionalProperties, false); assert.deepEqual([...s.required].sort(), Object.keys(s.properties).sort()); Object.values(s.properties).forEach(walk); } if (s.items) walk(s.items); };
   walk(r);
-  const review = { version: 1, scene: 'S01', documentRevision: 4, reviewer: 'vision-reviewer', verdict: 'revise', checklist: [true, false], defects: [{ cutId: 'b1.1', ruleId: 'C4', severity: 'major', observed: 'Bùa lơ lửng cạnh tay', fixHint: 'Dùng prop.attach' }] };
+  const review = { version: 1, scene: 'S01', documentRevision: 4, reviewer: 'vision-reviewer', observations: [{ cutId: 'b1.1', seen: 'Lá bùa trôi cạnh tay, không gắn vào bàn tay' }], storyCoverage: [{ actionId: 'b1.a1', cutId: null, how: 'Chưa có ảnh lá bùa cháy' }], verdict: 'revise', checklist: [true, false], defects: [{ cutId: 'b1.1', ruleId: 'C4', severity: 'major', observed: 'Bùa lơ lửng cạnh tay', fixHint: 'Dùng prop.attach' }] };
   assert.deepEqual(validateAgainstSchema(review, r), []);
   assert.ok(validateAgainstSchema({ ...review, defects: [{ ...review.defects[0], ruleId: 'Z9' }] }, r).length);
   assert.ok(validateAgainstSchema({ ...review, documentRevision: 3 }, r).length, 'stale revision rejected');
@@ -92,7 +92,7 @@ test('providers send the schema: Gemini responseJsonSchema, OpenAI json_schema (
   assert.deepEqual(geminiSchemaConfig(null), {});
 });
 
-test('a schema the API rejects falls back once to plain JSON and stays off; other 400s still fail', async () => {
+test('a schema the API rejects at every compaction level falls back to plain JSON and stays off; other 400s still fail', async () => {
   const chat = [];
   const oai = createOpenAICompatibleProvider({ apiKey: 'k', fetchImpl: async (u, init) => {
     const b = JSON.parse(init.body); chat.push(b);
@@ -104,7 +104,7 @@ test('a schema the API rejects falls back once to plain JSON and stays off; othe
   assert.equal(first.direction.scene, 'S01');
   const second = await oai.directScene({ briefMarkdown: 'b', outputSchema: schema });
   assert.equal(second.structured, 'off');
-  assert.deepEqual(chat.map(b => b.response_format.type), ['json_schema', 'json_object', 'json_object']);
+  assert.deepEqual(chat.map(b => b.response_format.type), ['json_schema', 'json_schema', 'json_schema', 'json_schema', 'json_object', 'json_object'], 'each ladder level tried once, then off for good');
 
   const bad = createGeminiProvider({ apiKey: 'k', fetchImpl: async () => new Response(JSON.stringify({ error: { message: 'API key not valid' } }), { status: 400 }) });
   await assert.rejects(bad.directScene({ briefMarkdown: 'b', outputSchema: schema }), e => e.code === 'PROVIDER_HTTP');

@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { requireStudioProtocol } from './studio-protocol.mjs';
 import { retrieveSceneContext, queryKnowledge, openMemoryDb } from './memory/knowledge-rag.mjs';
 import { episodePaths, loadSeriesBible } from './pipeline/common.mjs';
+import { sceneBrief, sceneGuardCheck, sceneReviewPacket } from './agent-runtime/scene-tools.mjs';
+import { sceneApply, sceneLabel, sceneLayoutProbe, sceneNextStep, sceneResources, sceneReviewSubmit } from './agent-runtime/ide-workflow.mjs';
 import { loadOntology, term as ontologyTerm, terms as ontologyTerms, relations as ontologyRelations, suggest as ontologySuggest, rules as ontologyRules } from './ontology/index.mjs';
 
 const id = z.string().regex(/^[a-zA-Z0-9-]+$/).max(150), revision = z.number().int().nonnegative();
@@ -24,15 +26,25 @@ export const WORKING_LAYER_V2_TOOLS = Object.freeze([
     'studio_preview_capture',
     'studio_capture_image',
     'studio_rag_query',
+    'studio_ontology_query',
+    'scene_brief',
+    'scene_guard_check',
+    'scene_review_packet',
+    'scene_next_step',
+    'scene_resources',
+    'scene_apply',
+    'scene_layout_probe',
+    'scene_review_submit',
+    'scene_label',
     'studio_export_request',
 ]);
-export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, sessionCookie, fetchImpl = fetch, mode = 'full' } = {}) {
+export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, sessionCookie, fetchImpl = fetch, mode = 'full', preproductionRoot } = {}) {
     const base = new URL(baseUrl);
     if (base.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname) || base.username || base.password || base.pathname !== '/' || base.search || base.hash) throw Error('Studio MCP requires a loopback HTTP origin');
     projectId = id.parse(projectId); const projectPath = '/api/projects/' + projectId, workflowPath = '/api/episode-workflows/' + projectId;
     const onlyV2 = mode === 'v2';
     const allow = name => !onlyV2 || WORKING_LAYER_V2_TOOLS.includes(name);
-    const server = new McpServer({ name: 'doyin-studio', version: '2.0.0' }, { instructions: 'Operate only on the bound Studio project. Prefer the Working Layer v2 pipeline: studio_state -> studio_catalog_search/studio_asset_sheet -> scene_plan_preview (Tier-1 fast layout check, NOT for review) -> scene_plan_apply (auto-tts/draft + Detach Guard) -> studio_preview_capture/studio_capture_image (Tier-2 Remotion verification). Never write SQLite directly or overwrite detached/locked scenes.' });
+    const server = new McpServer({ name: 'doyin-studio', version: '2.0.0' }, { instructions: 'Operate only on the bound Studio project. Directing a preproduction scene (no model API needed; you are director and first reviewer): call scene_next_step and do exactly what it says. Loop: scene_brief -> write direction JSON (prefer recipes; only palette poses/faces; studio_ontology_query for names) -> scene_guard_check until no errors -> scene_apply -> scene_review_packet -> look at every cut image and scene_review_submit your defects -> fix your own director defects -> show the board to the human and stop -> scene_label with their words -> next scene only after they pass it. Otherwise prefer the Working Layer v2 pipeline: studio_state -> studio_catalog_search/studio_asset_sheet -> scene_plan_preview (Tier-1 fast layout check, NOT for review) -> scene_plan_apply (auto-tts/draft + Detach Guard) -> studio_preview_capture/studio_capture_image (Tier-2 Remotion verification). Never write SQLite directly or overwrite detached/locked scenes.' });
     const api = async (path, body, method = body ? 'POST' : 'GET') => {
         const response = await fetchImpl(base.origin + path, { method, redirect: 'error', signal: AbortSignal.timeout(60000), headers: { Origin: base.origin, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(sessionCookie ? { Cookie: sessionCookie } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
         const data = await response.json(); if (!response.ok) throw Object.assign(Error(data.error ?? 'Studio request failed'), { httpStatus: response.status, code: data.code }); return data;
@@ -207,9 +219,71 @@ export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, 
             return { isError: true, content: [{ type: 'text', text: JSON.stringify(err) }], structuredContent: err };
         }
     });
+    const series = z.string().regex(/^[a-zA-Z0-9-]+$/).max(80), episode = z.string().regex(/^[a-zA-Z0-9-]+$/).max(40), sceneKey = z.string().regex(/^[a-zA-Z0-9_-]+$/).max(40);
+    const localResult = async run => {
+        try { const data = { value: await run() }; return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data }; }
+        catch (error) { const data = { error: error.message, code: error.code }; return { isError: true, content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data }; }
+    };
+    const root = preproductionRoot ? resolve(preproductionRoot) : undefined;
+    rawTool('scene_brief', {
+        description: 'Director brief for one story scene of preproduction/<series>/<episode>: beats, cast, timing, storyboard, World State, RAG, open review defects, the director guide, and the REAL pose/face palettes of the cast (never invent pose/face names). Writes only scenes/<sceneId>.brief.md. Start every scene here.',
+        inputSchema: { series, episode, sceneId: sceneKey, ignoreReview: z.boolean().optional(), includeSchema: z.boolean().optional() },
+        annotations: { readOnlyHint: false, openWorldHint: false },
+    }, args => localResult(() => sceneBrief({ ...args, root })));
+    rawTool('scene_guard_check', {
+        description: 'Check a scene direction JSON before applying it: Auto-Guard rules, storyboard (B8) and World State continuity, with structured errors {code,path,message,fix}. If direction is given it is saved to scenes/<sceneId>.json first. Free mechanical fixes (pin a jumping actor with at:"keep") are applied only when they reduce errors. When passed, returns the composed plan for scene_plan_apply. Does not touch Studio.',
+        inputSchema: { series, episode, sceneId: sceneKey, direction: object.optional(), applyAutoFix: z.boolean().optional() },
+        annotations: { readOnlyHint: false, openWorldHint: false },
+    }, args => localResult(() => sceneGuardCheck({ ...args, root })));
+    rawTool('scene_review_packet', {
+        description: 'After scene_plan_apply: capture the middle frame of every cut of the saved scene through Studio, run cheap pixel checks (black/blank frames, near-duplicate cuts, extreme exposure) and return per-cut images with the review checklist, the frame rubric from the ontology and the quote/intent of each cut. Approves nothing: the director must not pass its own scene (A4); the human reviews scene by scene. No render/export.',
+        inputSchema: { series, episode, sceneId: sceneKey, maxImages: z.number().int().min(1).max(16).optional() },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+    }, async args => {
+        try {
+            await requireStudioProtocol(base.origin, { sessionCookie, fetchImpl });
+            const { images, ...value } = await sceneReviewPacket({ ...args, root, boundProjectId: projectId, studioBase: base.origin, sessionCookie, fetchImpl });
+            const content = [];
+            for (const img of images) { content.push({ type: 'text', text: `cut ${img.cutId ?? '?'} (${img.label})` }, { type: 'image', mimeType: img.mimeType, data: img.base64 }); }
+            content.push({ type: 'text', text: JSON.stringify({ value }) });
+            return { content, structuredContent: { value: { ...value, images: images.map(i => ({ cutId: i.cutId ?? null, label: i.label })) } } };
+        } catch (error) { const data = { error: error.message, httpStatus: error.httpStatus ?? error.details?.status, code: error.code }; return { isError: true, content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data }; }
+    });
+    // IDE-agent loop without model APIs: cursor → apply → own review → human label
+    const defectIn = z.object({ cutId: z.string().max(40), ruleId: z.string().max(12), severity: z.enum(['blocker', 'major', 'minor']).optional(), observed: z.string().max(600).optional(), fixHint: z.string().max(600).optional(), note: z.string().max(600).optional(), owner: z.enum(['director', 'asset', 'story', 'reviewer']).optional() });
+    rawTool('scene_resources', {
+        description: 'Before any shot list: for every action in the scene source text, find what can perform it — poses/faces the locked cast really has (full inventory, not only the palette), PSDs in the archive matched by filename AND by pose/face layers inside (extracted or not) and built-in effects. Writes scenes/<S>.resources.md. Returns toExtract (needs the human\'s OK before psd_archive_extract) and gaps (only effects or nothing).',
+        inputSchema: { series, episode, sceneId: sceneKey },
+        annotations: { readOnlyHint: false, openWorldHint: false },
+    }, args => localResult(() => sceneResources({ ...args, root })));
+    rawTool('scene_next_step', {
+        description: 'Start here for any scene and after every step. Reads the scene files only and says the one next action: scene_brief, scene_guard_check, scene_apply, scene_review_packet, scene_review_submit, revise_direction, human_label or done. Survives chat restarts; never reconstruct the cursor from chat history.',
+        inputSchema: { series, episode, sceneId: sceneKey },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+    }, args => localResult(() => sceneNextStep({ ...args, root, studioBase: base.origin, sessionCookie, fetchImpl })));
+    rawTool('scene_apply', {
+        description: 'Apply scenes/<sceneId>.json to the bound Studio project through the HTTP API (guard errors block; never writes SQLite, never renders). Keeps the compiled document for detach diff mining. If the user edited the scene in Studio (409 detached) it does NOT overwrite and stores the AI/user pair instead.',
+        inputSchema: { series, episode, sceneId: sceneKey },
+        annotations: { readOnlyHint: false, openWorldHint: false },
+    }, async args => { try { await requireStudioProtocol(base.origin, { sessionCookie, fetchImpl }); } catch (error) { return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: error.message }) }] }; } return localResult(() => sceneApply({ ...args, root, boundProjectId: projectId, studioBase: base.origin, sessionCookie, fetchImpl })); });
+    rawTool('scene_layout_probe', {
+        description: 'Measure the real on-screen layout of a scene WITHOUT rendering: which face is covered by another character (checked on sprite pixels), which face is cut off by the frame, whether the whole group slides between two cuts of the same size. source "draft" asks Studio to compile scenes/<sceneId>.json (nothing saved); "applied" reads the snapshot kept by the last scene_apply. Run it before scene_apply instead of guessing layer order.',
+        inputSchema: { series, episode, sceneId: sceneKey, source: z.enum(['draft', 'applied']).optional() },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+    }, async args => { if ((args.source ?? 'draft') === 'draft') { try { await requireStudioProtocol(base.origin, { sessionCookie, fetchImpl }); } catch (error) { return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: error.message }) }] }; } } return localResult(() => sceneLayoutProbe({ ...args, root, studioBase: base.origin, sessionCookie, fetchImpl })); });
+    rawTool('scene_review_submit', {
+        description: 'Submit YOUR review of the per-cut images from scene_review_packet: observations [{cutId, seen}] for EVERY cut, storyCoverage [{actionId, cutId|null, how}] for EVERY action in the packet storyActions (what you actually see in that image: who, where, faces, props, bubbles, effects) and defects [{cutId, ruleId, severity, observed, fixHint}]. Rejected unless every cut of the applied revision has an image and an observation. Validated and routed to director/story/asset/human. This is a first-pass check, not approval: only the human approves a scene (scene_label).',
+        inputSchema: { series, episode, sceneId: sceneKey, reviewer: z.string().max(60), observations: z.array(z.object({ cutId: z.string().max(40), seen: z.string().max(600) })).max(60), storyCoverage: z.array(z.object({ actionId: z.string().max(40), cutId: z.string().max(40).nullable(), how: z.string().max(600) })).max(120).optional(), defects: z.array(defectIn).max(40), checklist: z.array(z.boolean()).max(8).optional() },
+        annotations: { readOnlyHint: false, openWorldHint: false },
+    }, ({ reviewer, observations, storyCoverage, defects, checklist, ...args }) => localResult(async () => sceneReviewSubmit({ ...args, root, review: { reviewer, observations, ...(storyCoverage ? { storyCoverage } : {}), defects, ...(checklist ? { checklist } : {}) } })));
+    rawTool('scene_label', {
+        description: 'Record the HUMAN reviewer verdict exactly as they said it in chat (never your own opinion): verdict pass|revise, defects by cutId with the closest rule code, minutes they spent. Freezes it into the regression benchmark and reports which defects guard and reviewer both missed.',
+        inputSchema: { series, episode, sceneId: sceneKey, verdict: z.enum(['pass', 'revise']), defects: z.array(defectIn).max(40).optional(), reviewMinutes: z.number().min(0).max(600).optional() },
+        annotations: { readOnlyHint: false, openWorldHint: false },
+    }, args => localResult(() => sceneLabel({ ...args, root })));
     return server;
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-    try { const server = createStudioMcp({ baseUrl: process.env.STUDIO_URL, projectId: process.env.STUDIO_PROJECT_ID, sessionCookie: process.env.STUDIO_SESSION_COOKIE, mode: process.env.STUDIO_MCP_MODE ?? 'full' }); await server.connect(new StdioServerTransport()); }
+    try { const server = createStudioMcp({ baseUrl: process.env.STUDIO_URL, projectId: process.env.STUDIO_PROJECT_ID, sessionCookie: process.env.STUDIO_SESSION_COOKIE, mode: process.env.STUDIO_MCP_MODE ?? 'full', preproductionRoot: process.env.STUDIO_PREPRODUCTION_ROOT }); await server.connect(new StdioServerTransport()); }
     catch (error) { console.error('Studio MCP: ' + error.message); process.exitCode = 1; }
 }

@@ -59,7 +59,7 @@ test('Phase 3.2 providers parse fenced JSON and format multimodal Gemini/OpenAI 
     boardImages: [{ mimeType: 'image/jpeg', base64: 'QUJD' }],
   });
   assert.equal(gemRes.usage.inputTokens, 120);
-  assert.equal(gemRes.review.reviewer, 'vision-reviewer:gemini-2.5-flash');
+  assert.equal(gemRes.review.reviewer, 'vision-reviewer:gemini-flash-latest');
   assert.equal(calls[0].body.contents[0].parts[1].inlineData.data, 'QUJD');
 
   const openai = createOpenAICompatibleProvider({
@@ -126,7 +126,7 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
     const ev = /^\/api\/preview-evidence\/proj-3\/?([a-f0-9-]{36})?$/.exec(url.pathname);
     if (ev) {
       if (ev[1]) return send(200, png, 'image/png');
-      return send(201, { fingerprint: 'f'.repeat(64), evidence: [{ captureId: '00000000-0000-4000-8000-000000000001', frame: 45 }] });
+      return send(201, { fingerprint: 'f'.repeat(64), evidence: (body?.frames ?? [45]).map((frame, i) => ({ captureId: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, frame })) });
     }
     return send(404, { error: 'not found ' + url.pathname });
   });

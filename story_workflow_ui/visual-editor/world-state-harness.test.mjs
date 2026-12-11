@@ -53,7 +53,7 @@ test('stage 4: state comes only from an unbroken run of directed scenes; the gua
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test('brief: §2g carries the previous scene state and is trimmed only after the lower-priority sections', () => {
+test('brief: §2g carries the previous scene state and is never trimmed', () => {
   const prev = transitionWorldState(createEmptyWorldState(), dir('S01', [{ _intent: 'Naruto đeo dây chuyền đứng giữa', actors: [{ who: 'naruto', at: 'center' }], props: [necklace] }]), { castingLock });
   const timingLock = { fps: 30, beats: { s02b1: { frames: 90, durationSec: 3, audioFrames: 80 } } };
   const args = { sceneId: 'S02', episode: 'ep01', series: 'demo', storyBeats, castingLock, timingLock, registry: {}, direction: null, omitGuide: true };
@@ -62,8 +62,8 @@ test('brief: §2g carries the previous scene state and is trimmed only after the
   assert.match(md, /`neck` \(necklace, chest\)/);
   assert.match(md, /W1–W5/);
   assert.doesNotMatch(renderBrief({ ...args, worldState: null }), /## 2g\./);
-  assert.ok(BRIEF_TRIM_ORDER.indexOf('2g') > BRIEF_TRIM_ORDER.indexOf('2f') && BRIEF_TRIM_ORDER.indexOf('2g') > BRIEF_TRIM_ORDER.indexOf('4'));
-  assert.ok(budgetBrief(md, { maxTokens: 100000 }).markdown.includes('## 2g.'));
+  assert.equal(BRIEF_TRIM_ORDER.includes('2g'), false, '§2g is never trimmed');
+  assert.ok(budgetBrief(md, { maxTokens: 50 }).markdown.includes('## 2g.'), 'kept even when the brief is far over budget');
 });
 
 test('ontology: W1–W5 are registered rules checked by world-state, with the module\'s own severities', () => {

@@ -6,6 +6,8 @@ export const PROP_MOTION_PRESETS = Object.freeze(['none', 'throw-right', 'throw-
 export const BACKDROP_NAMES = Object.freeze(['speed-orange', 'speed-blue', 'speed-crimson', 'speed-gold', 'gradient-warm', 'gradient-dark', 'shock-bw']);
 export const ACTION_MARK_NAMES = Object.freeze(['turn', 'shock', 'puff', 'spark', 'dash']);
 export const MANGA_PANEL_SIDES = Object.freeze(['left', 'right', 'top', 'bottom', 'center']);
+/** Screen boxes [x0, y0, x1, y1] of the manga inset by side — must match CreatedScene.tsx boxMap. */
+export const MANGA_PANEL_BOXES = Object.freeze({ left: [54, 86, 834, 846], right: [1086, 86, 1866, 846], center: [440, 76, 1480, 856], top: [240, 48, 1680, 458], bottom: [240, 480, 1680, 890] });
 export const MANGA_PANEL_ENTERS = Object.freeze(['slam-left', 'slam-right', 'slam-top', 'slam-bottom', 'pop']);
 export const POP_TEXT_COLORS = Object.freeze(['gold', 'crimson', 'cyan', 'white']);
 export const LOTTIE_FX_NAMES = Object.freeze(['burst', 'sparks']);

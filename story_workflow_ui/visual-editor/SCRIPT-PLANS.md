@@ -39,6 +39,25 @@ Thay PROJECT_ID_FROM_API bằng project thực trước khi kết nối. Hai cli
 
 `studio_state` trả cursor gọn: project revision, sceneOrder/lockedPrefix, documentRevision và task/chain IDs của từng cảnh, production gate và revision/row IDs của episode draft. Project rỗng trả nextAction import-first-scene-or-build-episode-draft; chưa cần receipt để nhập bản nháp cảnh đầu. Không trả lặp layers/cues/toàn project trong episode. Đọc nguyên văn/document bằng `studio_scene_read`; dùng `studio_episode_read` khi cần sửa draft. Không suy ra active scene từ checkpoint lịch sử.
 
+### Agent IDE làm đạo diễn (đường chính, không cần API)
+
+Đây là cách làm mặc định: **không có API model trả phí**. Agent trong IDE (Antigravity, Claude Code, Codex) vừa là đạo diễn vừa là người soát đầu tiên; người dùng duyệt từng cảnh. Các công cụ dùng đúng code stage4/stage5 mà `agent:run` dùng, nhưng mọi quyết định thuộc về agent và người duyệt. Tất cả có trong cả `full` lẫn `v2`:
+
+- `scene_next_step({series,episode,sceneId})`: **bắt đầu từ đây và gọi lại sau mỗi bước.** Chỉ đọc file và trả đúng một việc kế tiếp: `scene_brief`, `scene_guard_check`, `scene_apply`, `scene_review_packet`, `scene_review_submit`, `revise_direction`, `human_label` hoặc `done`. Cursor nằm trong file nên vẫn đúng sau khi mở chat mới; không suy ra từ lịch sử chat. CLI tương đương: `npm run agent:run -- --series=<s> --episode=<e> --next`.
+- `scene_brief({series,episode,sceneId})`: trả brief đạo diễn (beat, cast, timing, storyboard, World State, RAG, lỗi review còn mở), director guide, gợi ý recipe, và **palette pose/face thật** của cast. Chỉ ghi `scenes/<id>.brief.md`.
+- `scene_guard_check({series,episode,sceneId,direction?,applyAutoFix?})`: nếu có `direction` thì ghi vào `scenes/<id>.json`. Sau đó chạy Auto-Guard, storyboard (B8) và World State; lỗi trả về theo cấu trúc `{code,path,message,fix}`. Lỗi nhảy vị trí được tự ghim `at:"keep"`, nhưng chỉ giữ khi số lỗi giảm. Cảnh báo `[C2] camera nhảy ngang` nghĩa là khung hình dịch quá 250px giữa hai cut cùng bối cảnh, khiến người xem thấy nhân vật như đổi chỗ; nên sửa trước khi apply. Không gọi Studio.
+- `scene_apply({series,episode,sceneId})`: guard chặn nếu còn lỗi. Nếu đạt, apply lên project đang gắn qua HTTP API (không ghi SQLite, không render) và lưu bản document đã biên dịch. Nếu người dùng đã sửa tay cảnh trên Studio (409 detached) thì **không ghi đè**, mà lưu cặp bản AI và bản người sửa vào `creative-memory/detach-pairs/` để học.
+- `scene_review_packet({series,episode,sceneId})`: chụp frame giữa của từng cut, kiểm pixel, rồi trả ảnh từng cut kèm checklist, rubric, quote và ý đồ của mỗi cut. Công cụ từ chối nếu `pipeline.json` trỏ tới project khác project đang gắn.
+- `scene_review_submit({…, reviewer, defects})`: agent nộp **lần soát của chính mình** theo từng `cutId` và mã luật. Công cụ kiểm cutId và fixHint, rồi định tuyến lỗi sang đạo diễn, câu chuyện, tài nguyên hoặc người. Đây không phải phê duyệt: agent chấm pass thì cảnh vẫn chuyển sang `human_label`.
+- `scene_label({…, verdict, defects, reviewMinutes})`: ghi **lời người duyệt nói trong chat**, đúng nguyên ý, không thay bằng ý kiến của agent. Công cụ chốt vào bộ hồi quy `evals/labeled/` và báo lỗi nào lọt cả guard lẫn reviewer; đó là ứng viên cho guard hoặc rubric mới.
+- `studio_ontology_query`: tra tên hợp lệ của camera, motion, fx, sfx, pose và mã luật.
+
+Vòng mỗi cảnh: `scene_next_step` → `scene_brief` → viết direction (ưu tiên recipe) → `scene_guard_check` đến khi hết lỗi → `scene_apply` → `scene_review_packet` → soát từng ảnh rồi gọi `scene_review_submit` → tự sửa lỗi của đạo diễn → đưa bảng ảnh cho người duyệt và **dừng** → `scene_label` theo lời họ → chỉ sang cảnh sau khi người duyệt cho đạt.
+
+Vòng tự động `agent:run` chỉ còn dùng để test với `--provider=mock`. Gọi model trả phí bắt buộc có cờ `--real-api`; có file key trong máy **không** được coi là đồng ý. `agent:doctor` báo chế độ `ide-mode`. Báo cáo tập (`agent:episode-report`) đọc cùng `agent-events.jsonl` và nhãn, nên vẫn đo được tỉ lệ đạt, số vòng và phút duyệt mỗi cảnh; với IDE, chi phí bằng 0 vì nằm trong gói thuê bao.
+
+Thư mục preproduction mặc định là `preproduction/` của repo. Để thử trên bản sao, đặt `STUDIO_PREPRODUCTION_ROOT`; công cụ không nhận đường dẫn từ tham số. Hai launcher sản xuất (`productionStudioTools`) **chưa** bật các công cụ này, vì chúng ghi file preproduction; muốn dùng ở đó thì phải quyết định riêng.
+
 Launcher sản xuất tách khỏi phiên phát triển, chạy từ `story_workflow_ui`:
 
 ```powershell
@@ -55,6 +74,8 @@ Claude launcher dùng `--restricted`, `--tools ""`, `--strict-mcp-config`, setti
 CLI Claude thật cũng được kiểm qua máy chủ model giả lập trên localhost bằng `scripts/verify-claude-production-client.mjs`: init chỉ có23 công cụ Studio (trước khi thêm studio_asset_sheet), đọc cùng revision4, backend từ chối complete và CLI từ chối tool Write không khả dụng; host xác nhận canary không đổi. Script chỉ nhận manifest của fixture `story-acceptance`, kiểm runtime identity đúng data tạm trước khi chạy. Không có model/khóa thật, suy luận hay review sáng tạo trong test này. `DeferredToolPlaceholder` trong giao thức model là metadata deferred-loading theo tài liệu Claude, không phải file tool; kiểm inventory lấy từ init thực và kiểm Write bị từ chối.
 
 Cả hai launcher có điều khiển phát giới hạn qua Studio UI hiện có (chi tiết bên dưới), không cấp browser tổng quát. Codex thật đã kiểm cả sửa scene có sẵn và bắt đầu project trống: tự tìm/xem/prepare catalog, nhập source-backed plan, dry-run/apply, lưu chain, thấy/sửa crop fault có nhãn, replay và tiếp tục bằng client mới. Ca này còn phát hiện hộp subtitle rỗng; phiên phát triển sửa renderer/kiểm pixel, sau đó client sản xuất mới chụp lại và giữ review chưa đạt vì thiếu nghe/nhìn đầy đủ. Capture ảnh và playback telemetry vẫn không thay việc xem/nghe trọn cảnh. Khi chưa quan sát đủ, phải giữ review chưa xác nhận và báo khoảng trống; không ghi watched/pass để vượt gate. Bằng chứng và giới hạn nghiệm thu: `video-system/reviews/agent-workflow-implementation-2026-11-04.md` từ workspace root.
+
+Khi đạo diễn bằng IDE, nên neo hiệu ứng vào từ (`atWord`, `cutAtWords`) nếu đã có `word-timings.json`. `scene_guard_check` tự sửa nhóm C mà không bao giờ ẩn nhân vật.
 
 ## Thư viện thao tác dựng dùng lại
 

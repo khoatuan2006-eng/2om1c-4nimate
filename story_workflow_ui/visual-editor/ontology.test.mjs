@@ -13,7 +13,7 @@ test('Ontology: no drift between handbook, rules.json, guards and preset modules
   const report = checkOntology();
   assert.deepEqual(report.errors, [], report.errors.join('\n'));
   // every code in the handbook's rule table is registered (count follows the handbook, not a fixed number)
-  const handbookCodes = new Set([...readFileSync(HANDBOOK_FILE, 'utf8').matchAll(/^\|\s*([A-GW][0-9])\s*\|/gm)].map(m => m[1]));
+  const handbookCodes = new Set([...readFileSync(HANDBOOK_FILE, 'utf8').matchAll(/^\|\s*([A-GW][0-9]{1,2})\s*\|/gm)].map(m => m[1]));
   assert.ok(handbookCodes.size >= 36);
   assert.equal(report.stats.rules, handbookCodes.size);
 });
@@ -65,8 +65,8 @@ test('Ontology: capability docs fill gaps without duplicating curated cards', ()
   for (const c of CORE_CAPABILITIES) for (const m of c.title.matchAll(/"([^"]+)"/g)) for (const p of m[1].split('|')) assert.ok(!ids.has(`onto:camera:${p}`));
 });
 
-test('Ontology: MCP studio_ontology_query (full mode only, read-only)', async () => {
-  assert.ok(!WORKING_LAYER_V2_TOOLS.includes('studio_ontology_query'));
+test('Ontology: MCP studio_ontology_query (read-only, also in v2 for IDE directors)', async () => {
+  assert.ok(WORKING_LAYER_V2_TOOLS.includes('studio_ontology_query'));
   const server = createStudioMcp({ baseUrl: 'http://127.0.0.1:3022', projectId: 'proj-test', fetchImpl: async () => new Response('{}'), mode: 'full' });
   const client = new Client({ name: 't', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair();

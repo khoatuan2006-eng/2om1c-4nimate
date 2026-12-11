@@ -48,6 +48,29 @@ function tryReadJson(file, fallback = null) {
   }
 }
 
+/**
+ * Human approval of a scene's current revision: scenes/<S>.labels.json verdict "pass", or a "human-label" pass event
+ * in agent-events.jsonl, for the revision recorded in <S>.applied-doc.json (any revision when nothing was applied).
+ */
+export function humanApproval(episodeDir, sceneId) {
+  const scenesDir = join(episodeDir, 'scenes');
+  const applied = tryReadJson(join(scenesDir, `${sceneId}.applied-doc.json`));
+  const rev = Number.isInteger(applied?.revision) ? applied.revision : null;
+  const matches = r => rev === null || r === rev;
+  const labels = tryReadJson(join(scenesDir, `${sceneId}.labels.json`));
+  if (labels?.verdict === 'pass' && matches(labels.documentRevision)) return { source: 'labels', documentRevision: labels.documentRevision };
+  const eventsFile = join(episodeDir, 'agent-events.jsonl');
+  if (!existsSync(eventsFile)) return null;
+  let found = null;
+  for (const line of readFileSync(eventsFile, 'utf8').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let e; try { e = JSON.parse(line); } catch { continue; }
+    if (e.type !== 'human-label' || e.scene !== sceneId) continue;
+    found = e.verdict === 'pass' && matches(e.documentRevision) ? { source: 'event', documentRevision: e.documentRevision, at: e.ts ?? e.at ?? null } : (matches(e.documentRevision) ? null : found);
+  }
+  return found;
+}
+
 export function episodeNumberOf(ep) {
   const m = /(\d+)/.exec(String(ep ?? ''));
   return m ? Number(m[1]) : null;
@@ -405,6 +428,9 @@ export function indexCreativeMemory(db, {
         const sceneId = dir.scene ?? file.replace(/\.json$/, '');
         const rev = tryReadJson(join(scenesDir, `${sceneId}.review.json`));
         if (rev?.verdict === 'revise') continue; // skip unfixed scenes with open defects
+        // Positive memory (M+) comes only from a HUMAN pass on the revision now in Studio — never from the agent's
+        // own review or from merely having been authored. Unapproved scenes stay searchable but marked as such.
+        const approval = humanApproval(join(seriesDir, ep), sceneId);
 
         const sb = tryReadJson(join(scenesDir, `${sceneId}.storyboard.json`));
         const shots = new Set(), angles = new Set(), cameras = new Set(), fx = new Set(), intents = [];
@@ -433,11 +459,11 @@ export function indexCreativeMemory(db, {
           series,
           episode: ep,
           scene: sceneId,
-          category: rev?.verdict === 'pass' ? 'verified-scene' : 'authored-scene',
-          title: `Mẫu đạo diễn ${ep}/${sceneId}${dir.title ? ` (${dir.title})` : ''}`,
+          category: approval ? 'verified-scene' : 'authored-scene',
+          title: `${approval ? 'Mẫu đạo diễn ĐÃ DUYỆT' : 'Cảnh chưa được người duyệt (chỉ tham khảo, không phải mẫu đạt)'} ${ep}/${sceneId}${dir.title ? ` (${dir.title})` : ''}`,
           body: summary,
           tags: [ep, sceneId, dir.location ?? '', ...shots, ...angles, ...cameras, ...fx, ...(dir.cast ?? [])].filter(Boolean),
-          metadata: { shots: [...shots], angles: [...angles], cameras: [...cameras], fx: [...fx] },
+          metadata: { shots: [...shots], angles: [...angles], cameras: [...cameras], fx: [...fx], approval },
         });
         count++;
       }
@@ -687,9 +713,15 @@ export function retrieveSceneContext(dbPath, {
         categories: ['anti-pattern', 'rule-card'],
         limit: 2, queryVector,
       });
-      const sceneHits = queryKnowledge(db, {
+      // Approved scenes (M+) first; an unapproved one only fills the slot when none exists, and its title says so.
+      let sceneHits = queryKnowledge(db, {
         tier: 'creative', query, series, excludeEpisode: episode, cast,
-        categories: ['verified-scene', 'authored-scene'],
+        categories: ['verified-scene'],
+        limit: 2, queryVector,
+      });
+      if (!sceneHits.length) sceneHits = queryKnowledge(db, {
+        tier: 'creative', query, series, excludeEpisode: episode, cast,
+        categories: ['authored-scene'],
         limit: 2, queryVector,
       });
       dedupPush(creative, craftHits.slice(0, craftQuota), creativeLimit);

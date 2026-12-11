@@ -209,3 +209,21 @@ Báo cáo QA đọc document đã biên dịch và cảnh báo hai lỗi ngườ
 - **Tài nguyên bổ sung**: `asset-request.mjs --import=<id> --file=<png>` kiểm alpha/kích thước theo loại, ghi sha256 và nguồn gốc; `--upload` gửi lên `/api/supplements/:projectId` (chỉ loopback). Provider tạo ảnh cắm được nhưng **mặc định tắt** (`DOYIN_IMAGE_PROVIDER=1`) và vẫn qua cổng A2.
 - **Đề xuất luật từ metrics**: `metrics.mjs --propose` ghi `creative-memory/proposals/<ngày>.json`; không tự sửa handbook.
 - **Kiểm toàn bộ một lệnh**: `npm.cmd run agent:check` (ontology → golden eval → agent eval → toàn bộ test).
+
+## Công cụ Giai đoạn 5 — Recipe, nhãn tay, tự chủ có điều kiện
+
+| Phần | File | Việc làm |
+|---|---|---|
+| Sửa bố cục nhóm C | `pipeline/layout-fixer.mjs` | Sửa tất định C1/C3/C5/C7/C9. `assertNeverHides` chặn mọi thay đổi làm mất, mờ hay ẩn nhân vật (C1 dùng focus + lockedStage, không dùng solo). |
+| Shot Recipes | `pipeline/shot-recipes.mjs` | 12 recipe có tham số (`establishing`, `table_dialogue`, `sharingan_reveal`, `genjutsu_trap`, `action_substitute`, `flashback_cut`…). Beat viết `{"recipe":"table_dialogue","with":{…}}` và được bung ra trước khi compose. Brief có thực đơn recipe; `scene_brief` gợi ý recipe. |
+| Nhãn tay | `evals/labels.mjs` (`npm run agent:labels`) | Các lệnh `--init=S02`, `--snapshot`, `--triage`, `--regress [--propose]`, `--trust`. File nhãn có thêm `reviewMinutes`. |
+| Thoại / chuyển động / tài nguyên | `pipeline/dialogue-checks.mjs`, `pixel-checks.mjs` (D1 static-motion), `asset-gaps.mjs` | E4 kiểm bong bóng cắt chữ, thiếu câu, hiện quá ngắn. Cut khai báo chuyển động mà ảnh đầu và cuối gần như giống nhau thì báo D1. Cùng một pose/prop thiếu 2 lần thì mở yêu cầu A2. |
+| Vòng agent IDE (không API) | `agent-runtime/ide-workflow.mjs`; MCP `scene_next_step`, `scene_apply`, `scene_review_submit`, `scene_label`; CLI `agent:run -- --next` | Đường chính khi không có API. Cursor theo cảnh đọc từ file. Apply có guard và lưu document cho detach mining. Agent tự soát và được định tuyến lỗi; lời người duyệt được chốt vào bộ hồi quy. Model trả phí chỉ chạy khi có `--real-api`. Chi tiết ở SCRIPT-PLANS.md. |
+| Định tuyến lỗi | `agent-runtime/defect-routing.mjs` | Mỗi lỗi chuyển cho director, story, asset hoặc human. Vòng tệ hơn thì quay về vòng tốt nhất (`round-reverted`). `trust-policy.json` quyết định luật nào được tự sửa. |
+| Báo cáo tập | `evals/episode-report.mjs` (`npm run agent:episode-report`) | Tỉ lệ đạt ngay vòng 1, số vòng, $/cảnh, mức dùng recipe, A2, nhãn tay, số phút duyệt/cảnh. Ghi ra `06-episode-report.md`. |
+| Bubble solver | `scene-compiler/bubble-solver.mjs` | Bước cuối của luật C6: dời bong bóng ra khỏi mặt và khỏi bong bóng đang hiện cùng lúc. Không bao giờ dời nhân vật. |
+| Đồng bộ theo từ | `pipeline/word-timing.mjs`, `scripts/align-words.py` | `cutAtWords`, `faceSteps[].atWord`, `impact.atWord`… được neo vào từ được đọc. Tham số `--align` dùng faster-whisper với `local_files_only`, **không tự tải model**. Mốc nào không khớp thì báo lỗi B7, không đoán. |
+| Checkpoint + watchdog | `agent-runtime/orchestrator.mjs` | `stepTimeoutMs` (mặc định 15 phút) áp cho mỗi lần gọi LLM, apply và chụp. Cảnh treo thì `failed` kèm checkpoint; chạy `--retry-failed` với cùng direction sẽ tiếp từ `applied` mà không gọi lại director. |
+| Detach Diff Mining | `pipeline/detach-mining.mjs` | Sau khi apply, đọc lại tài liệu đã biên dịch (chỉ GET). Khi gặp 409 detached, lưu cặp AI/người sửa vào `creative-memory/detach-pairs/`. |
+
+**Chưa làm:** render cache theo cut bằng FFmpeg. Theo luật A1, việc này cần bạn cho phép render hoặc export rõ ràng.

@@ -141,6 +141,13 @@ function App(){
  const commit=(next:EditDocument,before=docRef.current)=>{if(sceneReadOnly||session.current.busy||JSON.stringify(next)===JSON.stringify(before))return;history.current.push(copy(before));if(history.current.length>100)history.current.shift();future.current=[];setDoc(next);setRefresh(n=>n+1);};
  const dirty=ready&&JSON.stringify(doc.layers)!==savedRef.current;
  const savedDocumentMatches=JSON.stringify(doc)===JSON.stringify(project?.scenes.find((s:any)=>s.id===scene)?.document);
+ const markSceneReviewed=async()=>{
+  try{
+   const response=await fetch('/api/production-workflows/'+projectId+'/scenes/'+scene+'/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({documentRevision:revision,verdict:'ok'})}),data=await response.json();
+   const message=response.ok?'Đã ghi: '+scene+' bản '+revision+' đã xem và đạt.':'Chưa ghi được: '+(data.error??response.status);
+   setStatus(message);window.alert(message);
+  }catch(error:any){const message='Chưa ghi được: '+error.message;setStatus(message);window.alert(message);}
+ };
  const previewControl=usePreviewControl({projectId,player,sceneId:scene,documentRevision:revision,mode:timelineMode,savedDocumentMatches,canPreview:ready&&!dirty&&JSON.stringify(doc)===savedDocumentRef.current&&!saving&&!projectBusy&&!conflictDraft&&!previewMediaError&&!builderOpen&&!projectsOpen&&!exportOpen&&!backupOpen&&!createOpen&&!storyboardOpen&&!shortcutsOpen,selectScene:(id:string)=>{setTimelineMode('scene');setScene(id);},reload:()=>setProjectReload(n=>n+1),canInteract:()=>!gesture.current&&!inputStart.current&&!session.current.busy&&!savingRef.current,onError:setStatus});
  usePreviewPlayback({player,enabled:ready&&!dirty&&timelineMode==='scene'&&savedDocumentMatches,projectId,sceneId:scene,documentRevision:revision,scope:scene+timelineMode+playerAttempt,onError:setStatus,...previewControl});
  useEffect(()=>{let live=true;setReady(false);setStatus('Đang mở…');registry.current.clear();history.current=[];future.current=[];setSelected('');setChosenKey(null);setLocked(new Set());setFrame(0);setPlaying(false);
@@ -683,6 +690,8 @@ function App(){
     dirty={dirty}
     onSave={save}
     onExport={()=>{player.current?.pause();setExportOpen(true)}}
+    onMarkReviewed={timelineMode==='scene'?markSceneReviewed:undefined}
+    reviewDisabled={!ready||dirty||projectBusy}
     proMode={proMode}
     onToggleProMode={()=>setProMode(v=>!v)}
     onOpenHistory={()=>{setLibraryOpen(false);setSidebar('history');}}

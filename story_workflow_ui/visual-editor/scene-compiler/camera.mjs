@@ -25,6 +25,21 @@ export function parseCamera(cam, where) {
  * lockedStage: cast, props and background keep one size and place per location; shot size is made by the camera over the
  * whole frame. Returns {X, Y, tx, ty, scale}: world point (X, Y) is brought to screen point (tx, ty) at that scale.
  */
+/**
+ * A bystander whose face would sit half on a frame edge in a close shot (layout probe L2) is pushed fully out instead:
+ * returns a horizontal shift (≤ maxShift px) for the screen anchor, 0 when nobody is cut.
+ */
+export function edgeFaceNudge({ X, tx, scale, others = [], maxShift = 140 }) {
+  let shift = 0;
+  for (const e of others) {
+    if (!Number.isFinite(e.x) || !Number.isFinite(e.h)) continue;
+    const sx = tx + shift + scale * (e.x - X), w = e.h * 0.12 * scale;
+    if (sx > -w && sx < w) shift -= sx + w;                     // left edge: push out to the left
+    else if (sx > 1920 - w && sx < 1920 + w) shift += 1920 + w - sx; // right edge: push out to the right
+  }
+  return Math.abs(shift) <= maxShift ? Math.round(shift) : 0;
+}
+
 export function lockedFraming({ shot = 'medium', angle = 'standard', entities, targets, prop = null, setXs = [] }) {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const list = targets.length ? targets : entities, xs = list.map(e => e.x);
@@ -39,7 +54,8 @@ export function lockedFraming({ shot = 'medium', angle = 'standard', entities, t
   if (shot === 'close' || angle === 'reverse') {
     const scale = clamp(Math.min(1060 / h, 1560 / (span + 420)), 1.45, 2.2);
     // Leave looking room in front of a single face; bubbles use that space too.
-    const tx = list.length > 1 ? 960 : list[0].look === 'left' ? 1080 : list[0].look === 'right' ? 840 : 960;
+    let tx = list.length > 1 ? 960 : list[0].look === 'left' ? 1080 : list[0].look === 'right' ? 840 : 960;
+    tx += edgeFaceNudge({ X: midX, tx, scale: Math.min(MAX_CAMERA_SCALE, scale), others: entities.filter(e => !list.includes(e)) });
     return { X: midX, Y: top + h * 0.22, tx, ty: 380, scale };
   }
   // Medium = Douyin waist-up / 70-85% height framing so characters and expressions fill the screen.
@@ -48,9 +64,11 @@ export function lockedFraming({ shot = 'medium', angle = 'standard', entities, t
   return { X: (Math.max(...ax) + Math.min(...ax)) / 2, Y: feet - eh * 0.66, tx: 960, ty: 470, scale: angle === 'hero-low' ? 1.55 : 1.42 };
 }
 
+/** Studio's camera validator accepts scale 1..2; a close shot plus push-in must stay inside it. */
+export const MAX_CAMERA_SCALE = 2;
 export function frameSpan(span, fr, margin = 0) {
   const put = pt => {
-    const s = +Math.min(2.25, Math.max(1, pt.scale * fr.scale)).toFixed(4);
+    const s = +Math.min(MAX_CAMERA_SCALE, Math.max(1, pt.scale * fr.scale)).toFixed(4); // Studio rejects camera scale > 2 (parallax.mjs)
     const c = (v, half) => { const m = Math.max(0, Math.floor(half * (s - 1)) - margin); return Math.max(-m, Math.min(m, Math.round(v))); };
     return { ...pt, scale: s, x: c(960 + s * (fr.X - 960) - fr.tx + pt.x, 960), y: c(540 + s * (fr.Y - 540) - fr.ty + pt.y, 540) };
   };
