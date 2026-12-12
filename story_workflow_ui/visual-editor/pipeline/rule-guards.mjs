@@ -2,8 +2,10 @@
 // Rules added after the ontology registry (B5, B7, C7, E2, E4, E5, E7, F1) take their severity from ontology/rules.json.
 import { ruleSeverity } from '../ontology/index.mjs';
 import { DEFAULT_STAGE, FRONT_PROP_Z } from '../scene-compiler/constants.mjs';
-import { lockedFraming } from '../scene-compiler/camera.mjs';
+import { CAMERA_DRIFT_SAME_SHOT_PX, CAMERA_JUMP_PX, lockedFraming } from '../scene-compiler/camera.mjs';
 import { extractQuotedDialogueSegments } from '../fx-presets.mjs';
+import { fxBudgetChecks } from './fx-budget.mjs';
+import { cameraGrammarChecks } from './camera-grammar.mjs';
 const CJK = /[㐀-鿿]/;
 const camType = c => typeof c.camera === 'string' ? c.camera : c.camera?.type;
 const ZOOM_DIR = { 'push-in': 1, 'zoom-punch': 1, 'push-snap': 1, 'pull-out': -1 };
@@ -145,7 +147,7 @@ export function ontologyRuleChecks(plan, flat) {
   return { errors, warnings };
 }
 
-export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
+export function ruleChecks(plan, flat, groundY = 960, { seriesBible, locationNameOf, stageIR = null } = {}) {
   const errors = [], warnings = [];
   const forbiddenSfx = new Set((seriesBible?.forbiddenSfx ?? []).map(s => String(s).trim()).filter(Boolean));
   const forbiddenNotes = seriesBible?.forbiddenSfxNotes ?? {};
@@ -177,9 +179,19 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
     prev = { dir, loc };
   }
   warnings.push(...cameraJumpChecks(plan, flat));
-  warnings.push(...stagingChecks(plan, flat));
+  warnings.push(...stagingChecks(plan, flat, { stageIR }));
   { const d = dialogueChecks(plan, flat); errors.push(...d.errors); warnings.push(...d.warnings); }
   // [C1] a solo cut that hides cast already standing on this location
+  const isDepthMode = plan.stage?.placement === 'depth';
+  const hasDepthMove = actor => {
+    if (Array.isArray(actor?.path) && actor.path.length >= 2) return true;
+    const steps = Array.isArray(actor?.motion) ? actor.motion : (actor?.motion ? [actor.motion] : []);
+    return steps.some(m => {
+      if (m && typeof m === 'object' && m.toDepth !== undefined) return true;
+      const t = typeof m === 'string' ? m : m?.type;
+      return typeof t === 'string' && /^(walk-in|step-in|dash|run|slide-in|leap-out|drop-in)/.test(t);
+    });
+  };
   const stage = new Map(), sizes = new Map(), propH = new Map(), actorH = new Map(), shotLoc = new Map();
   let looping = 0, dressed = 0;
   for (const { beat, cut, label } of flat) {
@@ -212,9 +224,12 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
     // [C3] the same actor must keep one size in one location; only the camera changes the shot
     if (!cut.solo) {
       for (const a of cut.actors ?? []) {
-        const k = loc + '|' + a.who, v = `${a.height ?? 'auto'}/${a.scale ?? 1}/${a.depth ?? 'near'}`, seen = actorH.get(k);
-        if (seen && seen.v !== v) warnings.push(`${label}: [C3] "${a.who}" đổi cỡ/độ sâu ${seen.v}→${v} so với ${seen.label} trong cùng bối cảnh — giữ một cỡ, cận thì để máy zoom cả khung`);
-        actorH.set(k, { v, label });
+        const sizeKey = `${a.height ?? 'auto'}/${a.scale ?? 1}`;
+        const k = loc + '|' + a.who, v = `${sizeKey}/${a.depth ?? 'near'}`, seen = actorH.get(k);
+        const curMove = hasDepthMove(a);
+        const allowDepthShift = isDepthMode && seen && seen.sizeKey === sizeKey && (beat.id !== seen.beatId || curMove || seen.hadMove);
+        if (seen && seen.v !== v && !allowDepthShift) warnings.push(`${label}: [C3] "${a.who}" đổi cỡ/độ sâu ${seen.v}→${v} so với ${seen.label} trong cùng bối cảnh — giữ một cỡ, cận thì để máy zoom cả khung`);
+        actorH.set(k, { v, sizeKey, beatId: beat.id, hadMove: curMove, label });
       }
       if (who.length) { if (!shotLoc.has(loc)) shotLoc.set(loc, new Set()); shotLoc.get(loc).add(cut.angle ?? cut.shot ?? 'medium'); }
     }
@@ -268,13 +283,12 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible } = {}) {
   }
   const extra = ontologyRuleChecks(plan, flat);
   errors.push(...extra.errors); warnings.push(...extra.warnings);
+  { const fb = fxBudgetChecks(plan, flat, undefined, { locationNameOf }); errors.push(...fb.errors); warnings.push(...fb.warnings); }
+  warnings.push(...cameraGrammarChecks(plan, flat));
   return { errors, warnings };
 }
 
-/** Screen-space lateral camera jump allowed between two cuts on one location (px of a 1920 frame). */
-export const CAMERA_JUMP_PX = 250;
-// Between two cuts of the SAME shot size the viewer reads any slide as the group moving: a much tighter limit.
-export const CAMERA_DRIFT_SAME_SHOT_PX = 120;
+export { CAMERA_JUMP_PX, CAMERA_DRIFT_SAME_SHOT_PX };
 export const MIN_ACTOR_GAP_PX = 160;
 
 /**
@@ -283,7 +297,7 @@ export const MIN_ACTOR_GAP_PX = 160;
  * framing with the compiler's own lockedFraming over slot positions, and warns when the frame centre jumps too far.
  */
 export function cameraJumpChecks(plan, flat, { thresholdPx = CAMERA_JUMP_PX, sameShotPx = CAMERA_DRIFT_SAME_SHOT_PX } = {}) {
-  if (plan?.lockedStage !== true) return [];
+  if (plan?.lockedStage !== true || plan.stageContinuity) return [];
   const slots = DEFAULT_STAGE.slots, out = [], pos = new Map();
   let prev = null;
   for (const { beat, cut, label } of flat) {
@@ -296,6 +310,9 @@ export function cameraJumpChecks(plan, flat, { thresholdPx = CAMERA_JUMP_PX, sam
     }
     const present = (cut.actors ?? []).map(a => stage.get(a.who)).filter(Boolean);
     const focus = cut.focus ? (Array.isArray(cut.focus) ? cut.focus : [cut.focus]) : [];
+    const speechWho = typeof cut.speech === 'object' ? cut.speech?.who : undefined;
+    const beatSpeechWho = typeof beat?.speech === 'object' ? beat.speech?.who : undefined;
+    const subject = focus.length > 1 ? null : (focus.length === 1 ? focus[0] : (cut.speaker ?? speechWho ?? beat?.speaker ?? beatSpeechWho ?? null));
     const targets = present.filter(e => focus.includes(e.who));
     if (!present.length) { prev = null; continue; }
     const fr = lockedFraming({ shot: cut.shot ?? 'medium', angle: cut.angle ?? 'standard', entities: present, targets });
@@ -305,10 +322,11 @@ export function cameraJumpChecks(plan, flat, { thresholdPx = CAMERA_JUMP_PX, sam
     if (prev && prev.loc === loc && !angled && !prev.angled) {
       const jump = Math.round(Math.abs(camX - prev.camX));
       const sameShot = prev.shot === (cut.shot ?? 'medium');
+      const switchedSubject = Boolean(prev.subject && subject && prev.subject !== subject);
       if (sameShot && jump > sameShotPx && jump <= thresholdPx) out.push(`${label}: [C2] camera trôi ~${jump}px giữa hai cut cùng cỡ ${cut.shot ?? 'medium'} — cả nhóm trông như dạt sang một bên; giữ nguyên khung chính (cùng người ở hai mép khung) hoặc đổi hẳn cỡ cảnh`);
-      if (jump > thresholdPx) out.push(`${label}: [C2] camera nhảy ngang ~${jump}px so với cut trước cùng bối cảnh (${prev.shot} → ${cut.shot ?? 'medium'}) — nhân vật trông như đổi chỗ; giữ khung chính, cận cùng một phía hoặc dùng cut trung gian`);
+      if (!switchedSubject && jump > thresholdPx) out.push(`${label}: [C2] camera nhảy ngang ~${jump}px so với cut trước cùng bối cảnh (${prev.shot} → ${cut.shot ?? 'medium'}) — nhân vật trông như đổi chỗ; giữ khung chính, cận cùng một phía hoặc dùng cut trung gian`);
     }
-    prev = { loc, camX, shot: cut.shot ?? 'medium', angled };
+    prev = { loc, camX, shot: cut.shot ?? 'medium', angled, subject };
   }
   return out;
 }
@@ -321,8 +339,58 @@ const movesIn = a => { const t = typeof a.motion === 'string' ? a.motion : a.mot
  *  - two people side by side at different depth read as different sizes (one looks like a giant).
  * Moving actors are skipped: a pass-by is meant to be close for a moment.
  */
-export function stagingChecks(plan, flat, { minGap = MIN_ACTOR_GAP_PX } = {}) {
+function actorPieceRect(piece, actor) {
+  const w = piece?.w ?? actor?.pieces?.[0]?.w ?? Math.max(120, Math.round((actor?.h ?? 600) * 0.45));
+  const h = actor?.h ?? 600;
+  const x = piece?.x ?? actor?.x ?? 0;
+  const y = actor?.y ?? 960;
+  return { left: x - w / 2, top: y - h, width: w, height: h };
+}
+
+function rectOverlapRatio(front, back) {
+  const x1 = Math.max(front.left, back.left);
+  const y1 = Math.max(front.top, back.top);
+  const x2 = Math.min(front.left + front.width, back.left + back.width);
+  const y2 = Math.min(front.top + front.height, back.top + back.height);
+  const area = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+  const backArea = back.width * back.height;
+  return backArea > 0 ? area / backArea : 0;
+}
+
+function depthPairHasGeometryError(p, q, irCut) {
+  const pIr = (irCut?.actors ?? []).find(a => a.who === p.a.who);
+  const qIr = (irCut?.actors ?? []).find(a => a.who === q.a.who);
+  if (!pIr || !qIr || (pIr.z ?? 0) === (qIr.z ?? 0)) return false;
+  const [frontIr, frontPlan, backIr, backPlan] = (pIr.z ?? 0) > (qIr.z ?? 0)
+    ? [pIr, p.a, qIr, q.a]
+    : [qIr, q.a, pIr, p.a];
+
+  // 1. Kiểm tra che hình theo từng đoạn pose có giao thời gian
+  const fPieces = frontIr.pieces?.length ? frontIr.pieces : [{ x: frontIr.x, w: 200, from: irCut.from, to: irCut.to }];
+  const bPieces = backIr.pieces?.length ? backIr.pieces : [{ x: backIr.x, w: 200, from: irCut.from, to: irCut.to }];
+  for (const fp of fPieces) {
+    for (const bp of bPieces) {
+      if ((fp.from ?? 0) >= (bp.to ?? 1) || (bp.from ?? 0) >= (fp.to ?? 1)) continue;
+      const fr = actorPieceRect(fp, frontIr);
+      const br = actorPieceRect(bp, backIr);
+      const upperThird = { left: br.left, top: br.top, width: br.width, height: br.height / 3 };
+      if (rectOverlapRatio(fr, br) >= 0.25 || rectOverlapRatio(fr, upperThird) >= 0.25) return true;
+    }
+  }
+
+  // 2. Đường chân và tỉ lệ (giữ ngoại lệ cho đội hình khai cả chiều cao lẫn yOffset)
+  const bothAuthored = frontPlan.height !== undefined && frontPlan.yOffset !== undefined && backPlan.height !== undefined && backPlan.yOffset !== undefined;
+  if (!bothAuthored) {
+    if ((backIr.y ?? 960) > (frontIr.y ?? 960) + 48) return true;
+    if (frontPlan.height === undefined && backPlan.height === undefined && (backIr.h ?? 600) > (frontIr.h ?? 600) * 1.12) return true;
+  }
+  return false;
+}
+
+export function stagingChecks(plan, flat, { minGap = MIN_ACTOR_GAP_PX, stageIR = null } = {}) {
   const out = [], slots = DEFAULT_STAGE.slots, last = new Map();
+  const isDepthMode = plan?.stage?.placement === 'depth';
+  const irByCut = new Map((stageIR?.cuts ?? []).map(c => [`${c.beatId}:${c.cutIndex}`, c]));
   for (const { beat, cut, label } of flat) {
     const loc = locOf(cut, beat, plan);
     const placed = (cut.actors ?? []).map(a => {
@@ -336,9 +404,13 @@ export function stagingChecks(plan, flat, { minGap = MIN_ACTOR_GAP_PX } = {}) {
       const p = placed[i - 1], q = placed[i], gap = q.x - p.x;
       if (gap < minGap && p.depth === q.depth) out.push(`${label}: [C11] ${p.a.who} và ${q.a.who} đứng quá sát (${gap}px < ${minGap}) — ở khung trung hai người sẽ đè nhau; giãn ra hoặc cho một người đi tới/lùi bằng motion`);
     }
+    const irCut = isDepthMode ? irByCut.get(`${beat?.id}:${cut?.index ?? 0}`) : null;
     for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
       const p = placed[i], q = placed[j];
-      if (Math.abs(q.x - p.x) < 450 && p.depth !== q.depth && !cut.angle) out.push(`${label}: [C11] ${p.a.who} (depth ${p.depth}) và ${q.a.who} (depth ${q.depth}) đứng cạnh nhau nhưng khác độ sâu — trông như khác cỡ; cùng một mặt phẳng thì để cùng depth`);
+      if (Math.abs(q.x - p.x) < 450 && p.depth !== q.depth && !cut.angle) {
+        if (isDepthMode && (!irCut || !depthPairHasGeometryError(p, q, irCut))) continue;
+        out.push(`${label}: [C11] ${p.a.who} (depth ${p.depth}) và ${q.a.who} (depth ${q.depth}) đứng cạnh nhau nhưng khác độ sâu — trông như khác cỡ; cùng một mặt phẳng thì để cùng depth`);
+      }
     }
   }
   return out;

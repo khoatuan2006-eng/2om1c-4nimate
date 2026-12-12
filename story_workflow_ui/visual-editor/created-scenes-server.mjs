@@ -5,8 +5,8 @@ import {readFileSync} from 'node:fs';
 import {AudioJobs} from './audio-jobs.mjs';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {generateCueAudio} from '../backend/services/tts.service.mjs';
-import {VOICE_REGISTRY,DEFAULT_VOICE_ID,getVoiceById} from '../backend/services/voice-registry.service.mjs';
+import {ttsService,voiceRegistry} from './private-services.mjs';
+const generateCueAudio=async(...args)=>(await ttsService()).generateCueAudio(...args);
 import {prepareSceneBackground} from './library-server.mjs';
 import {validateDocument,valueAt} from './model.mjs';
 import {getProjectStore,mediaRoot,jobsRoot,legacyProjectId,dataRoot} from './project-store.mjs';
@@ -37,7 +37,7 @@ function audioService(generate){
  }
  return services.get(root);
 }
-export function createdScenesPlugin({generate=generateCueAudio}={}){return {name:'created-scenes',configureServer(server){
+export function createdScenesPlugin({generate=generateCueAudio,voices=voiceRegistry}={}){return {name:'created-scenes',configureServer(server){
   const store=getProjectStore(),jobs=audioService(generate);
   server.middlewares.use(async(req,res,next)=>{
     const url=new URL(req.url,'http://localhost'),path=url.pathname;
@@ -49,7 +49,7 @@ export function createdScenesPlugin({generate=generateCueAudio}={}){return {name
       if(path==='/api/created-scenes/audio/cancel'&&req.method==='POST'){
         const input=await body(),job=await jobs.get(input.id);if((job.projectId||legacyProjectId)!==(input.projectId||legacyProjectId))throw Error('Audio không thuộc dự án này.');return send(200,publicJob(await jobs.cancel(input.id)));
       }
-      if(path==='/api/created-scenes/voices'&&req.method==='GET')return send(200,{defaultVoiceId:DEFAULT_VOICE_ID,voices:VOICE_REGISTRY.filter(v=>v.provider==='capcut').map(({id,name,label})=>({id,name,label}))});
+      if(path==='/api/created-scenes/voices'&&req.method==='GET'){const {VOICE_REGISTRY,DEFAULT_VOICE_ID}=await voices();return send(200,{defaultVoiceId:DEFAULT_VOICE_ID,voices:VOICE_REGISTRY.filter(v=>v.provider==='capcut').map(({id,name,label})=>({id,name,label}))});}
       if(path==='/api/created-scenes/audio'){
         const id=url.searchParams.get('id');
         if(req.method==='GET'){
@@ -57,7 +57,7 @@ export function createdScenesPlugin({generate=generateCueAudio}={}){return {name
           return send(200,publicJob(job));
         }
         if(req.method!=='POST')return send(405,{error:'Method not allowed'});
-        const input=await body(),lines=linesFrom(input.text);getVoiceById(input.voiceId);
+        const input=await body(),lines=linesFrom(input.text);(await voices()).getVoiceById(input.voiceId);
         const projectId=input.projectId||legacyProjectId;store.get(projectId);
         let job;
         try{job=await read(jobPath(input.id));}catch(e){if(e.code!=='ENOENT')throw e;}

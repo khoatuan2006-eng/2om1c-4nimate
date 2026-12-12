@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {episodeJson} from './test-runtime.mjs';
 import assert from 'node:assert/strict';
 import {readFile,mkdtemp,writeFile,mkdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -8,11 +9,11 @@ import {createServer} from 'node:http';
 import {compileScriptPlan} from './script-plan.mjs';
 import {scriptPlanPlugin} from './script-plan-server.mjs';
 import {ProjectStore} from './project-store.mjs';
-const plan=JSON.parse(await readFile(new URL('../script-analysis/EP02/studio-plan.json',import.meta.url),'utf8'));
-test('EP02 compiles 14 tasks into 7 shots using editor document schema',()=>{
+const {value:plan,skip}=await episodeJson('../script-analysis/EP02/studio-plan.json',import.meta.url);
+test('EP02 compiles 14 tasks into 7 shots using editor document schema',{skip},()=>{
  const result=compileScriptPlan(plan);assert.equal(result.source.scriptPlan.tasks.length,14);assert.equal(result.source.shots.length,7);assert.equal(result.source.duration,692);assert.equal(result.source.scriptPlan.coverage,'source-and-structure-only');
 });
-test('optional gaps normalize for Studio trace without changing input',()=>{const p=structuredClone(plan);delete p.tasks[0].gaps;assert.deepEqual(compileScriptPlan(p).source.scriptPlan.tasks[0].gaps,[]);assert.equal(p.tasks[0].gaps,undefined);});
+test('optional gaps normalize for Studio trace without changing input',{skip},()=>{const p=structuredClone(plan);delete p.tasks[0].gaps;assert.deepEqual(compileScriptPlan(p).source.scriptPlan.tasks[0].gaps,[]);assert.equal(p.tasks[0].gaps,undefined);});
 for(const [name,mutate] of [
  ['stale source',p=>p.sourceText=p.sourceText.replace('kiến trúc','công trình')],
  ['missing meaning',p=>{p.tasks[0].source.end--;p.tasks[0].source.quote=p.sourceText.slice(p.tasks[0].source.start,p.tasks[0].source.end);}],
@@ -25,8 +26,8 @@ for(const [name,mutate] of [
  ['duplicate shot mapping',p=>p.shots[0].taskIds.push('T02')],
  ['unsafe media path',p=>p.cues[0].publicPath='../secret.mp3']
  ,['invalid screen text',p=>p.tasks[0].screenText={text:'invalid'}]
-])test('rejects '+name,()=>{const p=structuredClone(plan);mutate(p);assert.throws(()=>compileScriptPlan(p));});
-test('import is revision guarded, retry safe, preserves local edits, verifies media, isolates EP01',async()=>{
+])test('rejects '+name,{skip},()=>{const p=structuredClone(plan);mutate(p);assert.throws(()=>compileScriptPlan(p));});
+test('import is revision guarded, retry safe, preserves local edits, verifies media, isolates EP01',{skip},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'doyin-plan-')),store=new ProjectStore(':memory:');
  store.create('EP01','ep01');store.create('EP02','ep02');
  const p=structuredClone(plan),bytes=Buffer.from('test-media'),hash=createHash('sha256').update(bytes).digest('hex');

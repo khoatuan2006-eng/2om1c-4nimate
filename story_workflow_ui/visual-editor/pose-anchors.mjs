@@ -29,3 +29,27 @@ export function resolveAnchor(actor, point, anchors = loadPoseAnchors()) {
   if (!fb) return null;
   return { x: actor.x + s * fb[0] * actor.h, y: actor.y - fb[1] * actor.h, calibrated: false };
 }
+
+/** Group emitted estimate warnings by asset, pose and point, keeping the count per scene. */
+export function estimatedAnchorCoverage(scenes) {
+  const groups = new Map(), affected = new Set();
+  let warnings = 0;
+  for (const { scene, warnings: messages } of scenes) {
+    for (const message of messages ?? []) {
+      const match = /: điểm "([^"]+)" của (.+)\/([^/]+) dùng vị trí ước lượng — nên hiệu chỉnh trong pose-anchors\.json$/.exec(message);
+      if (!match) continue;
+      const [, point, asset, pose] = match;
+      if (!ANCHOR_POINTS.includes(point)) continue;
+      const key = JSON.stringify([asset, pose, point]);
+      let group = groups.get(key);
+      if (!group) groups.set(key, group = { asset, pose, point, count: 0, scenes: new Map() });
+      group.count++;
+      group.scenes.set(scene, (group.scenes.get(scene) ?? 0) + 1);
+      affected.add(scene);
+      warnings++;
+    }
+  }
+  const rows = [...groups.values()].map(row => ({ ...row, scenes: Object.fromEntries([...row.scenes].sort(([a], [b]) => a.localeCompare(b))) }));
+  rows.sort((a, b) => b.count - a.count || a.asset.localeCompare(b.asset) || a.pose.localeCompare(b.pose) || a.point.localeCompare(b.point));
+  return { combinations: rows.length, warnings, scenes: affected.size, rows };
+}

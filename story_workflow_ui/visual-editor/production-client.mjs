@@ -9,6 +9,10 @@ import {requireStudioProtocol} from './studio-protocol.mjs';
 // still leaves built-in app/browser/plugin defaults enabled in the installed CLI.
 export const disabledProductionFeatures=Object.freeze(['apps','plugins','remote_plugin','plugin_discovery_prefetch','browser_use','browser_use_external','computer_use','in_app_browser','image_generation','multi_agent','multi_agent_v2','hooks','skill_search','workspace_dependencies','in_app_local_automation','goals']);
 // Explicit capability list. A future MCP tool must not silently inherit approval.
+// Every tool studio-mcp.mjs serves sits in exactly one of the two lists (studio-mcp.test.mjs checks it), so a new tool
+// cannot ship until someone decides. Moving a tool from development-only to production grants it to production agents:
+// that is a permission decision, made by the project owner.
+export const developmentOnlyStudioTools=Object.freeze(['scene_apply','scene_brief','scene_guard_check','scene_label','scene_layout_probe','scene_next_step','scene_resources','scene_review_packet','scene_review_submit','studio_ontology_query','studio_rag_query']);
 export const productionStudioTools=Object.freeze(['studio_state','studio_scene_read','studio_operations','studio_catalog_search','studio_asset_details','studio_asset_prepare','studio_asset_image','studio_asset_sheet','studio_character_preview','studio_supplement_register','psd_archive_search','psd_archive_thumb','psd_archive_extract','scene_plan_preview','scene_plan_apply','studio_plan_import','studio_author_batch','studio_document_save','studio_episode_read','studio_episode_save','studio_episode_build','studio_transition','studio_preview_capture','studio_capture_image','studio_playback_records','studio_preview_play','studio_preview_status','studio_export_jobs','studio_export_request','studio_preview_location']);
 
 export function productionTarget({projectId,baseUrl='http://127.0.0.1:3022',task}){

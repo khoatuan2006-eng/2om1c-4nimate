@@ -6,17 +6,20 @@
 // A schema is a decoding aid, not a replacement for validatePlanAll / Auto-Guard / visual QA: those still run.
 import { rules, terms } from '../ontology/index.mjs';
 import { RECIPE_NAMES, EMOTIONS } from '../pipeline/shot-recipes.mjs';
+import { ACT_FIELDS } from '../pipeline/direction-dsl.mjs';
+import { ANCHOR_POINTS } from '../pose-anchors.mjs';
+import { ATTACH_KEYS, ATTACH_PIVOTS, PROP_ANCHOR_POINTS } from '../scene-compiler/attachment.mjs';
 import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS, PROP_KEYS, SPEECH_KEYS } from '../scene-compiler/validate.mjs';
 
 /** Enums longer than this become plain strings (provider schema size limits; the guard still checks the value). */
 export const MAX_ENUM_VALUES = 150;
-const DIRECTION_TOP_KEYS = Object.freeze(['version', 'scene', 'planId', 'title', 'location', 'captionStyle', 'persistStage', 'flatCamera', 'lockedStage', 'camera', 'transitions', 'bgm', 'ambience', 'ambientGrade', 'cast', 'beats']);
+const DIRECTION_TOP_KEYS = Object.freeze(['version', 'scene', '_understanding', 'planId', 'title', 'location', 'stage', 'captionStyle', 'persistStage', 'flatCamera', 'lockedStage', 'camera', 'transitions', 'bgm', 'ambience', 'ambientGrade', 'cast', 'beats']);
 const FORBIDDEN_BEAT_KEYS = new Set(['id', 'quote', 'frames']);
 export const MIN_INTENT_CHARS = 8;
 
 const ANY = Object.freeze({});
 const uniq = values => [...new Set(values.filter(v => typeof v === 'string' && v))];
-const str = (values, extra = {}) => {
+const str = (values = [], extra = {}) => {
   const list = uniq(values);
   return list.length && list.length <= MAX_ENUM_VALUES ? { type: 'string', enum: list, ...extra } : { type: 'string', ...extra };
 };
@@ -36,11 +39,74 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) 
   const aliases = Object.keys(cast);
   const locations = Object.keys(castingLock.locations ?? {});
   const props = Object.keys(castingLock.props ?? {});
+  const slot = str(terms('slot')), side = str(['left', 'right']), depthTerm = str(terms('depth'));
+  const aliasMap = (keys, item) => keys.length ? closed(keys, Object.fromEntries(keys.map(k => [k, item]))) : OBJ;
+  const blockingMark = str([...terms('slot'), ...props.flatMap(p => [`under:${p}`, `behind:${p}`])]);
+  const blockingEntry = {
+    anyOf: [
+      blockingMark,
+      closed(['at', 'depth', 'stageDepth'], {
+        at: blockingMark,
+        depth: depthTerm,
+        stageDepth: { type: 'number', minimum: 0, maximum: 1 },
+      }, ['at']),
+    ],
+  };
+  const dslStage = closed(['location', 'blocking', 'props', 'placement', 'layout'], {
+    location: str(locations),
+    blocking: aliasMap(aliases, blockingEntry),
+    props: aliasMap(props, { anyOf: [slot, OBJ] }),
+    placement: str(['depth']),
+    layout: str(['solve']),
+  }, ['location', 'blocking']);
+  const stageFlags = closed(['placement', 'layout', 'continuity'], {
+    placement: str(['depth']),
+    layout: str(['solve']),
+    continuity: str(['episode']),
+  });
+  const stage = { anyOf: [dslStage, stageFlags] };
 
   const sfxName = str(terms('sfx'));
   const sfx = { anyOf: [sfxName, { type: 'array', maxItems: 4, items: { anyOf: [sfxName, closed(['preset', 'at', 'volume'], { preset: sfxName, at: { type: 'number' }, volume: { type: 'number' } }, ['preset'])] } }] };
   const camera = { anyOf: [str(terms('camera')), OBJ] };
-  const motion = { anyOf: [str(terms('motion')), { type: 'object', properties: { type: str(terms('motion')) }, required: ['type'] }] };
+  const motionStepType = str(['stop', ...terms('motion')]);
+  const motionScalarObj = closed(['type', 'at', 'frames', 'toX', 'fromYOffset', 'distance', 'toDepth'], {
+    type: str(terms('motion')),
+    at: { type: 'integer', minimum: 0 },
+    frames: { type: 'integer', minimum: 1 },
+    toX: { type: 'number' },
+    fromYOffset: { type: 'number' },
+    distance: { type: 'number' },
+    toDepth: { type: 'number', minimum: 0, maximum: 1 },
+  }, ['type']);
+  const motionStepObj = closed(['type', 'at', 'frames', 'toX', 'fromYOffset', 'distance'], {
+    type: motionStepType,
+    at: { type: 'integer', minimum: 0 },
+    frames: { type: 'integer', minimum: 1 },
+    toX: { type: 'number' },
+    fromYOffset: { type: 'number' },
+    distance: { type: 'number' },
+  }, ['type']);
+  const motion = { anyOf: [str(terms('motion')), motionScalarObj, { type: 'array', minItems: 1, items: { anyOf: [motionStepType, motionStepObj] } }] };
+  const actorPath = {
+    type: 'array',
+    minItems: 2,
+    items: closed(['x', 'y', 'depth', 'at'], {
+      x: { type: 'number' },
+      y: { type: 'number' },
+      depth: { type: 'number', minimum: 0, maximum: 1 },
+      at: { type: 'integer', minimum: 0 },
+    }, ['x', 'at']),
+  };
+  const propPath = {
+    type: 'array',
+    minItems: 2,
+    items: closed(['x', 'y', 'at'], {
+      x: { type: 'number' },
+      y: { type: 'number' },
+      at: { type: 'integer', minimum: 0 },
+    }, ['x', 'y', 'at']),
+  };
   const at = { anyOf: [str([...terms('slot'), 'keep']), { type: 'number' }] };
   const location = { anyOf: [str(locations), OBJ] };
   const audio = cls => ({ anyOf: [str([...terms(cls), 'auto']), OBJ, { type: 'array', items: { type: 'object', properties: { preset: str([...terms(cls), 'off']), at: { type: 'string' } }, required: ['preset'] } }] });
@@ -48,28 +114,62 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) 
   const pose = { type: 'string' }, face = { type: 'string' };
 
   const actor = closed(ACTOR_KEYS, {
-    who: str(aliases), pose, face, at, depth: str(terms('depth')), motion,
-    flip: { type: 'boolean' }, look: str(['left', 'right']), framing: str(['full', 'bust', 'portrait']),
+    who: str(aliases), pose, face, at, depth: depthTerm, stageDepth: { type: 'number', minimum: 0, maximum: 1 }, motion, path: actorPath,
+    flip: { type: 'boolean' }, look: side, framing: str(['full', 'bust', 'portrait']),
     faceSteps: { type: 'array', items: closed(['atRatio', 'face', 'pose', 'emote'], { atRatio: { type: 'number' }, face, pose }) },
   }, ['who']);
   const prop = closed(PROP_KEYS, {
-    prop: str(props), at, depth: str(terms('depth')),
+    prop: str(props), at, depth: depthTerm, path: propPath,
     motion: { anyOf: [str(terms('propMotion')), OBJ] },
-    attach: closed(['who', 'point', 'dx', 'dy', 'pivot'], { who: str(aliases) }, ['who']),
+    attach: closed(ATTACH_KEYS, {
+      who: str(aliases),
+      prop: { type: 'string' },
+      point: str([...ANCHOR_POINTS, ...PROP_ANCHOR_POINTS]),
+      points: { type: 'array', minItems: 2, maxItems: 2, items: str(ANCHOR_POINTS) },
+      grips: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number', minimum: 0, maximum: 1 } },
+      dx: { type: 'number' },
+      dy: { type: 'number' },
+      pivot: str(ATTACH_PIVOTS),
+    }),
   }, ['prop']);
   const speech = { anyOf: [closed(SPEECH_KEYS, { text: { type: 'string' }, fromQuote: { type: 'boolean' } }), { type: 'boolean' }] };
   const visual = {
     _intent: { type: 'string', minLength: MIN_INTENT_CHARS },
-    ratio: { type: 'number', exclusiveMinimum: 0 },
-    shot: str(terms('shot')), angle: str(terms('angle')), camera, sfx, speech, location,
+    ratio: { anyOf: [{ type: 'number', exclusiveMinimum: 0 }, { type: 'string', enum: ['auto'] }] },
+    shot: str([...terms('shot'), 'two-shot']), angle: str(terms('angle')), camera, sfx, speech, location,
     actors: { type: 'array', items: actor },
     props: { type: 'array', items: prop },
     solo: { type: 'boolean' },
   };
-  const cut = closed(['_intent', ...CUT_KEYS], visual, ['_intent']);
+  const target = str([...aliases, ...props]);
+  const cut = closed(['_intent', ...CUT_KEYS, 'on', 'act', 'move', 'exit', 'at'], {
+    ...visual,
+    on: { anyOf: [target, { type: 'array', minItems: 1, items: target }] },
+    act: aliasMap(aliases, {
+      anyOf: [
+        str(),
+        closed(ACT_FIELDS, {
+          pose, face, look: side, faceTo: str(aliases),
+          depth: depthTerm, stageDepth: { type: 'number', minimum: 0, maximum: 1 },
+          motion, path: actorPath,
+        }),
+      ],
+    }),
+    move: aliasMap(aliases, {
+      anyOf: [
+        slot,
+        closed(['to', 'toDepth', 'frames'], {
+          to: slot,
+          toDepth: { type: 'number', minimum: 0, maximum: 1 },
+          frames: { type: 'integer', minimum: 1 },
+        }),
+      ],
+    }),
+    exit: aliasMap(aliases, side), at: aliasMap(aliases, { type: 'number' }),
+  }, ['_intent']);
   const beatKeys = ['ref', '_intent', '_quote', '_durationSec', '_speechNote', 'recipe', 'with', 'poses', 'ratios', 'cutAtWords', ...BEAT_KEYS.filter(k => !FORBIDDEN_BEAT_KEYS.has(k))];
   const aliasStr = aliases.length ? str(aliases) : { type: 'string' };
-  const recipeWith = { type: 'object', properties: { speaker: aliasStr, listener: aliasStr, reactor: aliasStr, who: aliasStr, caster: aliasStr, victim: aliasStr, attacker: aliasStr, target: aliasStr, emotion: str(EMOTIONS), others: { type: 'array', items: aliasStr }, table: { type: 'string' }, speech: { type: 'boolean' }, lines: { type: 'array', items: aliasStr } } };
+  const recipeWith = { type: 'object', properties: { speaker: aliasStr, listener: aliasStr, reactor: aliasStr, who: aliasStr, caster: aliasStr, victim: aliasStr, attacker: aliasStr, target: aliasStr, exit: side, emotion: str(EMOTIONS), staging: str(['depth']), others: { type: 'array', items: aliasStr }, table: { type: 'string' }, speech: { type: 'boolean' }, lines: { type: 'array', items: aliasStr } } };
   const beat = closed(beatKeys, { ...visual, ref: str(beatIds), cuts: { type: 'array', minItems: 1, items: cut }, recipe: str(RECIPE_NAMES), with: recipeWith, poses: OBJ, ratios: { type: 'array', items: { type: 'number' } }, cutAtWords: { type: 'array', items: { type: 'string' } } }, ['ref']);
 
   return {
@@ -79,13 +179,13 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) 
       scene: { type: 'string', enum: [sceneId] },
       planId: { type: 'string' },
       title: { type: 'string' },
-      location,
+      location, stage, _understanding: str(),
       persistStage: { type: 'boolean' }, flatCamera: { type: 'boolean' }, lockedStage: { type: 'boolean' },
       camera,
       bgm: audio('bgm'), ambience: audio('ambience'),
       cast: { type: 'array', items: str(aliases) },
       beats: { type: 'array', items: beat, ...(beatIds.length ? { minItems: beatIds.length, maxItems: beatIds.length } : {}) },
-    }, ['version', 'scene', 'location', 'cast', 'beats']),
+    }, ['version', 'scene', 'beats']),
   };
 }
 
@@ -209,7 +309,7 @@ export function validateAgainstSchema(value, schema, path = '$') {
  *              fields (additionalProperties allowed), anyOf collapsed to its first branch
  *  The guard + validatePlanAll still check every dropped constraint after decoding. */
 export const SCHEMA_LEVELS = 4;
-export const CORE_KEYS = Object.freeze(['ref', '_intent', 'recipe', 'with', 'poses', 'ratio', 'shot', 'angle', 'camera', 'location', 'speech', 'sfx', 'actors', 'props', 'cuts',
+export const CORE_KEYS = Object.freeze(['ref', '_intent', 'recipe', 'with', 'poses', 'ratio', 'shot', 'angle', 'camera', 'location', 'speech', 'sfx', 'actors', 'props', 'cuts', 'stage', 'blocking', 'on', 'act', 'move', 'exit', 'at',
   'who', 'pose', 'face', 'at', 'depth', 'motion', 'flip', 'look', 'prop', 'text',
   'version', 'scene', 'cast', 'beats', 'bgm', 'ambience', 'title', 'patches', 'sceneSet', 'set', 'remove', 'cutIndex']);
 const BOUND_KEYS = ['minLength', 'maxLength', 'minItems', 'maxItems', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'];

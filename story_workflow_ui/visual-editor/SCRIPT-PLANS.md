@@ -162,3 +162,10 @@ Trong tài nguyên của task, Thay tài nguyên này mở kho với đúng laye
 - **Chuyển cảnh** (`document.transitions`: `fade-black`, `fade-white`, `wipe-left`, `wipe-right`, `flash`, tối đa 90 frame) được vẽ như lớp phủ **bên trong các frame của chính cảnh**, trên cả phụ đề. Không dùng `@remotion/transitions` vì nó chồng hai cảnh lên nhau, trái bất biến "thời lượng cảnh lấy từ audio".
 - **Hiệu ứng** dùng kho `effects` (Nhát chém, Máu bắn, Hiệu ứng va chạm…): ảnh tĩnh toàn khung đặt ở z=300 với đường bao opacity. Mặc định phủ cả khung; nhiều hiệu ứng (như Nhát chém) có vùng tối đặc nên che hết nhân vật, dùng cho khung "impact" ngắn hoặc truyền `placement` nhỏ hơn.
 - `ProjectComposition.tsx` và `Editable.tsx` là adapter được ghim hash trong `composition-dependencies.mjs`; sửa chúng phải xem lại và cập nhật hash.
+
+## Direction DSL v2 (tính năng compiler mới)
+
+- **Chuỗi `motion`**: `act.<who>.motion` hoặc `actor.motion` nhận mảng nối bước có `at`, `frames`, `"stop"` (vd `[{"type":"walk-in-left","frames":24,"toX":900},{"type":"stop","frames":8},{"type":"nod","at":32}]`).
+- **`path` & `attach` nâng cao**: `path: [{"x":400,"y":960,"at":0},{"x":900,"y":960,"at":24}]` cho nhân vật/đạo cụ (không dùng cùng `motion`); gắn đạo cụ lên đạo cụ cha `attach: {"prop":"table","point":"top"}`; cầm 2 điểm neo `attach: {"who":"hero","points":["head","chest"],"grips":[0.15,0.85]}`.
+- **Chiều sâu (`depth`)**: `stage.placement: "depth"`, `blocking: {"hero":{"at":"left","depth":"near"}}`, `stageDepth`/`move: {"hero":{"to":"right","toDepth":0.7}}`, recipe hội thoại ≥ 3 người hỗ trợ `with.staging: "depth"` (tự xếp người nói `near`, người nghe `mid`, còn lại `far`).
+- **Layout solver**: `stage.layout: "solve"` kích hoạt bộ giải chống đè mặt/chữ (bubble, `popText`, `sfxText`); DSL chuyển cờ xuống `plan.stage.layout` để `compilePlan` / `buildScene` tự giải bố cục.

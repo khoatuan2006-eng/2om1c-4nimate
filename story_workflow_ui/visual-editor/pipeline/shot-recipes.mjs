@@ -9,6 +9,9 @@
 //   - a bubble only when the story beat is quoted speech (E4); loud FX only in action recipes (E2)
 //   - every name used is an ontology term (camera, angle, sfx, signatureFx, emote, mood…), checked in tests.
 
+import { walkExitX } from '../scene-compiler/motions.mjs';
+import { Z } from '../scene-compiler/constants.mjs';
+
 const QUOTE_RE = /["“”「」『』]/;
 /** Quoted sentences of a story quote, in order. */
 export const quotedLines = quote => [...String(quote ?? '').matchAll(/["“「『]([^"”」』]+)["”」』]/g)].map(m => m[1].trim()).filter(Boolean);
@@ -105,6 +108,13 @@ export const SHOT_RECIPES = Object.freeze({
       { shot: 'wide', angle: 'hero-low', camera: 'push-in', focus: r.who, actors: all({ [r.who]: { motion: 'walk-in-left' } }), foreground: 'sunbeams', sfx: 'whoosh' },
     ],
   },
+  walk_out: {
+    roles: ['who'], purpose: 'nhân vật bước ra khỏi sân khấu theo lối đã chọn',
+    build: ({ all, r }) => {
+      const side = r.exit ?? 'left';
+      return [{ shot: 'wide', camera: 'off', actors: all({ [r.who]: { look: side, motion: { type: `walk-in-${side}`, toX: walkExitX(side) } } }) }];
+    },
+  },
   comic_beat: {
     roles: ['who'], purpose: 'nhịp hài: máy đứng yên, biểu cảm toát mồ hôi, không hiệu ứng nổ',
     build: ({ all, r, speech }) => [{ shot: 'medium', camera: 'off', focus: r.who, actors: all({ [r.who]: { emote: 'sweat', motion: 'sigh' } }), speech: speech(r.who) }],
@@ -115,7 +125,7 @@ export const RECIPE_NAMES = Object.freeze(Object.keys(SHOT_RECIPES));
 const SLOTS = ['left', 'right', 'center', 'far-left', 'far-right', 'center-left', 'center-right'];
 
 /** Expand every `recipe` beat of a direction into plain cuts. Returns { direction, expanded, errors }. */
-export function expandRecipes(direction, { castingLock = null, storyBeats = null, prevState = null } = {}) {
+export function expandRecipes(direction, { castingLock = null, storyBeats = null, prevState = null, staged = false } = {}) {
   if (!(direction?.beats ?? []).some(b => b?.recipe)) return { direction, expanded: [], errors: [] };
   const doc = structuredClone(direction), errors = [], expanded = [];
   const story = (storyBeats?.scenes ?? []).find(s => s.id === doc.scene);
@@ -133,21 +143,35 @@ export function expandRecipes(direction, { castingLock = null, storyBeats = null
   });
 
   for (const beat of doc.beats ?? []) {
-    if (!beat?.recipe) { (Array.isArray(beat?.cuts) && beat.cuts.length ? beat.cuts : [beat]).forEach(c => remember(c.actors)); continue; }
+    if (!beat?.recipe) { (Array.isArray(beat?.cuts) && beat.cuts.length ? beat.cuts : [beat]).forEach(c => remember(c?.actors)); continue; }
     const where = `beat ${beat.ref}`, name = beat.recipe;
-    const recipe = SHOT_RECIPES[name];
+    const recipe = Object.hasOwn(SHOT_RECIPES, name) ? SHOT_RECIPES[name] : null;
     if (!recipe) { errors.push(`${where}: recipe "${beat.recipe}" không có (có: ${RECIPE_NAMES.join(', ')})`); continue; }
     if (beat.cuts) { errors.push(`${where}: dùng recipe thì không tự viết cuts`); continue; }
     const r = { ...(beat.with ?? {}) };
     const missing = recipe.roles.filter(role => !r[role]);
     if (missing.length) { errors.push(`${where}: recipe ${beat.recipe} thiếu vai ${missing.join(', ')} trong "with"`); continue; }
     if (beat.recipe === 'table_dialogue' && !r.table) { errors.push(`${where}: table_dialogue cần with.table (prop bàn/quầy trong casting); bối cảnh không có bàn thì dùng two_shot_talk, hoặc mở yêu cầu A2 cho đạo cụ bàn`); continue; }
+    if (name === 'walk_out' && r.exit !== undefined && !['left', 'right'].includes(r.exit)) { errors.push(`${where}: walk_out cần with.exit là left hoặc right`); continue; }
+    if (r.staging !== undefined && r.staging !== 'depth') { errors.push(`${where}: with.staging chỉ nhận "depth"`); continue; }
+    if (staged && r.table && !Object.hasOwn(doc.stage.props ?? {}, r.table)) { errors.push(`${where}: with.table "${r.table}" chưa có trong stage.props`); continue; }
     const emo = EMOTION[r.emotion ?? 'calm'];
     if (!emo) { errors.push(`${where}: emotion "${r.emotion}" không có (có: ${EMOTIONS.join(', ')})`); continue; }
-    const cast = [...new Set([...recipe.roles.map(role => r[role]), ...(r.others ?? []), ...(doc.cast ?? []).filter(w => placed.has(w))])];
+    const cast = [...new Set([...recipe.roles.map(role => r[role]), ...(r.others ?? []), ...(doc.cast ?? []).filter(w => staged || placed.has(w))])];
     const unknown = cast.filter(w => !(doc.cast ?? []).includes(w));
     if (unknown.length) { errors.push(`${where}: ${unknown.join(', ')} chưa có trong cast của cảnh`); continue; }
-    const look = who => ({ ...defaultLook(who), ...(beat.poses?.[who] ?? {}) });
+    let depthOf = null;
+    if (r.staging === 'depth') {
+      doc.stage = { ...(doc.stage ?? {}), placement: 'depth' };
+      const primary = r.speaker ?? r.who ?? r.attacker ?? r.caster ?? cast[0];
+      const secondary = r.listener ?? r.reactor ?? r.defender ?? r.target ?? r.victim ?? cast.find(w => w !== primary);
+      depthOf = who => {
+        if (who === primary) return 'near';
+        if (who === secondary && cast.length >= 2) return 'mid';
+        return cast.length >= 3 ? 'far' : 'mid';
+      };
+    }
+    const look = who => ({ ...(staged ? {} : defaultLook(who)), ...(beat.poses?.[who] ?? {}) });
     const slotFor = who => {
       if (placed.has(who)) return 'keep';
       // World State: someone still standing in the same place since the previous scene keeps that x (no W3 jump)
@@ -157,15 +181,22 @@ export function expandRecipes(direction, { castingLock = null, storyBeats = null
       takenSlots.add(slot);
       return slot;
     };
-    const atOf = Object.fromEntries(cast.map(w => [w, slotFor(w)]));
-    const all = (extra = {}) => cast.map(who => clean({ who, ...look(who), at: atOf[who], ...(extra[who] ?? {}) }));
+    const atOf = staged ? {} : Object.fromEntries(cast.map(w => [w, slotFor(w)]));
+    const all = (extra = {}) => cast.map(who => {
+      const lk = look(who);
+      const mergedExtra = extra[who] ?? {};
+      const autoDepth = depthOf && lk.depth === undefined && lk.stageDepth === undefined && mergedExtra.depth === undefined
+        ? depthOf(who)
+        : undefined;
+      return clean({ who, ...lk, ...(autoDepth ? { depth: autoDepth } : {}), at: atOf[who], ...mergedExtra });
+    });
     const quoted = QUOTE_RE.test(String(quoteOf(beat.ref) ?? ''));
     const speech = (who, variant) => (quoted && r.speech !== false ? clean({ who, fromQuote: true, variant }) : undefined);
-    const table = () => (r.table ? [{ prop: r.table, id: r.table, at: 'center', z: 500 }] : undefined);
+    const table = () => (r.table && !staged ? [{ prop: r.table, id: r.table, at: 'center', z: Z.FRONT_PROP_MIN }] : undefined);
     const cuts = recipe.build({ all, r, emo, speech, table, cast }).map(clean);
     // beats with >= 2 quoted sentences: one bubble per sentence, in order, spread over the recipe's cuts
     const lines = quotedLines(quoteOf(beat.ref));
-    if (lines.length >= 2 && r.speech !== false) {
+    if (lines.length >= 2 && r.speech !== false && name !== 'walk_out') {
       const who = i => r.lines?.[i] ?? (i % 2 ? (r.listener ?? r.reactor ?? r.speaker) : (r.speaker ?? r.who)) ?? cast[0];
       const unknownLine = (r.lines ?? []).filter(w => !cast.includes(w));
       if (unknownLine.length) { errors.push(`${where}: with.lines có ${unknownLine.join(', ')} không đứng trong cut`); continue; }
@@ -181,6 +212,7 @@ export function expandRecipes(direction, { castingLock = null, storyBeats = null
     for (const k of RECIPE_KEYS) delete beat[k];
     delete beat._intent;
     for (const c of beat.cuts) remember(c.actors);
+    if (name === 'walk_out') placed.delete(r.who);
     // focus is camera-only under lockedStage (never ghosting)
     if (beat.cuts.some(c => c.focus !== undefined)) doc.lockedStage = true;
     expanded.push({ ref: beat.ref, recipe: name, cuts: beat.cuts.length });
@@ -193,7 +225,7 @@ export function renderRecipeMenu() {
   return [
     'SHOT RECIPES (khuyên dùng: chỉ chọn recipe + vai + cảm xúc, code tự bung cut/camera/FX/SFX; viết "cuts" tay khi cần thủ pháp riêng):',
     ...RECIPE_NAMES.map(n => `- ${n}(${SHOT_RECIPES[n].roles.join(', ') || '—'}): ${SHOT_RECIPES[n].purpose}`),
-    `  cách viết: {"ref":"b3","recipe":"table_dialogue","with":{"speaker":"<alias>","listener":"<alias>","emotion":"${EMOTIONS.join('|')}","others"?:[...],"table"?:"<prop alias>"},"poses"?:{"<alias>":{"pose":"…","face":"…"}},"ratios"?:[…],"_intent":"…"}`,
+    `  cách viết: {"ref":"b3","recipe":"table_dialogue","with":{"speaker":"<alias>","listener":"<alias>","emotion":"${EMOTIONS.join('|')}","others"?:[...],"table"?:"<prop alias>","staging"?:"depth"},"poses"?:{"<alias>":{"pose":"…","face":"…"}},"ratios"?:[…],"_intent":"…"}`,
   ].join('\n');
 }
 

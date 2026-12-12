@@ -73,7 +73,7 @@ async function renderReusedTabFrames({helpers,renderer,serveUrl,inputProps,frame
   const images=new Array(frames.length);
   let next=0,failed=false;
   await runWorkerPool(Math.min(concurrency,frames.length),async pIdx=>{
-   const page=await puppeteerInstance.newPage({context:srv.sourceMap,logLevel:'error',indent:false,pageIndex:pIdx,onBrowserLog:null,onLog:null});
+   const page=await puppeteerInstance.newPage({context:srv.sourceMap,logLevel:'error',indent:false,pageIndex:pIdx,onBrowserLog:()=>{},onLog:()=>{}});
    try{
     await page.setViewport({width:composition.width,height:composition.height,deviceScaleFactor:scale});
     await setPropsAndEnv({serializedInputPropsWithCustomSchema:serialized,envVariables:{},page,serveUrl:srv.serveUrl,initialFrame:frames[0],timeoutInMilliseconds:30000,proxyPort:srv.offthreadPort,retriesRemaining:2,audioEnabled:false,videoEnabled:true,indent:false,logLevel:'error',darkMode:false,offthreadVideoCacheSizeInBytes:null,offthreadVideoThreads:null,mediaCacheSizeInBytes:null,onServeUrlVisited:()=>{},isMainTab:pIdx===0,initialMemoryAvailable:4e9,sampleRate:48000});
@@ -92,7 +92,7 @@ async function renderReusedTabFrames({helpers,renderer,serveUrl,inputProps,frame
  }finally{await srv.closeServer(true).catch(()=>{});}
 }
 export async function captureCompositionFrames({project,scene,frames,workDirectory,mediaDirectory,concurrency=4,scale=1,imageFormat='png',jpegQuality=85,rendererMode}){
- const mode=String(rendererMode??process.env.STUDIO_RENDERER??'remotion').toLowerCase();
+ const mode=String(rendererMode??process.env.STUDIO_RENDERER??'auto').toLowerCase();
  if(mode==='canvas'){
   return await captureCanvasFrames({project,scene,frames,mediaDirectory,scale,imageFormat,jpegQuality});
  }

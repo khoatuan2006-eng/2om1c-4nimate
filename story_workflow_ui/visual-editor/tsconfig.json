@@ -34,7 +34,8 @@
     }
   },
   "include": [
-    "*.tsx"
+    "*.tsx",
+    "*.d.ts"
   ],
   "exclude": [
     "Scene4Memory.tsx",

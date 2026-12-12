@@ -1,13 +1,15 @@
 import { randomUUID, createHash } from "node:crypto";
 import { readFile, mkdir, writeFile, rename, stat } from "node:fs/promises";
 import { resolve,relative,isAbsolute } from "node:path";
-import { getEffectiveApiKey } from "../backend/services/gemini.service.mjs";
+import { geminiService } from "./private-services.mjs";
 import { searchWithAgent } from "./agent-search.mjs";
 const importsRoot = resolve(process.env.EDITOR_IMPORTS_DIR??resolve(import.meta.dirname,"../preproduction/nhat-thanh/resource-library/imports"));
+// Local-only adapter (*.local.mjs, outside git). A runtime URL keeps bundlers (the Vite config build) from requiring it.
+const LOCAL_DISCOVERY_PROVIDER = "./discovery-provider.local.mjs";
 let providerPromise;
 async function loadDiscoveryProvider() {
   if (!providerPromise) {
-    providerPromise = import("./discovery-provider.local.mjs").catch(() => null);
+    providerPromise = import(/* @vite-ignore */ new URL(LOCAL_DISCOVERY_PROVIDER, import.meta.url).href).catch(() => null);
   }
   return providerPromise;
 }
@@ -44,7 +46,8 @@ export async function importedCatalog(register){
 let importQueue = Promise.resolve();
 export async function discoveryRequest(req, url, send, current, readLocal) {
   if (url.pathname === "/discovery/status") {
-    send(200, { geminiConfigured: Boolean(getEffectiveApiKey()) });
+    const geminiConfigured = await geminiService().then(m => Boolean(m.getEffectiveApiKey()), () => false);
+    send(200, { geminiConfigured });
     return true;
   }
   if (url.pathname === "/discovery/search" && req.method === "POST") {

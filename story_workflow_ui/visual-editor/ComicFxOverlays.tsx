@@ -14,6 +14,7 @@ import { valueAt } from './model.mjs';
 import { parallaxMatrix } from './parallax.mjs';
 import { swarmPaths } from './bug-swarm.mjs';
 import { multiply, worldMatrix } from './scene-graph.mjs';
+import { getTypographyPreset, measureTextBox, panelTypographyRole } from './typography/index.mjs';
 import {
   AURA_PRESETS,
   LINE_PRESETS,
@@ -503,19 +504,26 @@ export function SfxTextOverlay({ fx, frame }: { fx: any; frame: number }) {
   const jx = steppedJitter(1701, frame, 3) * 4, jy = steppedJitter(1702, frame, 3) * 4;
   const fadeOut = (fx.to - frame) <= 4 ? Math.max(0, (fx.to - frame) / 4) : 1;
   const pos: React.CSSProperties =
-    fx.at === 'top-left' ? { left: 72, top: 78 } :
-      fx.at === 'left' ? { left: 64, top: 260 } :
-        fx.at === 'right' ? { right: 64, top: 260 } :
-          fx.at === 'center' ? { left: 0, right: 0, top: 96, textAlign: 'center' } :
-            { right: 72, top: 78 };
+    (Number.isFinite(fx.x) && Number.isFinite(fx.y)) ? { left: fx.x, top: fx.y } :
+      fx.at === 'top-left' ? { left: 72, top: 78 } :
+        fx.at === 'left' ? { left: 64, top: 260 } :
+          fx.at === 'right' ? { right: 64, top: 260 } :
+            fx.at === 'center' ? { left: 0, right: 0, top: 96, textAlign: 'center' } :
+              { right: 72, top: 78 };
+
+  const sfxPreset = fx.typography === 'v2' ? getTypographyPreset('sfxText') : null;
+  const sfxFont = sfxPreset ? sfxPreset.fontFamily : '"Impact", "Arial Black", "Segoe UI", sans-serif';
+  const sfxSize = sfxPreset ? sfxPreset.fontSize : 84;
+  const sfxWeight = sfxPreset ? sfxPreset.fontWeight : 900;
+  const sfxLineHeight = sfxPreset ? sfxPreset.lineHeight : 1.05;
 
   if (fx.style === 'glitch') {
     // Chromatic RGB split text adapted from reactvideoeditor/remotion-templates glitch-text.tsx
     const rgbX = Math.sin(frame * 0.8) * 7;
     const rgbY = Math.cos(frame * 1.1) * 4;
     const baseStyle: React.CSSProperties = {
-      fontFamily: '"Impact", "Arial Black", "Segoe UI", sans-serif',
-      fontSize: 84, fontWeight: 900, fontStyle: 'italic', lineHeight: 1.05, letterSpacing: '0.03em',
+      fontFamily: sfxFont,
+      fontSize: sfxSize, fontWeight: sfxWeight, fontStyle: 'italic', lineHeight: sfxLineHeight, letterSpacing: '0.03em',
       userSelect: 'none',
     };
     return <div style={{
@@ -532,8 +540,8 @@ export function SfxTextOverlay({ fx, frame }: { fx: any; frame: number }) {
   return <div style={{
     position: 'absolute', ...pos, zIndex: fx.z ?? 9200, pointerEvents: 'none',
     opacity: fadeOut,
-    fontFamily: '"Impact", "Arial Black", "Segoe UI", sans-serif',
-    fontSize: 84, fontWeight: 900, fontStyle: 'italic', lineHeight: 1.05, letterSpacing: '0.03em',
+    fontFamily: sfxFont,
+    fontSize: sfxSize, fontWeight: sfxWeight, fontStyle: 'italic', lineHeight: sfxLineHeight, letterSpacing: '0.03em',
     color: st.fill,
     WebkitTextStroke: `5px ${st.stroke}`,
     paintOrder: 'stroke fill',
@@ -1051,9 +1059,14 @@ export function ComicPanelBox({ panel, frame }: { panel: any; frame: number }) {
     const isShout = style === 'speech' && variant === 'shout';
     const isThought = style === 'speech' && variant === 'thought';
     const isWhisper = style === 'speech' && variant === 'whisper';
-    const hPad = isThought ? 72 : isShout ? 64 : 52;
+    const isV2 = panel.typography === 'v2';
+    const v2Preset = isV2 ? getTypographyPreset(panelTypographyRole(style, variant)) : null;
+    const hPad = isV2 && v2Preset ? v2Preset.padX * 2 : (isThought ? 72 : isShout ? 64 : 52);
     const titleH = panel.title && style !== 'speech' ? 52 : 0;
-    const estH = Math.max(96, titleH + (isThought ? 48 : 44) + Math.max(1, Math.ceil((panel.text?.length ?? 12) / Math.max(16, (boxW - hPad) / 18.5))) * 48);
+    const v2Box = isV2 ? measureTextBox(panel.text ?? '', { role: panelTypographyRole(style, variant), maxWidth: Math.max(80, boxW - hPad) }) : null;
+    const estH = v2Box
+      ? Math.max(96, v2Box.height + (panel.title && style !== 'speech' ? 66 : 0))
+      : Math.max(96, titleH + (isThought ? 48 : 44) + Math.max(1, Math.ceil((panel.text?.length ?? 12) / Math.max(16, (boxW - hPad) / 18.5))) * 48);
     const [p1, p2] = sketchyRectPaths(boxW, estH, 5, panel.seed ?? 11);
 
     // Compute speaker-anchored tail geometry relative to the bubble box (kept compact outside faces)
@@ -1121,13 +1134,14 @@ export function ComicPanelBox({ panel, frame }: { panel: any; frame: number }) {
 
     return <div style={{
       position: 'relative',
-      padding: isThought ? '24px 36px' : isShout ? '22px 32px' : style === 'speech' ? '20px 28px' : '28px 36px',
+      padding: isV2 && v2Preset ? `${v2Preset.padY}px ${v2Preset.padX}px` : (isThought ? '24px 36px' : isShout ? '22px 32px' : style === 'speech' ? '20px 28px' : '28px 36px'),
       background: bg,
       color: isWhisper ? '#334155' : '#17242b',
-      fontSize: style === 'speech' ? (isShout ? 38 : 36) : 38,
-      fontWeight: isShout ? 800 : isWhisper ? 600 : style === 'speech' ? 700 : 500,
-      fontStyle: isWhisper ? 'italic' : 'normal',
-      lineHeight: 1.34,
+      ...(isV2 && v2Preset ? { fontFamily: v2Preset.fontFamily } : {}),
+      fontSize: isV2 && v2Preset ? v2Preset.fontSize : (style === 'speech' ? (isShout ? 38 : 36) : 38),
+      fontWeight: isV2 && v2Preset ? v2Preset.fontWeight : (isShout ? 800 : isWhisper ? 600 : style === 'speech' ? 700 : 500),
+      fontStyle: (isV2 && v2Preset ? v2Preset.italic : isWhisper) ? 'italic' : 'normal',
+      lineHeight: isV2 && v2Preset ? v2Preset.lineHeight : 1.34,
       whiteSpace: 'pre-wrap',
       textAlign: 'left',
       opacity: fadeOut,
@@ -1177,12 +1191,13 @@ export function ComicPanelBox({ panel, frame }: { panel: any; frame: number }) {
   }
 
   // Holographic HUD 'system' panel with minimalist cyan brackets + subtle scanlines + spring
+  const sysPreset = panel.typography === 'v2' ? getTypographyPreset('system') : null;
   const corner = (pos: React.CSSProperties, bw: string) => <span style={{ position: 'absolute', width: 20, height: 20, borderColor: '#67e8f9', borderStyle: 'solid', borderWidth: bw, pointerEvents: 'none', ...pos }} />;
   return <div style={{
-    position: 'relative', padding: '28px 34px', border: '2px solid rgba(103,232,249,0.58)', borderRadius: 14,
+    position: 'relative', padding: sysPreset ? `${sysPreset.padY}px ${sysPreset.padX}px` : '28px 34px', border: '2px solid rgba(103,232,249,0.58)', borderRadius: 14,
     backgroundColor: 'rgba(4,20,36,0.93)',
     backgroundImage: 'repeating-linear-gradient(0deg, rgba(103,232,249,0.04) 0px, rgba(103,232,249,0.04) 2px, transparent 2px, transparent 6px), linear-gradient(180deg, rgba(6,34,58,0.65), rgba(2,12,24,0.85))',
-    color: '#e5fbff', fontSize: 38, lineHeight: 1.45, whiteSpace: 'pre-wrap', textAlign: 'left',
+    color: '#e5fbff', ...(sysPreset ? { fontFamily: sysPreset.fontFamily, fontWeight: sysPreset.fontWeight } : {}), fontSize: sysPreset ? sysPreset.fontSize : 38, lineHeight: sysPreset ? sysPreset.lineHeight : 1.45, whiteSpace: 'pre-wrap', textAlign: 'left',
     opacity: fadeOut, transform: `scale(${0.92 + 0.08 * pop})`, transformOrigin: '50% 50%',
     boxShadow: '0 0 28px rgba(34,211,238,0.22), 0 14px 34px rgba(0,0,0,0.52)',
   }}>
@@ -1985,19 +2000,22 @@ export function PopTextOverlay({ fx, frame }: { fx: any; frame: number }) {
     'bottom-left': { left: 86, bottom: 165, textAlign: 'left' },
     'bottom-right': { right: 86, bottom: 165, textAlign: 'right' },
   };
-  const pos = posMap[fx.at ?? 'top-right'] ?? posMap['top-right'];
+  const pos = (Number.isFinite(fx.x) && Number.isFinite(fx.y))
+    ? { left: fx.x, top: fx.y, textAlign: 'left' as const }
+    : (posMap[fx.at ?? 'top-right'] ?? posMap['top-right']);
+  const popPreset = fx.typography === 'v2' ? getTypographyPreset('popText') : null;
   return <div style={{
     position: 'absolute', ...pos, zIndex: fx.z ?? 9600, pointerEvents: 'none', opacity: fadeOut,
     transform: `scale(${(0.75 + pop * 0.25).toFixed(4)}) rotate(${fx.rotate ?? -6}deg)`,
     transformOrigin: '50% 50%',
   }}>
     <div style={{
-      fontFamily: VIETNAMESE_DISPLAY_FONT, fontWeight: 900, fontSize: 78, lineHeight: 1.08,
+      fontFamily: popPreset ? popPreset.fontFamily : VIETNAMESE_DISPLAY_FONT, fontWeight: popPreset ? popPreset.fontWeight : 900, fontSize: popPreset ? popPreset.fontSize : 78, lineHeight: popPreset ? popPreset.lineHeight : 1.08,
       color: pal.fill, WebkitTextStroke: '14px #0f172a', paintOrder: 'stroke fill',
       filter: 'drop-shadow(6px 7px 0 #0f172a)', letterSpacing: '0.02em',
     }}>{fx.text}</div>
     {fx.subtext && <div style={{
-      marginTop: 6, fontFamily: VIETNAMESE_DISPLAY_FONT, fontWeight: 800, fontSize: 36,
+      marginTop: 6, fontFamily: popPreset ? popPreset.fontFamily : VIETNAMESE_DISPLAY_FONT, fontWeight: popPreset?.subFontWeight ?? 800, fontSize: popPreset?.subFontSize ?? 36,
       color: pal.sub, WebkitTextStroke: '8px #0f172a', paintOrder: 'stroke fill',
       filter: 'drop-shadow(4px 4px 0 #0f172a)',
     }}>{fx.subtext}</div>}

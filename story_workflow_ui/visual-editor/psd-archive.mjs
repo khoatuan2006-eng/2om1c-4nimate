@@ -14,7 +14,7 @@ import {loadTranslations} from './semantic-catalog.mjs';
 const execFileAsync=promisify(execFile);
 
 let localArchiveDir='';
-try{({defaultLocalArchiveDir:localArchiveDir}=await import('./psd-archive.local.mjs'));}catch{}
+try{({defaultLocalArchiveDir:localArchiveDir}=await import(/* @vite-ignore */ new URL('./psd-archive.local'+'.mjs',import.meta.url).href));}catch{}
 
 export const defaultArchiveRoot=()=>resolve(process.env.PSD_ARCHIVE_DIR??(localArchiveDir||resolve(import.meta.dirname,'data/psd-archive')));
 export const defaultArchiveDbPath=()=>resolve(process.env.PSD_ARCHIVE_DB??resolve(process.env.EDITOR_DATA_DIR??resolve(import.meta.dirname,'data'),'psd-archive.sqlite'));

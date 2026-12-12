@@ -86,11 +86,13 @@ const setup=(name='ep01')=>{
   writeFileSync(join(paths.seriesDir,'source.txt'),SOURCE);
   return {root,paths,args:(flags,multi={})=>({flags:{series:'demo-series',episode:name,root,...flags},getAll:key=>multi[key]??[]})};
 };
+// Keep Unicode pipeline logs in memory. Raw stdout can corrupt node:test IPC on Node 22 (#65934).
 const quiet=()=>{const lines=[];return {log:m=>lines.push(String(m)),lines};};
 
 test('stage 1 splits the source, checks it verbatim, writes a review and only opens the gate on --approve',async()=>{
   const {paths,args}=setup(),out=quiet();
-  await stage1.main(args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}));
+  await stage1.main(args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}),out);
+  assert.match(out.lines[0],/nguyên văn 6\/6 đoạn đạt/);
   const sb=readJson(paths.storyBeats);
   assert.equal(sb.scenes.length,2);assert.equal(sb.scenes[0].beats.length,3);
   assert.deepEqual(sb.scenes[1].sourceParas,[4,5,6]);
@@ -103,7 +105,7 @@ test('stage 1 splits the source, checks it verbatim, writes a review and only op
   const review=readFileSync(paths.beatsReview,'utf8');
   assert.match(review,/Nguyên văn: ĐẠT — 6\/6 đoạn/);assert.match(review,/CHƯA DUYỆT/);assert.match(review,/Kurama/);
   assert.match(readFileSync(paths.storyBeats,'utf8'),/"sourceParas": \[1, 2, 3\]/,'number arrays stay on one line');
-  await assert.rejects(()=>stage1.main(args({source:'source.txt'})),/đã tồn tại/,'never silently overwrites a reviewed beat map');
+  await assert.rejects(()=>stage1.main(args({source:'source.txt'}),out),/đã tồn tại/,'never silently overwrites a reviewed beat map');
   assert.throws(()=>stage1.requireApprovedBeats(paths),/chưa được duyệt/);
   await stage1.main(args({approve:true}),out);
   assert.equal(readJson(paths.storyBeats).review.status,'approved');
@@ -135,9 +137,9 @@ test('stage 2 builds a casting board from the catalog, requires a decision for n
   const studio=await startFakeStudio();
   try{
     const ctx=setup('ep01'),out=quiet();
-    await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}));
+    await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}),out);
     await assert.rejects(()=>stage2.main(ctx.args({}),{client:studio.client,log:out.log}),/chưa được duyệt/,'stage 2 refuses an unapproved beat map');
-    await stage1.main(ctx.args({approve:true}));
+    await stage1.main(ctx.args({approve:true}),out);
     const first=await stage2.main(ctx.args({'add-location':'forest:Lối nhỏ rừng đêm'},{'add-location':['forest:Lối nhỏ rừng đêm']}),{client:studio.client,log:out.log});
     assert.ok(first.draft.entities.characters.kurama,'speaker hint created a new character entry');
     assert.equal(first.draft.entities.characters.naruto.status,'new');
@@ -162,7 +164,7 @@ test('stage 2 builds a casting board from the catalog, requires a decision for n
     // Episode 2 of the same series: Naruto/Kurama are inherited, nothing needs a decision, no catalog guesses are made.
     const ep2=setup('ep02');
     writeFileSync(join(ep2.paths.seriesDir,'source.txt'),SOURCE);writeJson(ep2.paths.seriesCasting,series);
-    await stage1.main(ep2.args({source:'source.txt','max-paras':'1',scenes:'1-6'}));await stage1.main(ep2.args({approve:true}));
+    await stage1.main(ep2.args({source:'source.txt','max-paras':'1',scenes:'1-6'}),out);await stage1.main(ep2.args({approve:true}),out);
     const second=await stage2.main(ep2.args({'no-images':true}),{client:studio.client,log:out.log});
     assert.equal(second.draft.entities.characters.naruto.status,'inherited');
     assert.equal(second.draft.entities.characters.naruto.asset,'film/naruto');
@@ -209,7 +211,7 @@ test('stage 2 preserves a prop speaker binding without casting a duplicate chara
 
 test('stage 3 writes a timing-lock with exact frames, retries transient TTS errors, and re-runs only changed beats',async()=>{
   const ctx=setup('ep01'),out=quiet();
-  await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}));await stage1.main(ctx.args({approve:true}));
+  await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}),out);await stage1.main(ctx.args({approve:true}),out);
   const calls=[];let flaky=0;
   const prepareAudio=async(text)=>{
     calls.push(text);
@@ -263,7 +265,7 @@ test('stage 3 withRetry: back-off on quota, gives up on permanent errors',async(
 async function readyEpisode(){
   const studio=await startFakeStudio();
   const ctx=setup('ep01'),out=quiet();
-  await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}));await stage1.main(ctx.args({approve:true}));
+  await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}),out);await stage1.main(ctx.args({approve:true}),out);
   await stage2.main(ctx.args({'no-images':true},{'add-location':['forest:Lối nhỏ rừng đêm'],'set-character':[]}),{client:studio.client,log:out.log});
   await stage2.main(ctx.args({lock:true,'no-images':true},{'set-character':['naruto=film/naruto:detailed','kurama=film/kurama'],'set-location':['forest=film/forest'],'add-location':['forest:Lối nhỏ rừng đêm']}),{client:studio.client,log:out.log});
   const media=join(ctx.root,'media');mkdirSync(join(media,'audio'),{recursive:true});
@@ -310,12 +312,20 @@ test('stage 4 composes a plan from direction + locks, runs Auto-Guard, compiles 
     assert.equal(results[0].stats.longestCutFrames<=195,true);
 
     // The composed plan compiles through the real compiler using the lock only (no TTS function is even passed).
-    const scene=await buildScene(plan,{catalog,prepareSelections:prepare,mediaDirectory:media,prepareAudio:async()=>{throw Error('TTS must not run');}});
+    const scene=await buildScene(plan,{catalog,prepareSelections:prepare,mediaDirectory:media,includeStageIR:true,prepareAudio:async()=>{throw Error('TTS must not run');}});
     assert.equal(scene.timingMode,'timing-lock');
     assert.equal(scene.source.cues.length,3);
     assert.equal(scene.source.duration,Object.values(readJson(ctx.paths.timingLock).beats).filter(b=>b.scene==='S01').reduce((n,b)=>n+b.frames,0));
     assert.ok(scene.source.effects.some(e=>e.kind==='eyeCut'));assert.ok(scene.authoringOps>0);
     assert.ok(scene.source.polish.some(p=>p.kind==='contactShadow'),'ambient polish arrives for free with the real registry');
+    const [stageResult]=await stage4.main(ctx.args({scene:'S01','stage-ir':true}),{log:out.log,client:{
+      async json(path,{body}){
+        assert.equal(path,'/api/scene-plans/preview');
+        assert.deepEqual(body,{plan,probe:true,stageIR:true});
+        return {stageIR:scene.stageIR};
+      },
+    }});
+    assert.deepEqual(readJson(stageResult.stageIRFile),JSON.parse(JSON.stringify(scene.stageIR)));
 
     // Tier-1 board + apply go through Studio's existing HTTP API.
     await stage4.main(ctx.args({scene:'S01',tier1:true}),{client:studio.client,log:out.log});
@@ -596,8 +606,8 @@ test('stage 5 report carries an independent-reviewer checklist per scene',()=>{
 
 test('TTS speed 1.25x default: stage 3 passes speed and invalidates reuse on speed change, timing-resolver & scene-plan accept speed',async()=>{
   const ctx=setup('ep01'),out=quiet();
-  await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}));
-  await stage1.main(ctx.args({approve:true}));
+  await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}),out);
+  await stage1.main(ctx.args({approve:true}),out);
   const seenSpeeds=[];
   const prepareAudio=async(text,{voiceId,speed})=>{
     seenSpeeds.push(speed);
@@ -744,8 +754,8 @@ test('stage 4 --prepare sets up stage 3, projectId, briefs & smart scaffolds, --
   const studio=await startFakeStudio({scenes});
   const ctx=setup('ep07'),out=quiet();
   try{
-    await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}));
-    await stage1.main(ctx.args({approve:true}));
+    await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}),out);
+    await stage1.main(ctx.args({approve:true}),out);
     await stage2.main(ctx.args({'no-images':true}),{client:studio.client,log:out.log});
     // Set both characters cleanly via draft then --lock
     const draft=readJson(ctx.paths.castingDraft);
@@ -862,8 +872,8 @@ test('Phase 1.1 series-bible decouples propKeywords, audioPolicy, forbiddenSfx a
 
 test('Phase 1.2 Stage 3.5 silent storyboard scaffolds, validates B8, injects into brief, and integrates with stage4',async()=>{
   const ctx=setup('ep01'),out=quiet();
-  await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}));
-  await stage1.main(ctx.args({approve:true}));
+  await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}),out);
+  await stage1.main(ctx.args({approve:true}),out);
   writeJson(ctx.paths.castingLock,{
     cast:{naruto:{asset:'film/naruto',name:'Naruto',faceStyle:'detailed',posePalette:{'站立':'đứng'},facePalette:{'认真':'nghiêm túc'}}},
     locations:{forest:{asset:'film/forest',assetName:'Lối nhỏ rừng đêm'}},
@@ -937,8 +947,8 @@ test('Phase 1.3 Stage 5 emits review-packet, validates independent review (A4), 
   const studio=await startFakeStudio({scenes});
   const ctx=setup('ep01'),out=quiet();
   try{
-    await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}));
-    await stage1.main(ctx.args({approve:true}));
+    await stage1.main(ctx.args({source:'source.txt','max-paras':'1',scenes:'1-3,4-6'}),out);
+    await stage1.main(ctx.args({approve:true}),out);
     writeJson(ctx.paths.castingLock,{cast:{naruto:{asset:'film/naruto',name:'Naruto',faceStyle:'detailed',posePalette:{'站立':'đứng'},facePalette:{'认真':'nghiêm túc'}}},locations:{forest:{asset:'film/forest',assetName:'Rừng'}},props:{}});
     await stage3.main(ctx.args({speed:'1.5'}),{prepareAudio:async()=>({publicPath:'audio/a.mp3',sha256:'c'.repeat(64),durationSec:1.5}),log:out.log});
     await stage4.main(ctx.args({init:'S01'}),{log:out.log});

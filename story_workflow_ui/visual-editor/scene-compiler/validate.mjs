@@ -1,6 +1,5 @@
 // Declarative scene-plan schema validation.
 import { TIMING_MODES, MAX_PAUSE_FRAMES } from '../timing-resolver.mjs';
-import { ANCHOR_POINTS } from '../pose-anchors.mjs';
 import { SWARM_AIMED, SWARM_MODES } from '../bug-swarm.mjs';
 import {
   AURA_NAMES, AURA_STYLES, LINE_NAMES, FLASH_NAMES, MOOD_NAMES, PARTICLE_NAMES, IMPACT_NAMES, SFX_STYLE_NAMES,
@@ -12,16 +11,21 @@ import {
   SIGNATURE_FX_NAMES,
 } from '../fx-presets.mjs';
 import {
-  PLAN_VERSION, MOTION_PRESETS, PROP_MOTION_PRESETS, BACKDROP_NAMES, ACTION_MARK_NAMES,
+  MOTION_PRESETS, PROP_MOTION_PRESETS, BACKDROP_NAMES, ACTION_MARK_NAMES,
   MANGA_PANEL_SIDES, MANGA_PANEL_ENTERS, POP_TEXT_COLORS, LOTTIE_FX_NAMES, DEFAULT_STAGE,
 } from './constants.mjs';
 import { parseCamera } from './camera.mjs';
+import { validateAttach } from './attachment.mjs';
+import { expandBeatCuts } from './beats.mjs';
+import { migrateScenePlan } from './migrations.mjs';
+import { actorMotionSpec, motionChainSpans } from './motions.mjs';
+import { depthPlacementOn, validStageDepth } from './placement.mjs';
 import { didYouMean } from '../ontology/index.mjs';
 
 /** Allowed keys per plan node — shared by the validator and the director output JSON Schema. */
 export const SPEECH_KEYS = Object.freeze(['who', 'prop', 'text', 'fromQuote', 'variant', 'title', 'color', 'maxChars', 'chunks', 'side', 'highlightWords']);
-export const ACTOR_KEYS = Object.freeze(['who', 'pose', 'face', 'at', 'depth', 'flip', 'look', 'faceTo', 'aura', 'trail', 'motion', 'enter', 'exit', 'height', 'scale', 'framing', 'yOffset', 'speaking', 'emote', 'actionMark', 'silhouette', 'rotate', 'ambientGrade', 'contactShadow', 'idle', 'posePop', 'faceSteps', 'enterSfx', 'clipBottom', 'behindProp']);
-export const PROP_KEYS = Object.freeze(['id', 'prop', 'item', 'at', 'y', 'height', 'flip', 'enter', 'exit', 'z', 'motion', 'trail', 'attach', 'depth', 'ambientGrade', 'contactShadow']);
+export const ACTOR_KEYS = Object.freeze(['who', 'pose', 'face', 'at', 'depth', 'stageDepth', 'flip', 'look', 'faceTo', 'aura', 'trail', 'motion', 'path', 'enter', 'exit', 'height', 'scale', 'framing', 'yOffset', 'speaking', 'emote', 'actionMark', 'silhouette', 'rotate', 'ambientGrade', 'contactShadow', 'idle', 'posePop', 'faceSteps', 'enterSfx', 'clipBottom', 'behindProp']);
+export const PROP_KEYS = Object.freeze(['id', 'prop', 'item', 'at', 'y', 'height', 'flip', 'enter', 'exit', 'z', 'motion', 'path', 'trail', 'attach', 'depth', 'ambientGrade', 'contactShadow', 'wound']);
 export const BEAT_KEYS = Object.freeze(['id', 'quote', 'frames', 'shot', 'framing', 'angle', 'speaker', 'speech', 'action', 'before', 'after', 'location', 'actors', 'props', 'clips', 'panel', 'fx', 'shake', 'cameraShake', 'lines', 'backdrop', 'hitstop', 'popText', 'lottieFx', 'mangaPanels', 'flash', 'mood', 'particles', 'impact', 'lightning', 'sfxText', 'signatureFx', 'camera', 'cuts', 'sfx', 'cutTransition', 'filmBurn', 'halftone', 'letterbox', 'portalGlow', 'swarm', 'dof', 'impactFrame', 'lighting', 'splitPanel', 'titleCard', 'slashWave', 'beatPulse', 'beatPunch', 'highlightColor', 'focus', 'focusProp', 'solo', 'leave', 'leaveProps', 'ambientGrade', 'contactShadow', 'foreground', 'eyeCut', 'reactionCorner', 'focusRack', 'pauseBefore', 'pauseAfter']);
 export const CUT_KEYS = Object.freeze(['ratio', 'shot', 'framing', 'angle', 'speaker', 'speech', 'location', 'camera', 'cameraShake', 'lines', 'backdrop', 'hitstop', 'popText', 'lottieFx', 'mangaPanels', 'flash', 'mood', 'particles', 'impact', 'lightning', 'sfxText', 'signatureFx', 'shake', 'actors', 'props', 'clips', 'panel', 'fx', 'sfx', 'cutTransition', 'filmBurn', 'halftone', 'letterbox', 'portalGlow', 'swarm', 'dof', 'impactFrame', 'lighting', 'splitPanel', 'titleCard', 'slashWave', 'beatPulse', 'beatPunch', 'focus', 'focusProp', 'solo', 'leave', 'leaveProps', 'ambientGrade', 'contactShadow', 'foreground', 'eyeCut', 'reactionCorner', 'focusRack']);
 
@@ -61,9 +65,10 @@ function structuredError(e, path, container) {
 /** Collect-all validation: every independent section is checked; returns structured errors (never throws on bad input). */
 export function validatePlanAll(plan) {
   collector = [];
-  try { validatePlan(plan); } catch (e) { collector.push(structuredError(e, 'plan', plan)); }
+  let warnings = [];
+  try { ({ warnings } = prepareScenePlan(plan)); } catch (e) { collector.push(structuredError(e, 'plan', plan)); }
   finally { var errors = collector; collector = null; }
-  return { ok: errors.length === 0, errors };
+  return { ok: errors.length === 0, errors, ...(warnings.length ? { warnings } : {}) };
 }
 
 function validateActorPolish(a, where) {
@@ -89,7 +94,51 @@ function validateActorPolish(a, where) {
   }
 }
 
-function validateActorsAndFx(container, plan, where) {
+function validateWalkMotion(spec, type, where) {
+  if (spec?.toX !== undefined && (!type.startsWith('walk-in-') || !Number.isFinite(spec.toX) || spec.toX < -600 || spec.toX > 2520)) fail(where + '.toX cần là đích đi bộ trong [-600, 2520]');
+  if (spec?.fromYOffset !== undefined && (!Number.isFinite(spec.toX) || !Number.isFinite(spec.fromYOffset) || spec.fromYOffset < -300 || spec.fromYOffset > 450)) fail(where + '.fromYOffset cần trong [-300, 450] và dùng cùng toX');
+}
+
+function validateMotionChain(chain, cutFrames, where) {
+  if (!chain.length) fail(where + ' cần ít nhất 1 bước');
+  for (const [i, step] of chain.entries()) {
+    const location = `${where}[${i}]`;
+    const spec = actorMotionSpec(step);
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) fail(location + ': bước motion không hợp lệ');
+    if (spec.type !== 'stop' && !MOTION_PRESETS.includes(spec.type)) fail(`${location}: type "${spec.type ?? ''}" không hợp lệ`);
+    if (spec.at !== undefined && (!Number.isInteger(spec.at) || spec.at < 0)) fail(location + ': at phải là số nguyên không âm');
+    if (spec.frames !== undefined && (!Number.isInteger(spec.frames) || spec.frames < 1)) fail(location + ': frames phải là số nguyên dương');
+    if (spec.toDepth !== undefined) fail(location + ': toDepth dùng với motion đi bộ đơn hoặc dùng path.depth');
+    validateWalkMotion(spec, spec.type, location);
+  }
+  let end = 0;
+  for (const [i, span] of motionChainSpans(chain, cutFrames).entries()) {
+    const location = `${where}[${i}]`;
+    if (span.from < end) fail(`${location}: thời gian chồng lên bước trước (frame ${span.from} < ${end})`);
+    if (cutFrames !== undefined && span.to > cutFrames) fail(`${location}: bước kết thúc ở frame ${span.to}, vượt ${cutFrames} frame của cut`);
+    end = span.to;
+  }
+}
+
+function validatePath(subject, cutFrames, where, allowDepth = false) {
+  const { path } = subject;
+  if (subject.motion !== undefined) fail(where + ': path không dùng cùng motion');
+  if (!Array.isArray(path) || path.length < 2) fail(where + ': path cần ít nhất 2 điểm {x, y, at}');
+  let previous = -1;
+  for (const [i, point] of path.entries()) {
+    const at = `${where}.path[${i}]`;
+    if (!point || typeof point !== 'object' || Array.isArray(point)) fail(at + ' phải là {x, y, at}');
+    keys(point, allowDepth ? ['x', 'y', 'at', 'depth'] : ['x', 'y', 'at'], at);
+    if (point.depth !== undefined && !validStageDepth(point.depth)) fail(at + ': depth cần là số trong [0, 1]');
+    const coords = point.depth !== undefined && point.y === undefined ? [point.x] : [point.x, point.y];
+    if (!coords.every(v => Number.isFinite(v) && Math.abs(v) <= 100000)) fail(at + ': x và y cần là tọa độ sân khấu hợp lệ');
+    if (!Number.isInteger(point.at) || point.at < 0 || point.at <= previous) fail(at + ': at cần là frame nguyên không âm và tăng dần');
+    if (cutFrames !== undefined && point.at >= cutFrames) fail(`${at}: at ${point.at} vượt phạm vi 0–${cutFrames - 1} của cut`);
+    previous = point.at;
+  }
+}
+
+function validateActorsAndFx(container, plan, where, cutFrames) {
   if (container.angle !== undefined && !CAMERA_ANGLE_NAMES.includes(container.angle)) fail(where + ': angle phải thuộc ' + CAMERA_ANGLE_NAMES.join('/'));
   if (container.signatureFx && typeof container.signatureFx === 'object' && container.signatureFx.who !== undefined && !(container.signatureFx.who in plan.cast)) {
     fail(where + ': signatureFx.who "' + container.signatureFx.who + '" không có trong cast');
@@ -175,9 +224,18 @@ function validateActorsAndFx(container, plan, where) {
         if (a.trail.step !== undefined && (!Number.isInteger(a.trail.step) || a.trail.step < 1 || a.trail.step > 6)) fail(where + ': trail.step 1–6');
       } else fail(where + ': trail không hợp lệ');
     }
-    if (a.motion !== undefined) {
-      const mt = typeof a.motion === 'string' ? a.motion : a.motion?.type;
+    const depthPlacement = depthPlacementOn(plan);
+    if (a.stageDepth !== undefined && (!depthPlacement || !validStageDepth(a.stageDepth))) fail(where + ': actor.stageDepth cần stage.placement "depth" và giá trị trong [0, 1]');
+    if (a.path !== undefined) validatePath(a, cutFrames, `${where}: actor "${a.who}"`, depthPlacement);
+    if (Array.isArray(a.motion)) {
+      validateMotionChain(a.motion, cutFrames, `${where}: actor "${a.who}".motion`);
+    } else if (a.motion !== undefined) {
+      const mt = actorMotionSpec(a.motion)?.type;
       if (!MOTION_PRESETS.includes(mt)) fail(where + ': motion phải thuộc ' + MOTION_PRESETS.join('/'));
+      validateWalkMotion(a.motion, mt, where + ': motion');
+      if (a.motion?.toDepth !== undefined && (!depthPlacement || !mt.startsWith('walk-in-') || !validStageDepth(a.motion.toDepth))) {
+        fail(where + ': motion.toDepth cần stage.placement "depth", preset đi bộ và giá trị trong [0, 1]');
+      }
     }
     if (typeof a.at === 'string' && a.at !== 'keep' && !(a.at in DEFAULT_STAGE.slots) || a.at !== undefined && typeof a.at !== 'string' && !Number.isFinite(a.at)) fail(where + ': at không hợp lệ');
     if (a.depth !== undefined && !(a.depth in DEFAULT_STAGE.depth)) fail(where + ': depth near/mid/far');
@@ -188,15 +246,11 @@ function validateActorsAndFx(container, plan, where) {
   for (const p of container.props ?? []) {
     keys(p, PROP_KEYS, 'prop');
     if (!p.prop) fail(where + ': prop thiếu tên prop');
-    if (p.attach !== undefined) {
-      if (!p.attach || typeof p.attach !== 'object' || Array.isArray(p.attach)) fail(where + ': prop.attach phải là {who, point}');
-      keys(p.attach, ['who', 'point', 'dx', 'dy', 'pivot'], where + '.prop.attach');
-      if (!(p.attach.who in plan.cast)) fail(where + ': prop.attach.who "' + p.attach.who + '" không có trong cast');
-      if (!ANCHOR_POINTS.includes(p.attach.point)) fail(where + ': prop.attach.point phải thuộc ' + ANCHOR_POINTS.join('/'));
-      for (const k of ['dx', 'dy']) if (p.attach[k] !== undefined && (!Number.isFinite(p.attach[k]) || Math.abs(p.attach[k]) > 600)) fail(where + ': prop.attach.' + k + ' cần trong [-600, 600]');
-      if (p.attach.pivot !== undefined && !['center', 'bottom'].includes(p.attach.pivot)) fail(where + ': prop.attach.pivot center|bottom');
-      if (p.at !== undefined || p.y !== undefined) fail(where + ': prop có attach thì bỏ at/y (vị trí lấy từ điểm neo)');
-      if (p.motion !== undefined) fail(where + ': prop có attach không dùng motion');
+    if (p.attach !== undefined) validateAttach(p, plan, where, { fail, keys });
+    if (p.wound !== undefined && (typeof p.wound !== 'boolean' || (p.wound && !p.attach?.who))) fail(where + ': prop.wound cần giá trị boolean và phải gắn vào nhân vật khi bật');
+    if (p.path !== undefined) {
+      if (p.enter === 'drop-in') fail(where + ': prop.path không dùng cùng enter drop-in');
+      validatePath(p, cutFrames, `${where}: prop "${p.id ?? p.prop}"`);
     }
     if (typeof p.at === 'string' && !(p.at in DEFAULT_STAGE.slots) || p.at !== undefined && typeof p.at !== 'string' && !Number.isFinite(p.at)) fail(where + ': prop.at không hợp lệ');
     if (p.enter !== undefined && !['pop-in', 'fade-in', 'drop-in'].includes(p.enter)) fail(where + ': prop.enter phải là pop-in|fade-in|drop-in');
@@ -574,18 +628,47 @@ function validateVisualFx(container, where) {
   }
 }
 
-export function validatePlan(plan) {
-  if (!plan || typeof plan !== 'object' || Array.isArray(plan) || plan.version !== PLAN_VERSION) fail('cần version ' + PLAN_VERSION);
-  section('plan', plan, () => keys(plan, ['version', 'id', 'title', 'location', 'cast', 'transitions', 'timing', 'camera', 'bgm', 'ambience', 'ambientGrade', 'captionStyle', 'hideSubtitles', 'persistStage', 'flatCamera', 'lockedStage', 'beats'], 'kế hoạch'));
+export function validatePlan(input) {
+  prepareScenePlan(input);
+  return input;
+}
+
+export function prepareScenePlan(input) {
+  const migrated = migrateScenePlan(input);
+  const { plan } = migrated;
+  const captionKeys = input.version === 1 ? ['captionStyle', 'hideSubtitles'] : ['captions', 'captionStyle', 'hideSubtitles'];
+  section('plan', input, () => keys(input, ['version', 'id', 'title', 'location', 'cast', 'transitions', 'timing', 'camera', 'bgm', 'ambience', 'ambientGrade', ...captionKeys, 'persistStage', 'flatCamera', 'lockedStage', 'stageContinuity', 'stage', 'beats'], 'kế hoạch'));
+  section('plan.stage', plan.stage, () => {
+    if (plan.stage === undefined) return;
+    if (!plan.stage || typeof plan.stage !== 'object' || Array.isArray(plan.stage)) fail('stage phải là object');
+    keys(plan.stage, ['placement', 'continuity', 'layout', 'camera'], 'stage');
+    if (plan.stage.placement === undefined && plan.stage.continuity === undefined && plan.stage.layout === undefined && plan.stage.camera === undefined) {
+      fail('stage.placement phải là "depth"');
+    }
+    if (plan.stage.placement !== undefined && plan.stage.placement !== 'depth') fail('stage.placement phải là "depth"');
+    if (plan.stage.continuity !== undefined && plan.stage.continuity !== 'episode') fail('stage.continuity phải là "episode"');
+    if (plan.stage.layout !== undefined && plan.stage.layout !== 'solve') fail('stage.layout phải là "solve"');
+    if (plan.stage.camera !== undefined && plan.stage.camera !== 'grammar') fail('stage.camera phải là "grammar"');
+  });
+  section('plan', input, () => {
+    if (plan.captions === undefined) return;
+    if (!plan.captions || typeof plan.captions !== 'object' || Array.isArray(plan.captions)) fail('captions cần {style, hidden}');
+    keys(plan.captions, ['style', 'hidden'], 'captions');
+    if (plan.captions.style !== undefined && !CAPTION_STYLE_NAMES.includes(plan.captions.style)) {
+      fail((input.captionStyle !== undefined ? 'captionStyle' : 'captions.style') + ' phải thuộc ' + CAPTION_STYLE_NAMES.join('/'));
+    }
+    if (plan.captions.hidden !== undefined && typeof plan.captions.hidden !== 'boolean') {
+      fail((input.hideSubtitles !== undefined ? 'hideSubtitles' : 'captions.hidden') + ' phải là boolean');
+    }
+  });
   section('plan', plan, () => {
   const planGradeError = ambientGradeError(plan.ambientGrade);
   if (planGradeError) fail(planGradeError);
   if (!id.test(plan.id ?? '')) fail('id không hợp lệ');
-  if (plan.hideSubtitles !== undefined && typeof plan.hideSubtitles !== 'boolean') fail('hideSubtitles phải là boolean');
   if (plan.persistStage !== undefined && typeof plan.persistStage !== 'boolean') fail('persistStage phải là boolean');
   if (plan.lockedStage !== undefined && typeof plan.lockedStage !== 'boolean') fail('lockedStage phải là boolean');
+  if (plan.stageContinuity !== undefined && (typeof plan.stageContinuity !== 'boolean' || (plan.stageContinuity && (!plan.lockedStage || !plan.persistStage)))) fail('stageContinuity cần lockedStage và persistStage');
   if (plan.flatCamera !== undefined && typeof plan.flatCamera !== 'boolean') fail('flatCamera phải là boolean');
-  if (plan.captionStyle !== undefined && !CAPTION_STYLE_NAMES.includes(plan.captionStyle)) fail('captionStyle phải thuộc ' + CAPTION_STYLE_NAMES.join('/'));
   });
   section('plan.location', plan, () => { if (!plan.location?.asset) fail('thiếu location.asset'); keys(plan.location, ['asset', 'item'], 'location'); });
   section('plan.timing', plan, () => { if (plan.timing !== undefined) {
@@ -658,27 +741,30 @@ export function validatePlan(plan) {
     });
     section(bp, beat, () => validateVisualFx(beat, 'beat ' + beat.id));
     section(bp, beat, () => parseCamera(beat.camera, 'beat ' + beat.id));
-    section(bp, beat, () => validateActorsAndFx(beat, plan, 'beat ' + beat.id));
+    const beatFrames = Number.isInteger(beat.frames) && beat.frames >= 6 ? beat.frames : undefined;
+    section(bp, beat, () => validateActorsAndFx(beat, plan, 'beat ' + beat.id, beatFrames));
     section(bp, beat, () => validateCutPolish(beat, plan, 'beat ' + beat.id));
     section(bp, beat, () => { for (const pk of ['pauseBefore', 'pauseAfter']) if (beat[pk] !== undefined && (!Number.isInteger(beat[pk]) || beat[pk] < 0 || beat[pk] > MAX_PAUSE_FRAMES)) fail('beat ' + beat.id + ': ' + pk + ' cần số nguyên 0–' + MAX_PAUSE_FRAMES);
     });
     if (beat.cuts !== undefined) {
       if (!Array.isArray(beat.cuts) || !beat.cuts.length || beat.cuts.length > 8) fail('beat ' + beat.id + ': cuts cần 1–8 nhịp hình');
+      const validRatios = beat.cuts.every(cut => cut && (cut.ratio === undefined || cut.ratio === 'auto' || (Number.isFinite(cut.ratio) && cut.ratio > 0)));
+      const cutTimings = beatFrames !== undefined && validRatios ? expandBeatCuts(beat) : undefined;
       beat.cuts.forEach((cut, ci) => {
         const where = `beat ${beat.id}.cuts[${ci}]`, cp = `${bp}.cuts[${ci}]`;
         section(cp, cut, () => {
         keys(cut, CUT_KEYS, 'cut');
         if (cut.framing !== undefined && !['full', 'bust', 'portrait'].includes(cut.framing)) fail(where + ': framing phải là full, bust hoặc portrait');
-        if (cut.ratio !== undefined && (!Number.isFinite(cut.ratio) || cut.ratio <= 0)) fail(where + ': ratio phải > 0');
+        if (cut.ratio !== undefined && cut.ratio !== 'auto' && (!Number.isFinite(cut.ratio) || cut.ratio <= 0)) fail(where + ': ratio phải > 0 hoặc "auto"');
         if (cut.shot !== undefined && !(cut.shot in DEFAULT_STAGE.shots)) fail(where + ': shot ' + Object.keys(DEFAULT_STAGE.shots).join('/'));
         if (cut.location !== undefined) { if (!cut.location?.asset) fail(where + ': location thiếu asset'); keys(cut.location, ['asset', 'item'], where + '.location'); }
         });
         section(cp, cut, () => validateVisualFx(cut, where));
         section(cp, cut, () => parseCamera(cut.camera, where));
-        section(cp, cut, () => validateActorsAndFx(cut, plan, where));
+        section(cp, cut, () => validateActorsAndFx(cut, plan, where, cutTimings?.[ci].frames));
         section(cp, cut, () => validateCutPolish(cut, plan, where));
       });
     }
   }
-  return plan;
+  return migrated;
 }

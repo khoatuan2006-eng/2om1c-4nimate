@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readdir,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {generateCueAudio} from '../backend/services/tts.service.mjs';
-import {dispatchTtsGeneration} from '../backend/services/tts-providers.service.mjs';
+import {ttsService,ttsProviders} from './private-services.mjs';
 import {removeTestFolder} from './test-runtime.mjs';
+// These tests exercise the private TTS services themselves (backend/services/, outside git): skipped on a clean checkout.
+const services=await Promise.all([ttsService(),ttsProviders()]).catch(error=>{if(error.code==='PRIVATE_SERVICE_MISSING')return null;throw error;});
+const skip=services?false:'private TTS services are not on this machine';
+const [{generateCueAudio},{dispatchTtsGeneration}]=services??[{},{}];
 const cue={cueId:'abort-fixture',sceneId:'fixture',text:'Dòng kiểm thử dừng audio.',voiceId:'voice.capcut.mai.v1'};
-test('shutdown abort reaches the selected provider and no partial audio is published',async()=>{
+test('shutdown abort reaches the selected provider and no partial audio is published',{skip},async()=>{
  const folder=await mkdtemp(join(tmpdir(),'doyin-editor-test-')),controller=new AbortController();let started,providerAborted=false;
  const begun=new Promise(ok=>started=ok);
  try{
@@ -18,7 +21,7 @@ test('shutdown abort reaches the selected provider and no partial audio is publi
   assert.equal(providerAborted,true);assert.deepEqual(await readdir(join(folder,'generated','audio')),[]);
  }finally{await removeTestFolder(folder);}
 });
-test('an already stopped request never dispatches; cancellation preserves explicit provider choice',async()=>{
+test('an already stopped request never dispatches; cancellation preserves explicit provider choice',{skip},async()=>{
  const controller=new AbortController();controller.abort();let calls=0;
  await assert.rejects(()=>generateCueAudio(cue,{signal:controller.signal,dispatch:()=>{calls++;}}),error=>error.name==='AbortError');assert.equal(calls,0);
  const signal=new AbortController().signal;

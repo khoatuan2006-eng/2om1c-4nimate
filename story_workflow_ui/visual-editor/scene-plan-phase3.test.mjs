@@ -145,13 +145,34 @@ test('Detach Guard protects manual UI edits from scene-plan overwrite and HTTP A
     assert.equal(prev.json.notForReview,true);
     assert.equal(prev.json.frames.length,1);
     assert(prev.json.frames[0].pngBase64.length>100);
+    const warmPreview=await post('/api/scene-plans/preview',{plan,frames:[10],incremental:true});
+    assert.equal(warmPreview.status,200);
+    assert.deepEqual(warmPreview.json.incremental,{compiledCuts:0,reusedCuts:1,renderedFrames:0,reusedFrames:1});
+    assert.deepEqual(warmPreview.json.frames,prev.json.frames);
     assert.equal(store.get(project.id).scenes.length,0,'preview never writes to SQLite');
+    const probe=await post('/api/scene-plans/preview',{plan,probe:true});
+    const irProbe=await post('/api/scene-plans/preview',{plan,probe:true,stageIR:true});
+    assert.equal(irProbe.status,200);
+    const {stageIR,...sameProbe}=irProbe.json;
+    assert.deepEqual(sameProbe,probe.json,'requesting Stage IR only adds the sidecar payload');
+    assert.deepEqual(stageIR.cuts.map(c=>[c.beatId,c.actors[0].who,c.actors[0].x]),[['b1','hero',960]]);
+    assert.equal(store.get(project.id).scenes.length,0,'Stage IR never writes to SQLite');
+    const inspect=await post('/api/scene-plans/preview',{plan,passOptions:{onlyCut:'b1.1',dumpAfter:'camera',timePasses:true}});
+    assert.equal(inspect.status,200);
+    assert.equal(inspect.json.tier,'compiler-inspection');
+    assert.equal(inspect.json.frames,undefined);
+    assert.match(inspect.json.migrationWarnings[0],/plan v1, đã nâng lên v2/);
+    assert.deepEqual(inspect.json.passReport.cuts[0].context.camSpan.b,stageIR.cuts[0].camera.b);
+    assert.equal(store.get(project.id).scenes.length,0,'pass inspection never writes to SQLite');
+    const invalidInspection=await post('/api/scene-plans/apply',{plan,projectId:project.id,passOptions:{timePasses:true}});
+    assert.equal(invalidInspection.status,400);
 
     // 2. Apply creates scene as plan-managed
-    const created=await post('/api/scene-plans/apply',{projectId:project.id,revision:project.revision,plan});
+    const created=await post('/api/scene-plans/apply',{projectId:project.id,revision:project.revision,plan,incremental:true});
     assert.equal(created.status,201);
     assert.equal(created.json.created,true);
     assert.equal(created.json.planState.status,'plan-managed');
+    assert.deepEqual(created.json.incremental,{compiledCuts:0,reusedCuts:1});
 
     // 3. Re-compile while plan-managed succeeds
     const plan2={...plan,beats:[{...plan.beats[0],quote:'Nhật Thành đổi tư thế',actors:[{who:'hero',pose:'chống nạnh',face:'坏笑',at:'left'}]}]};

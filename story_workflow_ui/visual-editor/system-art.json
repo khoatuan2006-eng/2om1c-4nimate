@@ -1,0 +1,20 @@
+{
+  "fist": {
+    "src": "images/cast-623f6e863c92158b1156b22727258974062f58c38400d31e6bff73e598885c89.png",
+    "characterId": "film/psd-1761027148569",
+    "pose": "出拳",
+    "face": "生气"
+  },
+  "focus": {
+    "src": "images/cast-38dbb7332821f65238c19fff9a3125f4617559d73b745487421e8f68ff58d65b.png",
+    "characterId": "film/psd-1761027148569",
+    "pose": "抱胸",
+    "face": "皱眉"
+  },
+  "memory": {
+    "src": "images/cast-55bd7c244f40c084eccc90a9fa27412bc4368060ba6d1597c9b967dd8336328b.png",
+    "characterId": "film/psd-1761027148569",
+    "pose": "疑惑",
+    "face": "无表情"
+  }
+}

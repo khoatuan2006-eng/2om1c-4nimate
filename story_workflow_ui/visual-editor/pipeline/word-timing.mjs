@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { episodePaths, fail, readJson, runCli, writeJson } from './common.mjs';
+import { expandBeatCuts } from '../scene-compiler/beats.mjs';
 
 export const wordTimingsPath = paths => join(paths.episodeDir, 'word-timings.json');
 const norm = w => String(w ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -50,12 +51,15 @@ export function resolveWordAnchors(direction, wordTimings, timingLock) {
     } else if (beat.cutAtWords) { unresolved.push(`${where}: cutAtWords cần đúng số cut − 1 mốc`); delete beat.cutAtWords; }
     // anchors inside cuts
     const cuts = Array.isArray(beat.cuts) && beat.cuts.length ? beat.cuts : [beat];
-    const sum = cuts.reduce((s, c) => s + (c.ratio ?? 1), 0);
-    let acc = 0;
+    const expanded = beatFrames ? expandBeatCuts({ ...beat, frames: beatFrames }) : null;
+    const weights = cuts.map(c => (Number.isFinite(c.ratio) && c.ratio > 0 ? c.ratio : 1));
+    const sum = weights.reduce((s, w) => s + w, 0);
+    let acc = 0, cursor = 0;
     cuts.forEach((cut, ci) => {
-      const from = beatFrames ? Math.round((acc / sum) * beatFrames) : null;
-      acc += cut.ratio ?? 1;
-      const to = beatFrames ? Math.round((acc / sum) * beatFrames) : null;
+      const from = expanded ? cursor : (beatFrames ? Math.round((acc / sum) * beatFrames) : null);
+      const span = expanded ? expanded[ci].frames : null;
+      acc += weights[ci];
+      const to = expanded ? (cursor += span) : (beatFrames ? Math.round((acc / sum) * beatFrames) : null);
       const label = `${where}[${ci + 1}]`;
       const inCut = word => { const f = wordFrame(word); return f === null || from === null ? null : f - from; };
       const toRatio = (obj, key = 'atWord') => {

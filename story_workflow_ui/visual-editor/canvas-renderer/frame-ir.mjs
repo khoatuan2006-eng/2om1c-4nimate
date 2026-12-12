@@ -1,6 +1,7 @@
 // Pure ESM FrameIR compiler: resolves (scene, frame) into flat deterministic draw commands
 // using the exact geometry/timing helpers shared with Remotion (ZERO remotion imports).
 import { valueAt } from '../model.mjs';
+import { FRAME_IR_VERSION } from '../ir-versions.mjs';
 import { parallaxMatrix } from '../parallax.mjs';
 import { hierarchy, inverse, multiply, visibleInHierarchy, worldMatrix } from '../scene-graph.mjs';
 import { effectiveZ } from '../layer-order.mjs';
@@ -628,6 +629,7 @@ export function compileFrameIR(scene, frame, { fps = 30, skipWrapper = false } =
       pop,
       fadeOut,
       activeWordIdx,
+      ...(rawPanel.typography ? { typography: rawPanel.typography } : {}),
     };
   } else if (task?.screenText) {
     panel = {
@@ -644,7 +646,8 @@ export function compileFrameIR(scene, frame, { fps = 30, skipWrapper = false } =
   const cue = (scene?.subtitleCues ?? scene?.cues ?? []).find(c => frame >= c.from && frame < c.to) ?? null;
   let subtitle = null;
   if (cue) {
-    const subSegments = splitSubtitleSegments(cue.text ?? '', 84);
+    const isV2Sub = cue.typography === 'v2' || scene?.typography === 'v2';
+    const subSegments = isV2Sub ? [{ text: String(cue.text ?? '').trim() }] : splitSubtitleSegments(cue.text ?? '', 84);
     const chunks = subSegments.map(s => s.text);
     const cueDur = Math.max(1, (cue.to ?? 1) - (cue.from ?? 0));
     const cueProgress = Math.max(0, Math.min(0.999999, (frame - (cue.from ?? 0)) / cueDur));
@@ -659,6 +662,7 @@ export function compileFrameIR(scene, frame, { fps = 30, skipWrapper = false } =
         captionStyle,
         activeWord,
         highlightColor: cue.highlightColor ?? '#fde047',
+        ...(isV2Sub ? { typography: 'v2' } : {}),
       };
     }
   }
@@ -672,6 +676,7 @@ export function compileFrameIR(scene, frame, { fps = 30, skipWrapper = false } =
     : compileSceneWrapper(scene, frame, f => compileFrameIR(scene, f, { fps, skipWrapper: true }));
 
   return {
+    version: FRAME_IR_VERSION,
     width: CANVAS_WIDTH,
     height: CANVAS_HEIGHT,
     frame,

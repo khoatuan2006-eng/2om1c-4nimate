@@ -1,6 +1,7 @@
 // Pure Canvas2D FrameIR renderer (no Node/Remotion/DOM dependencies).
 // Runs identically on @napi-rs/canvas in Node and HTML5 <canvas>/OffscreenCanvas in browsers.
 import { sketchyRectPaths } from '../fx-presets.mjs';
+import { getTypographyPreset, panelTypographyRole, wrapVietnamese } from '../typography/index.mjs';
 import { drawExtendedOverlay } from './fx-draw.mjs';
 
 const UI_FONT = '"Segoe UI", Arial, sans-serif';
@@ -505,21 +506,29 @@ function drawPanel(ctx, panel, { Path2DCtor }, baseScale) {
     const isShout = style === 'speech' && variant === 'shout';
     const isThought = style === 'speech' && variant === 'thought';
     const isWhisper = style === 'speech' && variant === 'whisper';
-    const padX = isThought ? 36 : isShout ? 32 : style === 'speech' ? 28 : 36;
-    const padY = isThought ? 24 : isShout ? 22 : style === 'speech' ? 20 : 28;
-    const fontSize = style === 'speech' ? (isShout ? 38 : 36) : 38;
-    const lineHeight = fontSize * 1.34;
-    const fontWeight = isShout ? 800 : isWhisper ? 600 : style === 'speech' ? 700 : 500;
-    const fontStyle = isWhisper ? 'italic ' : '';
+    const isV2 = panel.typography === 'v2';
+    const preset = isV2 ? getTypographyPreset(panelTypographyRole(style, variant)) : null;
+    const padX = preset ? preset.padX : (isThought ? 36 : isShout ? 32 : style === 'speech' ? 28 : 36);
+    const padY = preset ? preset.padY : (isThought ? 24 : isShout ? 22 : style === 'speech' ? 20 : 28);
+    const fontFamily = preset ? preset.fontFamily : UI_FONT;
+    const fontSize = preset ? preset.fontSize : (style === 'speech' ? (isShout ? 38 : 36) : 38);
+    const lineHeight = preset ? preset.lineHeightPx : fontSize * 1.34;
+    const fontWeight = preset ? preset.fontWeight : (isShout ? 800 : isWhisper ? 600 : style === 'speech' ? 700 : 500);
+    const fontStyle = (preset ? preset.italic : isWhisper) ? 'italic ' : '';
 
     ctx.save();
-    ctx.font = `${fontStyle}${fontWeight} ${fontSize}px ${UI_FONT}`;
-    const lines = wrapTextLines(ctx, panel.text, Math.max(80, boxW - padX * 2));
+    ctx.font = `${fontStyle}${fontWeight} ${fontSize}px ${fontFamily}`;
+    const maxInnerW = Math.max(80, boxW - padX * 2);
+    const lines = isV2
+      ? wrapVietnamese(panel.text, maxInnerW, { ...preset, ctx })
+      : wrapTextLines(ctx, panel.text, maxInnerW);
     const titleExtra = panel.title && style !== 'speech' ? 66 : 0;
     const measuredH = padY * 2 + titleExtra + Math.max(1, lines.length) * lineHeight;
     const hPadEst = isThought ? 72 : isShout ? 64 : 52;
     const titleH = panel.title && style !== 'speech' ? 52 : 0;
-    const estH = Math.max(96, measuredH, titleH + (isThought ? 48 : 44) + Math.max(1, Math.ceil((panel.text?.length ?? 12) / Math.max(16, (boxW - hPadEst) / 18.5))) * 48);
+    const estH = isV2
+      ? Math.max(96, measuredH)
+      : Math.max(96, measuredH, titleH + (isThought ? 48 : 44) + Math.max(1, Math.ceil((panel.text?.length ?? 12) / Math.max(16, (boxW - hPadEst) / 18.5))) * 48);
 
     const scale = 0.92 + 0.08 * panel.pop;
     ctx.globalAlpha = panel.fadeOut;
@@ -730,7 +739,7 @@ function drawPanel(ctx, panel, { Path2DCtor }, baseScale) {
     }
 
     // Body text (with optional word highlight)
-    ctx.font = `${fontStyle}${fontWeight} ${fontSize}px ${UI_FONT}`;
+    ctx.font = `${fontStyle}${fontWeight} ${fontSize}px ${fontFamily}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     const baseTextColor = isWhisper ? '#334155' : '#17242b';
@@ -762,9 +771,19 @@ function drawPanel(ctx, panel, { Path2DCtor }, baseScale) {
 
   // Holographic HUD 'system' panel
   ctx.save();
-  const fontSize = 38, lineHeight = fontSize * 1.45, padX = 34, padY = 28;
-  ctx.font = `500 ${fontSize}px ${UI_FONT}`;
-  const lines = wrapTextLines(ctx, panel.text, Math.max(80, boxW - padX * 2));
+  const isV2Sys = panel.typography === 'v2';
+  const sysPreset = isV2Sys ? getTypographyPreset('system') : null;
+  const sysFontFamily = sysPreset ? sysPreset.fontFamily : UI_FONT;
+  const fontSize = sysPreset ? sysPreset.fontSize : 38;
+  const lineHeight = sysPreset ? sysPreset.lineHeightPx : fontSize * 1.45;
+  const padX = sysPreset ? sysPreset.padX : 34;
+  const padY = sysPreset ? sysPreset.padY : 28;
+  const fontWeight = sysPreset ? sysPreset.fontWeight : 500;
+  ctx.font = `${fontWeight} ${fontSize}px ${sysFontFamily}`;
+  const sysInnerW = Math.max(80, boxW - padX * 2);
+  const lines = isV2Sys
+    ? wrapVietnamese(panel.text, sysInnerW, { ...sysPreset, ctx })
+    : wrapTextLines(ctx, panel.text, sysInnerW);
   const titleH = panel.title ? 66 : 0;
   const boxH = padY * 2 + titleH + Math.max(1, lines.length) * lineHeight;
   const scale = 0.92 + 0.08 * panel.pop;
@@ -799,7 +818,7 @@ function drawPanel(ctx, panel, { Path2DCtor }, baseScale) {
     ctx.fillText(panel.title, padX, padY);
     textTop += titleH;
   }
-  ctx.font = `500 ${fontSize}px ${UI_FONT}`;
+  ctx.font = `${fontWeight} ${fontSize}px ${sysFontFamily}`;
   ctx.fillStyle = '#e5fbff';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
@@ -811,11 +830,20 @@ function drawPanel(ctx, panel, { Path2DCtor }, baseScale) {
 
 function drawSubtitle(ctx, sub, baseScale) {
   ctx.save();
-  const fontSize = 42, lineHeight = fontSize * 1.28, padX = 18, padY = 10;
+  const isV2 = sub.typography === 'v2';
+  const preset = isV2 ? getTypographyPreset('subtitle') : null;
+  const fontFamily = preset ? preset.fontFamily : UI_FONT;
+  const fontWeight = preset ? preset.fontWeight : 700;
+  const fontSize = preset ? preset.fontSize : 42;
+  const lineHeight = preset ? preset.lineHeightPx : fontSize * 1.28;
+  const padX = preset ? preset.padX : 18;
+  const padY = preset ? preset.padY : 10;
   const maxBoxW = 1920 - 200; // left: 100, right: 100
   const maxTextW = maxBoxW - padX * 2;
-  ctx.font = `700 ${fontSize}px ${UI_FONT}`;
-  const lines = wrapTextLines(ctx, sub.text, maxTextW);
+  ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
+  const lines = isV2
+    ? wrapVietnamese(sub.text, maxTextW, { ...preset, ctx })
+    : wrapTextLines(ctx, sub.text, maxTextW);
   const boxH = padY * 2 + lines.length * lineHeight;
   const boxLeft = 100;
   const boxTop = 1080 - 42 - boxH;

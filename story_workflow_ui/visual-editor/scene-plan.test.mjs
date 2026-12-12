@@ -65,7 +65,7 @@ test('unknown names fail with the available choices instead of guessing',()=>{
 
 test('plan validation rejects structural mistakes',()=>{
   const bad=(over,re)=>assert.throws(()=>validatePlan(plan(over)),re);
-  bad({version:2},/version/);bad({beats:[]},/1–60 beat/);bad({extra:1},/trường lạ/);
+  bad({version:999},/version/);bad({beats:[]},/1–60 beat/);bad({extra:1},/trường lạ/);
   bad({beats:[{id:'b1',quote:'q',frames:3}]},/frames/);
   bad({beats:[{id:'b1',quote:'q',frames:30,camera:'orbit-360'}]},/camera phải thuộc/);
   bad({beats:[{id:'b1',quote:'q',frames:30,actors:[{who:'ghost',pose:1}]}]},/không có trong cast/);

@@ -1,5 +1,6 @@
 // Scene audio bed (BGM / ambience) and cut/event SFX compilation.
 import { prepareAudioPreset, BGM_DEFAULT_VOLUME, BGM_DEFAULT_DUCK_VOLUME, SFX_DEFAULT_VOLUMES, SFX_SPEECH_GAIN, AMBIENCE_DEFAULT_VOLUME, AMBIENCE_DEFAULT_DUCK_VOLUME } from '../audio-presets.mjs';
+import { planAutoSfx } from '../sound/index.mjs';
 import { expandBeatCuts } from './beats.mjs';
 
 /** Overlap in frames between two neighbouring bgm/ambience sections. */
@@ -72,6 +73,11 @@ export async function buildAudioTracks(plan, { prepareAudioPreset: prepAudio = p
       for (const a of cut.actors ?? []) {
         if (a.enterSfx) await emitSfx(a.enterSfx, from, undefined, `b${bi}-c${ci}-enter-${a.who}`);
       }
+    }
+  }
+  if (plan?.audio?.autoSfx === true) {
+    for (const ev of planAutoSfx(plan, audioTracks)) {
+      await emitSfx(ev.preset, ev.frame, undefined, ev.idSuffix);
     }
   }
   return audioTracks;

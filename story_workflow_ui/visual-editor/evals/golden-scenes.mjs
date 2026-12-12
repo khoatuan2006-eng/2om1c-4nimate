@@ -37,6 +37,10 @@ export const EVAL_CATALOG = [
     id: 'eval/amulet', name: 'Bùa hộ mệnh', type: 'props', collection: 'eval', canvas: [300, 300],
     groups: { props: [item('f', 'bùa')] },
   },
+  {
+    id: 'eval/table', name: 'Bàn gỗ', type: 'props', collection: 'eval', canvas: [500, 300],
+    groups: { props: [item('g', 'bàn')] },
+  },
 ];
 
 export const EVAL_CASTING_LOCK = {
@@ -64,6 +68,7 @@ export const EVAL_CASTING_LOCK = {
   },
   props: {
     amulet: { asset: 'eval/amulet', assetName: 'Bùa hộ mệnh' },
+    table: { asset: 'eval/table', assetName: 'Bàn gỗ' },
   },
 };
 
@@ -75,9 +80,9 @@ export const EVAL_PREPARE_SELECTIONS = async requests => Object.fromEntries(
     return [key, {
       name: owner?.name ?? key,
       type: owner?.type ?? 'characters',
-      width: full ? 1920 : prop ? 160 : 400,
-      height: full ? 1080 : prop ? 160 : 1100,
-      parts: full ? [part(1920, 1080)] : prop ? [part(160, 160)] : [part(400, 1100), { ...part(180, 160), left: 110, top: 90 }],
+      width: full ? 1920 : r.catalogId === 'eval/table' ? 400 : prop ? 160 : 400,
+      height: full ? 1080 : r.catalogId === 'eval/table' ? 240 : prop ? 160 : 1100,
+      parts: full ? [part(1920, 1080)] : r.catalogId === 'eval/table' ? [part(400, 240)] : prop ? [part(160, 160)] : [part(400, 1100), { ...part(180, 160), left: 110, top: 90 }],
     }];
   })
 );
@@ -319,6 +324,251 @@ export const GOLDEN_SCENES = [
       ],
     },
   },
+  {
+    id: 'G06-motion-chain-dsl',
+    category: 'dsl-motion-chain',
+    maxWarnings: 0,
+    storyBeats: {
+      episode: 'eval',
+      scenes: [{
+        id: 'G06', title: 'Bước tới đối thoại trên phố',
+        beats: [
+          { id: 'b1', quote: 'Minh bước tới trước mặt Phong trên con phố vắng.' },
+          { id: 'b2', quote: 'Phong chậm rãi đáp lời: "Cứ đi theo lối cũ."' },
+        ],
+      }],
+    },
+    timingLock: { version: 1, fps: 30, padFrames: 10, voiceId: 'eval', beats: { b1: { frames: 120 }, b2: { frames: 120 } }, scenes: {} },
+    seriesBible: { version: 1, propKeywords: {}, audioPolicy: { mode: 'voice-sfx-only' }, forbiddenSfx: [], characterRules: {}, rules: [] },
+    storyboard: {
+      version: 1, scene: 'G06', title: 'Bước tới đối thoại trên phố',
+      visualConcept: 'Nối chuỗi hành động bước đi dừng lại và gật đầu mượt trong một cut DSL',
+      hook: 'MÓC: Minh chủ động rút ngắn khoảng cách đối chất ngay đầu cảnh',
+      beats: [
+        { ref: 'b1', visualPattern: 'dialogue', silentRead: 'Minh đi từ trái vào rồi dừng hẳn trước khi ra hiệu với Phong', keyVisuals: ['chuỗi bước'] },
+        { ref: 'b2', visualPattern: 'reveal', silentRead: 'Cận Phong trả lời dứt khoát rồi lùi toàn cảnh giữ không gian', keyVisuals: ['đáp lời'] },
+      ],
+    },
+    direction: {
+      version: 1, scene: 'G06', planId: 'EVAL-G06', title: 'Bước tới đối thoại trên phố',
+      stage: { location: 'street', blocking: { hero: 'far-left', rival: 'right' } },
+      beats: [
+        {
+          ref: 'b1',
+          cuts: [
+            { _intent: 'MÓC: Toàn cảnh Minh đi bộ dừng lại rồi gật đầu', ratio: 0.5, shot: 'wide', camera: 'off', on: ['hero', 'rival'], sfx: 'footsteps', act: { hero: { motion: [{ type: 'walk-in-left', frames: 24, toX: 640 }, { type: 'stop', frames: 8 }, { type: 'nod', at: 32, frames: 20 }] } } },
+            { _intent: 'Đẩy trung cảnh Minh đứng vững đối mặt đối thủ', ratio: 0.5, shot: 'medium', camera: 'push-in', on: 'hero', act: { hero: '双手抱胸 / 认真' } },
+          ],
+        },
+        {
+          ref: 'b2',
+          speech: { who: 'rival', fromQuote: true },
+          cuts: [
+            { _intent: 'Cận Phong đáp lời kèm nhịp dừng rõ ràng', ratio: 0.5, shot: 'close', camera: 'off', on: 'rival', act: { rival: { face: '冷笑', motion: [{ type: 'nod', at: 4, frames: 16 }, { type: 'stop', frames: 10 }] } } },
+            { _intent: 'Kéo toàn cảnh khép nhịp giữ hai người trên trục phố', ratio: 0.5, shot: 'wide', camera: 'pull-out', on: ['hero', 'rival'] },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'G07-path-and-attachments-dsl',
+    category: 'dsl-path-attach',
+    maxWarnings: 0,
+    storyBeats: {
+      episode: 'eval',
+      scenes: [{
+        id: 'G07', title: 'Quỹ đạo và vật cầm hai điểm',
+        beats: [
+          { id: 'b1', quote: 'Minh tiến lại bên chiếc bàn gỗ đặt lá bùa ngay ngắn.' },
+          { id: 'b2', quote: 'Anh nâng vật sáng lên rồi đẩy trượt qua phía bên kia.' },
+        ],
+      }],
+    },
+    timingLock: { version: 1, fps: 30, padFrames: 10, voiceId: 'eval', beats: { b1: { frames: 120 }, b2: { frames: 120 } }, scenes: {} },
+    seriesBible: { version: 1, propKeywords: {}, audioPolicy: { mode: 'voice-sfx-only' }, forbiddenSfx: [], characterRules: {}, rules: [] },
+    storyboard: {
+      version: 1, scene: 'G07', title: 'Quỹ đạo và vật cầm hai điểm',
+      visualConcept: 'Kết hợp quỹ đạo path, gắn đạo cụ lên đạo cụ cha và gắn hai điểm neo trên người',
+      hook: 'MÓC: Lá bùa trên bàn chuyển thẳng sang thế cầm hai điểm neo khi Minh hành động',
+      beats: [
+        { ref: 'b1', visualPattern: 'dialogue', silentRead: 'Minh di chuyển theo đường path tiến tới cạnh bàn có đặt bùa', keyVisuals: ['bàn gỗ', 'bùa'] },
+        { ref: 'b2', visualPattern: 'cause-effect', silentRead: 'Minh giữ lá bùa bằng hai điểm neo rồi ném trượt dọc mặt đất', keyVisuals: ['hai điểm neo'] },
+      ],
+    },
+    direction: {
+      version: 1, scene: 'G07', planId: 'EVAL-G07', title: 'Quỹ đạo và vật cầm hai điểm',
+      stage: {
+        location: 'street',
+        blocking: { hero: 'left' },
+        props: {
+          table: { at: 'center-right', z: 520 },
+          amulet: { prop: 'amulet', height: 110, attach: { prop: 'table', point: 'top' } },
+        },
+      },
+      beats: [
+        {
+          ref: 'b1',
+          cuts: [
+            { _intent: 'MÓC: Toàn cảnh bàn có lá bùa gắn phía trên và Minh đứng trái', ratio: 0.5, shot: 'wide', camera: 'drift', on: ['hero'] },
+            { _intent: 'Trung cảnh Minh bước theo quỹ đạo path tiến tới bàn', ratio: 0.5, shot: 'medium', camera: 'push-in', on: 'hero', leaveProps: ['amulet'], act: { hero: { path: [{ x: 560, y: 960, at: 0 }, { x: 760, y: 960, at: 24 }] } } },
+          ],
+        },
+        {
+          ref: 'b2',
+          cuts: [
+            { _intent: 'Cận Minh giữ lá bùa neo hai điểm trên thân', ratio: 0.5, shot: 'close', camera: 'off', on: 'hero', props: [{ id: 'amulet2', prop: 'amulet', height: 110, attach: { who: 'hero', points: ['head', 'chest'], grips: [0.1, 0.9] } }] },
+            { _intent: 'Toàn cảnh lá bùa trượt theo quỹ đạo path dọc sân khấu', ratio: 0.5, shot: 'wide', camera: 'pull-out', leaveProps: ['amulet2'], props: [{ id: 'amuletFly', prop: 'amulet', at: 1360, y: 860, height: 110, path: [{ x: 1360, y: 860, at: 0 }, { x: 1620, y: 840, at: 24 }] }] },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'G08-depth-staging-recipe',
+    category: 'dsl-depth-recipe',
+    maxWarnings: 0,
+    storyBeats: {
+      episode: 'eval',
+      scenes: [{
+        id: 'G08', title: 'Đội hình ba lớp chiều sâu',
+        beats: [
+          { id: 'b1', quote: '"Phong, chuyện này là sao?" Minh hỏi.' },
+          { id: 'b2', quote: 'Phong chậm rãi bước sâu vào cuối con phố.' },
+        ],
+      }],
+    },
+    timingLock: { version: 1, fps: 30, padFrames: 10, voiceId: 'eval', beats: { b1: { frames: 120 }, b2: { frames: 120 } }, scenes: {} },
+    seriesBible: { version: 1, propKeywords: {}, audioPolicy: { mode: 'voice-sfx-only' }, forbiddenSfx: [], characterRules: {}, rules: [] },
+    storyboard: {
+      version: 1, scene: 'G08', title: 'Đội hình ba lớp chiều sâu',
+      visualConcept: 'Dàn cảnh ba lớp near/mid/far qua recipe with.staging và dịch chuyển chiều sâu',
+      hook: 'MÓC: Chênh lệch tiền cảnh và hậu cảnh làm nổi bật cuộc chất vấn ba người',
+      beats: [
+        { ref: 'b1', visualPattern: 'scale-contrast', silentRead: 'Minh ở tiền cảnh hỏi Phong lớp giữa trong khi dân làng đứng lớp xa', keyVisuals: ['3 lớp sâu'] },
+        { ref: 'b2', visualPattern: 'escalation', silentRead: 'Phong lùi sâu hơn về hậu cảnh tạo khoảng cách với Minh', keyVisuals: ['lùi chiều sâu'] },
+      ],
+    },
+    direction: {
+      version: 1, scene: 'G08', planId: 'EVAL-G08', title: 'Đội hình ba lớp chiều sâu',
+      stage: {
+        location: 'street',
+        placement: 'depth',
+        blocking: {
+          hero: { at: 'left', depth: 'near' },
+          rival: { at: 'center-right', depth: 'mid' },
+          villager: { at: 'far-right', depth: 'far' },
+        },
+      },
+      beats: [
+        {
+          ref: 'b1',
+          recipe: 'two_shot_talk',
+          with: { speaker: 'hero', listener: 'rival', others: ['villager'], emotion: 'tense', staging: 'depth' },
+          _intent: 'MÓC: Đối thoại 3 người theo chiều sâu near-mid-far',
+        },
+        {
+          ref: 'b2',
+          cuts: [
+            { _intent: 'Toàn cảnh Phong dịch chuyển lùi sâu vào hậu cảnh', ratio: 0.5, shot: 'wide', camera: 'off', on: ['hero', 'rival'], sfx: 'footsteps', move: { rival: { to: 'right', toDepth: 0.85, frames: 24 } } },
+            { _intent: 'Trung cảnh Minh đứng vững ở lớp tiền cảnh gần nhất', ratio: 0.5, shot: 'medium', camera: 'push-in', on: 'hero', act: { hero: { pose: '双手抱胸', stageDepth: 0.1 } } },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'G09-layout-solve-dsl',
+    category: 'dsl-layout-solve',
+    maxWarnings: 0,
+    storyBeats: {
+      episode: 'eval',
+      scenes: [{
+        id: 'G09', title: 'Giải bố cục chữ tự động',
+        beats: [
+          { id: 'b1', quote: 'Minh lớn tiếng cảnh báo: "Cẩn thận phía trước!"' },
+          { id: 'b2', quote: 'Phong đứng yên quan sát con phố vắng.' },
+        ],
+      }],
+    },
+    timingLock: { version: 1, fps: 30, padFrames: 10, voiceId: 'eval', beats: { b1: { frames: 120 }, b2: { frames: 60 } }, scenes: {} },
+    seriesBible: { version: 1, propKeywords: {}, audioPolicy: { mode: 'voice-sfx-only' }, forbiddenSfx: [], characterRules: {}, rules: [] },
+    storyboard: {
+      version: 1, scene: 'G09', title: 'Giải bố cục chữ tự động',
+      visualConcept: 'Bật stage.layout solve để solver xếp bong bóng, popText và sfxText tránh đè mặt',
+      hook: 'MÓC: Cảnh báo lớn và hiệu ứng chữ được solver né vùng mặt Minh',
+      beats: [
+        { ref: 'b1', visualPattern: 'cause-effect', silentRead: 'Minh hô cảnh báo kèm chữ nổi popText và sfxText được solver sắp vị trí sạch', keyVisuals: ['layout solve'] },
+        { ref: 'b2', visualPattern: 'atmosphere', silentRead: 'Cận Phong quan sát giữ nhịp kết cảnh gọn', keyVisuals: ['quan sát'] },
+      ],
+    },
+    direction: {
+      version: 1, scene: 'G09', planId: 'EVAL-G09', title: 'Giải bố cục chữ tự động',
+      stage: { location: 'street', layout: 'solve', blocking: { hero: 'left', rival: 'right' } },
+      beats: [
+        {
+          ref: 'b1',
+          speech: { who: 'hero', fromQuote: true },
+          cuts: [
+            { _intent: 'MÓC: Toàn cảnh Minh cảnh báo kèm popText vùng an toàn', ratio: 0.5, shot: 'wide', camera: 'drift', on: ['hero', 'rival'], popText: { text: 'CẢNH BÁO', color: 'gold', at: 'top-left' } },
+            { _intent: 'Trung cảnh Minh nhấn mạnh kèm chữ hiệu ứng và âm thanh', ratio: 0.5, shot: 'medium', camera: 'push-in', on: 'hero', sfxText: { text: 'RẦM', style: 'impact', at: 'top-right', start: 2 }, sfx: 'tension-hit' },
+          ],
+        },
+        {
+          ref: 'b2',
+          cuts: [
+            { _intent: 'Cận Phong đứng quan sát ngắn giữ nhịp cuối cảnh', ratio: 1, shot: 'close', camera: 'off', on: 'rival', act: { rival: { motion: 'nod' } } },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'G10-rhythm-auto-ratio',
+    category: 'dsl-rhythm-auto',
+    maxWarnings: 0,
+    storyBeats: {
+      episode: 'eval',
+      scenes: [{
+        id: 'G10', title: 'Tự chia nhịp theo hành động và thoại',
+        beats: [
+          { id: 'b1', quote: 'Minh đi dọc con phố rồi dừng bước quan sát xung quanh.' },
+          { id: 'b2', quote: 'Minh hỏi dứt khoát: "Ai đang đi phía sau vậy?"' },
+        ],
+      }],
+    },
+    timingLock: { version: 1, fps: 30, padFrames: 10, voiceId: 'eval', beats: { b1: { frames: 150 }, b2: { frames: 120 } }, scenes: {} },
+    seriesBible: { version: 1, propKeywords: {}, audioPolicy: { mode: 'voice-sfx-only' }, forbiddenSfx: [], characterRules: {}, rules: [] },
+    storyboard: {
+      version: 1, scene: 'G10', title: 'Tự chia nhịp theo hành động và thoại',
+      visualConcept: 'Dùng ratio auto để compiler tự cân đối nhịp cut hành động và câu thoại',
+      hook: 'MÓC: Cắt gọn nhịp mở đường sang cú bước chân hành động và câu hỏi gắt',
+      beats: [
+        { ref: 'b1', visualPattern: 'escalation', silentRead: 'Toàn cảnh phố ngắn trước khi đẩy trung cảnh Minh bước vào', keyVisuals: ['nhịp tự động'] },
+        { ref: 'b2', visualPattern: 'reveal', silentRead: 'Cận Minh hỏi đủ thời gian đọc thoại rồi kéo toàn cảnh kết nhịp', keyVisuals: ['đọc thoại'] },
+      ],
+    },
+    direction: {
+      version: 1, scene: 'G10', planId: 'EVAL-G10', title: 'Tự chia nhịp theo hành động và thoại',
+      stage: { location: 'street', blocking: { hero: 'left', rival: 'right' } },
+      beats: [
+        {
+          ref: 'b1',
+          cuts: [
+            { _intent: 'Toàn cảnh phố thiết lập vị trí hai người trước khi bước', ratio: 'auto', shot: 'wide', camera: 'off', on: ['hero', 'rival'] },
+            { _intent: 'MÓC: Đẩy trung cảnh Minh bước vào và dừng lại dò xét', ratio: 'auto', shot: 'medium', camera: 'push-in', on: 'hero', sfx: 'footsteps', act: { hero: { motion: [{ type: 'step-in', frames: 20 }, { type: 'stop', frames: 10 }] } } },
+          ],
+        },
+        {
+          ref: 'b2',
+          cuts: [
+            { _intent: 'Cận Minh hỏi giữ đủ thời lượng đọc trọn câu thoại', ratio: 'auto', shot: 'close', camera: 'off', on: 'hero', speech: { who: 'hero', text: 'Ai đang đi phía sau vậy?' } },
+            { _intent: 'Kéo toàn cảnh khép nhịp giữ trục đối mặt giữa phố', ratio: 0.4, shot: 'wide', camera: 'pull-out', on: ['hero', 'rival'] },
+          ],
+        },
+      ],
+    },
+  },
 ];
 
 export const NEGATIVE_MUTANTS = [
@@ -437,5 +687,77 @@ export const NEGATIVE_MUTANTS = [
     expectMatch: /[F1]/,
     plan: { location: 'eval/street', persistStage: true, beats: [{ id: 'b1', quote: "Minh nhớ lại ngôi làng." }] },
     flat: [{ beat: { id: 'b1' }, cut: { shot: 'wide', camera: 'off', clips: [{ src: 'media/generated/village.mp4', mode: 'fullscreen' }], actors: [{ who: 'hero', at: 600 }] }, label: 'b1' }],
+  },
+  {
+    id: 'M21-dsl-overlapping-motion-chain',
+    kind: 'stage4-guard',
+    expectMatch: /chồng lên bước trước/,
+    storyBeats: { episode: 'eval', scenes: [{ id: 'M21', title: 'M21', beats: [{ id: 'b1', quote: 'Minh bước đi.' }] }] },
+    timingLock: { fps: 30, beats: { b1: { frames: 120 } }, scenes: {} },
+    direction: {
+      version: 1, scene: 'M21', planId: 'M21',
+      stage: { location: 'street', blocking: { hero: 'left' } },
+      beats: [{ ref: 'b1', cuts: [{ _intent: 'Kiểm lỗi chuỗi motion chồng thời gian', act: { hero: { motion: [{ type: 'walk-in-left', frames: 24, toX: 800 }, { type: 'nod', at: 10 }] } } }] }],
+    },
+  },
+  {
+    id: 'M22-dsl-path-with-motion',
+    kind: 'stage4-guard',
+    expectMatch: /không dùng đồng thời motion và path/,
+    storyBeats: { episode: 'eval', scenes: [{ id: 'M22', title: 'M22', beats: [{ id: 'b1', quote: 'Minh chạy qua phố.' }] }] },
+    timingLock: { fps: 30, beats: { b1: { frames: 120 } }, scenes: {} },
+    direction: {
+      version: 1, scene: 'M22', planId: 'M22',
+      stage: { location: 'street', blocking: { hero: 'left' } },
+      beats: [{ ref: 'b1', cuts: [{ _intent: 'Kiểm lỗi dùng đồng thời path và motion', act: { hero: { motion: 'nod', path: [{ x: 560, y: 960, at: 0 }, { x: 800, y: 960, at: 20 }] } } }] }],
+    },
+  },
+  {
+    id: 'M23-dsl-attach-self-prop',
+    kind: 'stage4-guard',
+    expectMatch: /chính nó|cần đúng một trong who hoặc prop/,
+    storyBeats: { episode: 'eval', scenes: [{ id: 'M23', title: 'M23', beats: [{ id: 'b1', quote: 'Lá bùa đặt trên bàn.' }] }] },
+    timingLock: { fps: 30, beats: { b1: { frames: 120 } }, scenes: {} },
+    direction: {
+      version: 1, scene: 'M23', planId: 'M23',
+      stage: { location: 'street', blocking: { hero: 'left' } },
+      beats: [{ ref: 'b1', cuts: [{ _intent: 'Kiểm lỗi attach trỏ chính đạo cụ đó', props: [{ id: 'amulet1', prop: 'amulet', attach: { prop: 'amulet1', point: 'top' } }] }] }],
+    },
+  },
+  {
+    id: 'M24-dsl-depth-without-flag',
+    kind: 'stage4-guard',
+    expectMatch: /stage\.placement="depth"/,
+    storyBeats: { episode: 'eval', scenes: [{ id: 'M24', title: 'M24', beats: [{ id: 'b1', quote: 'Minh bước về phía trước.' }] }] },
+    timingLock: { fps: 30, beats: { b1: { frames: 120 } }, scenes: {} },
+    direction: {
+      version: 1, scene: 'M24', planId: 'M24',
+      stage: { location: 'street', blocking: { hero: { at: 'left', stageDepth: 0.2 } } },
+      beats: [{ ref: 'b1', cuts: [{ _intent: 'Kiểm lỗi stageDepth khi thiếu cờ placement depth' }] }],
+    },
+  },
+  {
+    id: 'M25-dsl-invalid-layout-flag',
+    kind: 'stage4-guard',
+    expectMatch: /stage\.layout: chỉ nhận "solve"/,
+    storyBeats: { episode: 'eval', scenes: [{ id: 'M25', title: 'M25', beats: [{ id: 'b1', quote: 'Minh nói chuyện.' }] }] },
+    timingLock: { fps: 30, beats: { b1: { frames: 120 } }, scenes: {} },
+    direction: {
+      version: 1, scene: 'M25', planId: 'M25',
+      stage: { location: 'street', layout: 'auto', blocking: { hero: 'left' } },
+      beats: [{ ref: 'b1', cuts: [{ _intent: 'Kiểm lỗi giá trị lạ ở stage.layout' }] }],
+    },
+  },
+  {
+    id: 'M26-dsl-invalid-ratio',
+    kind: 'stage4-guard',
+    expectMatch: /ratio.*> 0.*"auto"/,
+    storyBeats: { episode: 'eval', scenes: [{ id: 'M26', title: 'M26', beats: [{ id: 'b1', quote: 'Minh nói chuyện.' }] }] },
+    timingLock: { fps: 30, beats: { b1: { frames: 120 } }, scenes: {} },
+    direction: {
+      version: 1, scene: 'M26', planId: 'M26',
+      stage: { location: 'street', blocking: { hero: 'left' } },
+      beats: [{ ref: 'b1', cuts: [{ _intent: 'Kiểm lỗi ratio sai định dạng', ratio: 'fast' }] }],
+    },
   },
 ];

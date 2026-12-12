@@ -2,6 +2,7 @@ import {validateHierarchy} from './scene-graph.mjs';
 import {validateStoryboard} from './storyboard-model.mjs';
 import {validateBeats} from './beats.mjs';
 import {validateTransitions} from './transitions.mjs';
+import {DOCUMENT_VERSION} from './ir-versions.mjs';
 export const defaults = {x:0,y:0,z:0,scale:1,rotation:0,opacity:1,flipX:false,flipY:false};
 export const easings = Object.freeze(['linear','smooth','hold','ease-in','ease-out']);
 export const fields = Object.keys(defaults);
@@ -32,7 +33,7 @@ export function setValue(layer={}, frame, changes, auto=false){
  return next;
 }
 export function validateDocument(doc,duration){
- if(!doc||doc.version!==1||!Number.isInteger(doc.revision)||doc.revision<0||!doc.layers||typeof doc.layers!=='object'||Array.isArray(doc.layers))throw Error('Dữ liệu chỉnh sửa không hợp lệ');
+ if(!doc||doc.version!==DOCUMENT_VERSION||!Number.isInteger(doc.revision)||doc.revision<0||!doc.layers||typeof doc.layers!=='object'||Array.isArray(doc.layers))throw Error('Dữ liệu chỉnh sửa không hợp lệ');
  validateStoryboard(doc.storyboard);
  validateHierarchy(doc.layers);
  if(Object.keys(doc.layers).length>2000)throw Error('Quá nhiều layer');

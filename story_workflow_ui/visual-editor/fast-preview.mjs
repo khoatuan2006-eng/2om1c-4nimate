@@ -3,6 +3,8 @@
 // IMPORTANT: This is a fast layout/eyeline linter for rapid plan iteration ONLY.
 // It never replaces Tier-2 Remotion capture/playback for review, approval or export.
 import sharp from 'sharp';
+import {createHash} from 'node:crypto';
+import {stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {valueAt} from './model.mjs';
 import {visibleInHierarchy} from './scene-graph.mjs';
@@ -11,6 +13,34 @@ export {screenTransform};
 import {effectiveZ} from './layer-order.mjs';
 
 const CANVAS_W=1920,CANVAS_H=1080;
+
+export function createFastFrameCache(maxBytes=64*1024*1024,maxEntries=256){
+  const entries=new Map();
+  let bytes=0;
+  return {
+    get(key){
+      const png=entries.get(key);
+      if(!png)return null;
+      entries.delete(key);
+      entries.set(key,png);
+      return Buffer.from(png);
+    },
+    set(key,png){
+      if(png.length>maxBytes)return;
+      bytes-=entries.get(key)?.length??0;
+      entries.delete(key);
+      entries.set(key,Buffer.from(png));
+      bytes+=png.length;
+      while(bytes>maxBytes||entries.size>maxEntries){
+        const [oldest,buffer]=entries.entries().next().value;
+        bytes-=buffer.length;
+        entries.delete(oldest);
+      }
+    },
+  };
+}
+
+const mediaPath=(directory,src)=>resolve(directory,src.replace(/^\/+/, ''));
 
 function watermarkSvg(frame,label){
   const text=`TIER-1 FAST LAYOUT CHECK · NOT FOR REVIEW · f${String(frame).padStart(4,'0')}${label?' · '+label:''}`;
@@ -37,7 +67,7 @@ export async function buildAssetBuffer(asset,mediaDirectory,cache){
   if(cache.has(key))return cache.get(key);
   const composites=[];
   for(const part of asset.parts??[]){
-    const filePath=resolve(mediaDirectory,part.src.replace(/^\/+/,''));
+    const filePath=mediaPath(mediaDirectory,part.src);
     const pw=Math.max(1,Math.round(part.width)),ph=Math.max(1,Math.round(part.height));
     let partBuf=await sharp(filePath).ensureAlpha().resize(pw,ph,{fit:'fill'}).png().toBuffer();
     const pl=Math.round(part.left??0),pt=Math.round(part.top??0);
@@ -55,8 +85,7 @@ export async function buildAssetBuffer(asset,mediaDirectory,cache){
   return buf;
 }
 
-/** Render one frame of a Studio document into a 1920x1080 PNG buffer using sharp. */
-export async function renderFastFrame({document,frame,mediaDirectory,width=CANVAS_W,height=CANVAS_H,watermark=true,cache=new Map()}){
+function frameLayout(document,frame){
   const layers=document?.layers??{};
   const active=[];
   for(const [id,layer] of Object.entries(layers)){
@@ -68,27 +97,35 @@ export async function renderFastFrame({document,frame,mediaDirectory,width=CANVA
     const role=a.type==='backgrounds'?'background':'object';
     const authoredZ=role==='background'?0:100;
     const z=effectiveZ(role,layer,v.z,authoredZ);
-    active.push({id,layer,asset:a,v,z,order:active.length});
+    active.push({id,asset:a,v,z,order:active.length});
   }
   active.sort((a,b)=>(a.z-b.z)||(a.order-b.order));
 
-  const composites=[];
-  for(const {id,asset,v} of active){
+  return active.map(({id,asset,v})=>{
     // Same screen transform as the Remotion renderer: camera/parallax × parent hierarchy × own keys.
     // Without the camera matrix every shot would preview as the wide master frame.
     const s=screenTransform(layers,id,frame,asset,v);
-    let buf=await buildAssetBuffer(asset,mediaDirectory,cache);
     const sw=Math.max(1,Math.round(asset.width*s.scale));
     const sh=Math.max(1,Math.round(asset.height*s.scale));
-    if(sw>8000||sh>8000)continue;
+    return {
+      asset, sw, sh, cx:s.cx, cy:s.cy, flipX:!!s.flipX, flipY:!!v.flipY, opacity:v.opacity,
+      rotation:Math.abs(s.rotation)>0.01?s.rotation:0,
+    };
+  }).filter(({sw,sh})=>sw<=8000&&sh<=8000);
+}
+
+const beatLabel=(document,frame)=>document?.beats?.items?.find(b=>frame>=b.from&&frame<b.to)?.id??'';
+
+async function renderLayout({layout,mediaDirectory,width,height,watermark,frame,label,cache}){
+  const composites=[];
+  for(const {asset,sw,sh,cx,cy,flipX,flipY,opacity,rotation} of layout){
+    const buf=await buildAssetBuffer(asset,mediaDirectory,cache);
     let pipe=sharp(buf).resize(sw,sh,{fit:'fill'});
-    if(s.flipX)pipe=pipe.flop();
-    if(v.flipY)pipe=pipe.flip();
-    if(s.rotation&&Math.abs(s.rotation)>0.01)pipe=pipe.rotate(s.rotation,{background:{r:0,g:0,b:0,alpha:0}});
+    if(flipX)pipe=pipe.flop();
+    if(flipY)pipe=pipe.flip();
+    if(rotation)pipe=pipe.rotate(rotation,{background:{r:0,g:0,b:0,alpha:0}});
     const {data,info}=await pipe.png().toBuffer({resolveWithObject:true});
-    let outBuf=await applyOpacity(data,v.opacity);
-    const cx=s.cx;
-    const cy=s.cy;
+    let outBuf=await applyOpacity(data,opacity);
     const left=Math.round(cx-info.width/2);
     const top=Math.round(cy-info.height/2);
 
@@ -101,8 +138,7 @@ export async function renderFastFrame({document,frame,mediaDirectory,width=CANVA
   }
 
   if(watermark){
-    const beat=document?.beats?.items?.find(b=>frame>=b.from&&frame<b.to);
-    composites.push({input:watermarkSvg(frame,beat?.id??''),left:0,top:0});
+    composites.push({input:watermarkSvg(frame,label),left:0,top:0});
   }
 
   return sharp({create:{width,height,channels:4,background:{r:18,g:20,b:26,alpha:1}}})
@@ -111,11 +147,45 @@ export async function renderFastFrame({document,frame,mediaDirectory,width=CANVA
     .toBuffer();
 }
 
+/** Render one frame of a Studio document into a PNG buffer using sharp. */
+export async function renderFastFrame({document,frame,mediaDirectory,width=CANVAS_W,height=CANVAS_H,watermark=true,cache=new Map()}){
+  return renderLayout({
+    layout:frameLayout(document,frame),mediaDirectory,width,height,watermark,frame,
+    label:watermark?beatLabel(document,frame):'',cache,
+  });
+}
+
+async function frameFingerprint(layout,mediaDirectory,versions,watermark){
+  const artwork=await Promise.all(layout.map(async ({asset,...transform})=>{
+    const parts=await Promise.all(asset.parts.map(async ({src,left,top,width,height})=>{
+      const path=mediaPath(mediaDirectory,src);
+      if(!versions.has(path)){
+        versions.set(path,stat(path,{bigint:true}).then(file=>`${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}`));
+      }
+      return [path,left,top,width,height,await versions.get(path)];
+    }));
+    return [transform,asset.width,asset.height,parts];
+  }));
+  return createHash('sha256').update(JSON.stringify([artwork,watermark])).digest('hex');
+}
+
 /** Render multiple frames in sequence sharing the decoded sprite cache. */
-export async function renderFastFrames({document,frames,mediaDirectory,watermark=true}){
-  const cache=new Map(),t0=Date.now(),buffers=[];
+export async function renderFastFrames({document,frames,mediaDirectory,watermark=true,frameCache}){
+  const cache=new Map(),versions=new Map(),t0=Date.now(),buffers=[];
+  let renderedFrames=0,reusedFrames=0;
   for(const frame of frames){
-    buffers.push(await renderFastFrame({document,frame,mediaDirectory,watermark,cache}));
+    const layout=frameLayout(document,frame),label=watermark?beatLabel(document,frame):'';
+    const key=frameCache&&await frameFingerprint(layout,mediaDirectory,versions,watermark?[frame,label]:null);
+    const cached=frameCache?.get(key);
+    if(cached){
+      buffers.push(cached);
+      reusedFrames++;
+      continue;
+    }
+    const png=await renderLayout({layout,mediaDirectory,width:CANVAS_W,height:CANVAS_H,watermark,frame,label,cache});
+    frameCache?.set(key,png);
+    buffers.push(png);
+    renderedFrames++;
   }
-  return {buffers,elapsedMs:Date.now()-t0};
+  return {buffers,elapsedMs:Date.now()-t0,...(frameCache?{incremental:{renderedFrames,reusedFrames}}:{})};
 }

@@ -35,7 +35,14 @@ story_workflow_ui/visual-editor/backup/
 story_workflow_ui/visual-editor/history/
 story_workflow_ui/visual-editor/created-scenes/
 story_workflow_ui/visual-editor/e2e/
-story_workflow_ui/visual-editor/test-fixtures/
+story_workflow_ui/visual-editor/test-fixtures/*
+# compiler-snapshots/ stays local: it copies real episode plans (dialogue) from preproduction/, and this repo is public.
+!story_workflow_ui/visual-editor/test-fixtures/contained-tree.mjs
+!story_workflow_ui/visual-editor/test-fixtures/export-parent-exit.mjs
+!story_workflow_ui/visual-editor/test-fixtures/export-process.mjs
+!story_workflow_ui/visual-editor/test-fixtures/lease-process.mjs
+!story_workflow_ui/visual-editor/test-fixtures/production-receipt.mjs
+!story_workflow_ui/visual-editor/test-fixtures/verification-phase.mjs
 story_workflow_ui/data/
 story_workflow_ui/backend/data/
 story_workflow_ui/simple-scene/data/
@@ -95,8 +102,6 @@ story_workflow_ui/visual-editor/s04-*.json
 story_workflow_ui/visual-editor/s05-*.json
 story_workflow_ui/visual-editor/s06-*.json
 story_workflow_ui/visual-editor/s07-*.json
-story_workflow_ui/visual-editor/performance-recipes.json
-story_workflow_ui/visual-editor/system-art.json
 story_workflow_ui/visual-editor/wall_arrow_meta.json
 story_workflow_ui/visual-editor/wall_quad_config.json
 story_workflow_ui/visual-editor/Scene4Memory.tsx

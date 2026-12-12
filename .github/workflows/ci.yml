@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - Khoa
+  pull_request:
+    branches:
+      - main
+      - Khoa
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  visual-editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            motion_intro/package-lock.json
+            story_workflow_ui/package-lock.json
+
+      - name: Ensure ffmpeg and ffprobe are installed
+        run: |
+          command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+
+      - name: Install motion_intro dependencies
+        working-directory: motion_intro
+        run: npm ci
+
+      - name: Install story_workflow_ui dependencies
+        working-directory: story_workflow_ui
+        run: npm ci
+
+      - name: Ontology check
+        working-directory: story_workflow_ui
+        run: npm run agent:ontology
+
+      - name: Golden scene evals
+        working-directory: story_workflow_ui
+        run: npm run agent:eval
+
+      - name: Agent evals
+        working-directory: story_workflow_ui
+        run: npm run agent:eval:agent
+
+      - name: Label regression check
+        working-directory: story_workflow_ui
+        run: node visual-editor/evals/labels.mjs --regress
+
+      # No compiler snapshot step: test-fixtures/compiler-snapshots/ copies real episode plans and stays local
+      # (public repo). Run `node visual-editor/compiler-snapshot.mjs --check` locally before merging compiler changes.
+
+      - name: TypeScript typecheck
+        working-directory: story_workflow_ui
+        run: npx tsc -p visual-editor/tsconfig.json
+
+      - name: Build visual-editor
+        working-directory: story_workflow_ui
+        run: npm run video:edit:build
+
+      - name: Run visual-editor test suite
+        working-directory: story_workflow_ui
+        run: npm run video:edit:test

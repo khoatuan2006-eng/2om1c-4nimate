@@ -15,14 +15,14 @@ import {grantExportAuthorization} from './export-authorization.mjs';
 import {attachExportOwnerConsole} from './export-owner-console.mjs';
 import {studioAgentProtocol} from './studio-protocol.mjs';
 
-export async function createEditorRuntime({frontendRoot=resolve(process.env.EDITOR_FRONTEND_DIR??resolve(import.meta.dirname,'dist')),log=record=>console.log(JSON.stringify(record)),audioGenerator,shutdownTimeoutMs=5000,authOptions}={}){
+export async function createEditorRuntime({frontendRoot=resolve(process.env.EDITOR_FRONTEND_DIR??resolve(import.meta.dirname,'dist')),log=record=>console.log(JSON.stringify(record)),audioGenerator,voices,shutdownTimeoutMs=5000,authOptions}={}){
  const auth=createAuth(authOptions);
  await access(resolve(frontendRoot,'index.html')).catch(()=>{throw Error('Chưa có giao diện đã build. Chạy npm.cmd run video:edit:build trước.');});
  const identity=await runtimeIdentity({dataDirectory:dataRoot,frontendDirectory:frontendRoot});
  const version=await runtimeVersion({frontendDirectory:frontendRoot});
  const release=acquireDataLease(dataRoot);let store;try{store=getProjectStore();}catch(error){release();throw error;}const started=Date.now();
  const stack=middlewareStack((error,req,res)=>{log({level:'error',event:'request-failed',requestId:req.requestId,message:error.message});jsonResponse(res,500,{error:'Máy chủ chưa xử lý được yêu cầu.',requestId:req.requestId});});
- let api;try{api=installEditorApi(stack,{audioGenerator});}catch(error){release();throw error;}
+ let api;try{api=installEditorApi(stack,{audioGenerator,voices});}catch(error){release();throw error;}
  let closing=false,closePromise;
  const server=createServer((req,res)=>{
   req.requestId=randomUUID();res.setHeader('X-Request-Id',req.requestId);res.setHeader('X-Content-Type-Options','nosniff');

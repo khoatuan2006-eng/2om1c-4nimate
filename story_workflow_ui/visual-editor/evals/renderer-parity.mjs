@@ -171,7 +171,7 @@ export async function runParity({ sceneId = 'EP09-S01', maxFrames = 19, scale = 
   }
 }
 
-const SUITE_SCENES = ['EP09-S01', 'EP09-S02', 'EP09-S03', 'EP08-S05', 'EP08-S02', 'EP01-S07'];
+const SUITE_SCENES = ['EP09-S01', 'EP09-S02', 'EP09-S03', 'EP08-S05', 'EP08-S02', 'EP08-S03'];
 
 export async function runParitySuite({ sceneIds = SUITE_SCENES, maxFrames = 12, scale = 0.5, imageFormat = 'jpeg', outDir = null } = {}) {
   const results = [];
