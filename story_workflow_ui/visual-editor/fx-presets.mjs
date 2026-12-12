@@ -515,7 +515,12 @@ export function extractQuotedDialogueSegments(quote) {
  * (`dialogue` vs `narration`) so spoken character lines and narrator prose never mix on the same subtitle line.
  */
 export function splitSubtitleSegments(text, maxChars = 72) {
-  const clean = String(text ?? '').trim().replace(/\s+/g, ' ');
+  const raw = String(text ?? '');
+  if (raw.includes('\n')) {
+    const preserved = raw.split('\n').map(l => l.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\n');
+    return preserved ? [{ kind: /^["“]/.test(preserved) ? 'dialogue' : 'narration', text: preserved }] : [];
+  }
+  const clean = raw.trim().replace(/\s+/g, ' ');
   if (!clean) return [];
   const limit = Math.max(26, Math.min(140, Math.round(Number(maxChars) || 72)));
   const matches = [...clean.matchAll(/["“]([^"”]+)["”]/g)];

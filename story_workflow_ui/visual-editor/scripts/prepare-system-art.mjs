@@ -11,5 +11,7 @@ for(const [key,poseName,faceName] of [['fist','出拳','生气'],['focus','抱�
  const png=await sharp({create:{width,height,channels:4,background:'#0000'}}).composite(layers).png().toBuffer(),hash=createHash('sha256').update(png).digest('hex'),src='images/cast-'+hash+'.png';
  await writeFile(resolve(root,'data/media',src),png);records[key]={src,characterId:c.id,pose:poseName,face:faceName,parts:parts.map(p=>({id:p.id,path:p.path,bbox:p.bbox}))};
 }
-await writeFile(resolve(root,'system-art.json'),JSON.stringify(records,null,2));await mkdir(resolve(root,'evidence/system-art'),{recursive:true});await writeFile(resolve(root,'evidence/system-art/provenance.json'),JSON.stringify(records,null,2));console.log('Prepared3 PSD illustrations; no generated artwork');
+// system-art.json is tracked in git: only what the scenes read. Layer paths/bboxes (local machine) stay in evidence/.
+const tracked=Object.fromEntries(Object.entries(records).map(([k,{src,characterId,pose,face}])=>[k,{src,characterId,pose,face}]));
+await writeFile(resolve(root,'system-art.json'),JSON.stringify(tracked,null,2)+'\n');await mkdir(resolve(root,'evidence/system-art'),{recursive:true});await writeFile(resolve(root,'evidence/system-art/provenance.json'),JSON.stringify(records,null,2));console.log('Prepared3 PSD illustrations; no generated artwork');
 

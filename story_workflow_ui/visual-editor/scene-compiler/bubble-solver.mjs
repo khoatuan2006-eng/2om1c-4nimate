@@ -2,6 +2,8 @@
 // It never moves a character; it only moves the bubble (left/top, keeping its width) to the candidate with the
 // least overlap against every visible face and every bubble already on screen at the same time, inside the frame.
 // Pure geometry on 1920×1080 stage coordinates, deterministic.
+import { intersectionArea } from './boxes.mjs';
+import { SAFE_ZONE, solve } from '../layout/index.mjs';
 
 export const FRAME = Object.freeze({ minLeft: 64, maxRight: 1856, minTop: 26, maxBottom: 1040 });
 
@@ -20,16 +22,32 @@ export function bubbleBox({ left, top, width, text }) {
   return { x0: left, y0: top, x1: left + width, y1: top + 56 + lines * 40 };
 }
 
-const area = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
-
 /**
  * @param bubble {left, top, width, text}
  * @param faces  face boxes visible during the bubble
  * @param others bubble boxes on screen at the same time
  * @returns {left, top, moved, overlapBefore, overlapAfter}
  */
-export function solveBubble(bubble, faces = [], others = []) {
-  const cost = b => { const box = bubbleBox(b); return faces.reduce((s, f) => s + area(box, f) * 3, 0) + others.reduce((s, o) => s + area(box, o), 0); };
+export function solveBubble(bubble, faces = [], others = [], options = {}) {
+  if (options?.mode === 'solve') {
+    const box = bubbleBox(bubble);
+    const elements = [
+      ...faces.map((f, i) => ({ id: `face-${i}`, kind: 'face', fixed: true, priority: 100, left: f.x0, top: f.y0, width: f.x1 - f.x0, height: f.y1 - f.y0 })),
+      ...others.map((o, i) => ({ id: `other-${i}`, kind: 'bubble', fixed: true, priority: 90, left: o.x0, top: o.y0, width: o.x1 - o.x0, height: o.y1 - o.y0 })),
+      { id: 'target', kind: 'bubble', fixed: false, priority: 80, left: bubble.left, top: bubble.top, width: box.x1 - box.x0, height: box.y1 - box.y0 },
+    ];
+    const res = solve(elements, { safeZone: options.safeZone ?? SAFE_ZONE });
+    const target = res.elements.find(e => e.id === 'target');
+    const moved = res.moved.find(m => m.id === 'target');
+    return {
+      left: target.left,
+      top: target.top,
+      moved: Boolean(moved),
+      overlapBefore: moved?.costBefore ?? 0,
+      overlapAfter: moved?.costAfter ?? 0,
+    };
+  }
+  const cost = b => { const box = bubbleBox(b); return faces.reduce((s, f) => s + intersectionArea(box, f) * 3, 0) + others.reduce((s, o) => s + intersectionArea(box, o), 0); };
   const before = cost(bubble);
   if (before === 0) return { left: bubble.left, top: bubble.top, moved: false, overlapBefore: 0, overlapAfter: 0 };
   const h = bubbleBox(bubble).y1 - bubble.top, w = bubble.width;

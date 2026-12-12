@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';import path from 'node:path';import {createHash} from 'node:crypto';import {execFileSync} from 'node:child_process';
-import {dispatchTtsGeneration} from '../backend/services/tts-providers.service.mjs';
+import {ttsProviders} from './private-services.mjs';
 import {mediaRoot} from './project-store.mjs';import {atomicWriteBytes} from './atomic-write.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 
@@ -29,7 +29,7 @@ export async function prepareNarration(text,{voiceId='voice.capcut.mai.v1',speed
  }
  const temp=path.join(folder,key+'.mp3');await fs.writeFile(receiptPath,JSON.stringify({status:'running',voiceId,speed:1,text,at:new Date().toISOString()}),{flag:'wx'});
  try{
-  const result=await dispatchTtsGeneration({text,voiceId,outputFile:temp,speed:1,language:'vi-VN'}),bytes=await fs.readFile(temp),sha256=hash(bytes),publicPath='audio/'+sha256+'.mp3';
+  const result=await (await ttsProviders()).dispatchTtsGeneration({text,voiceId,outputFile:temp,speed:1,language:'vi-VN'}),bytes=await fs.readFile(temp),sha256=hash(bytes),publicPath='audio/'+sha256+'.mp3';
   const durationSec=Number(execFileSync('ffprobe',['-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',temp],{windowsHide:true,encoding:'utf8',timeout:20000}).trim());if(!(durationSec>0))throw Error('Invalid narration duration');
   await atomicWriteBytes(path.join(mediaRoot,publicPath),bytes);saved={status:'complete',text,voiceId,speed:1,publicPath,sha256,durationSec,receipt:result.receipt};await fs.writeFile(receiptPath,JSON.stringify(saved,null,2)+'\n');await fs.unlink(temp);return saved;
  }catch(e){await fs.writeFile(receiptPath,JSON.stringify({status:'uncertain',voiceId,speed:1,text,error:String(e.message).slice(0,300)}));throw e;}

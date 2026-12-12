@@ -14,6 +14,10 @@ import { storyboardPath, validateStoryboard } from '../pipeline/storyboard.mjs';
 import { buildScene, validatePlan } from '../scene-plan.mjs';
 import { EVAL_CASTING_LOCK, EVAL_CATALOG, EVAL_PREPARE_SELECTIONS, GOLDEN_SCENES, NEGATIVE_MUTANTS } from './golden-scenes.mjs';
 
+/** Golden scenes check compile and guards, not media: audio presets resolve to stand-ins, so the eval copies no
+ *  music into Studio's media folder and runs on a machine without motion_intro/public (CI). */
+const EVAL_AUDIO_PRESET = async (preset, { kind = 'sfx' } = {}) => ({ publicPath: `audio/eval-${kind}-${preset}.mp3`, contentHash: `eval-${kind}-${preset}`, durationSec: 1.2 });
+
 /** Run all in-memory Golden Scenes (including real buildScene compilation) and Negative Mutants. */
 export async function runGoldenEval() {
   const tempDir = mkdtempSync(join(tmpdir(), 'doyin-eval-'));
@@ -48,7 +52,7 @@ export async function runGoldenEval() {
             beats: composed.plan.beats.map(b => ({ ...b, frames: g.timingLock.beats[b.id].frames })),
           };
           validatePlan(compilePlan);
-          await buildScene(compilePlan, { catalog: EVAL_CATALOG, prepareSelections: EVAL_PREPARE_SELECTIONS });
+          await buildScene(compilePlan, { catalog: EVAL_CATALOG, prepareSelections: EVAL_PREPARE_SELECTIONS, prepareAudioPreset: EVAL_AUDIO_PRESET });
           compileOk = true;
         } catch (err) {
           compileError = err.message;

@@ -102,6 +102,33 @@ Một file mỗi cảnh, chỉ chứa **đạo diễn**:
 - **`_intent` bắt buộc** trên mỗi cut (kiểm trên JSON thô *trước* khi bỏ khóa `_`): ≥ 8 ký tự, không còn placeholder `<điền…>`, không trùng cut liền trước → lỗi chặn. `omitFace: true` mà cut vẫn gán `face`/`faceSteps.face` → lỗi chặn; pose/face hợp lệ nhưng ngoài `posePalette`/`facePalette` → cảnh báo. Beat có câu `"…"` mà không khai `speech` → cảnh báo; beat thuần lời dẫn gắn `speech.fromQuote` → lỗi chặn.
 - **Auto-Guard** (chặn `--tier1`/`--apply` khi có lỗi; báo cáo ở `04-direction-report.md`): cấm 2 cut liên tiếp trùng cấu hình (kể cả qua ranh giới beat) và mọi khóa `repeats`/`loop`; cut > 6.5s (195f) là lỗi, cut > 3.5s không có camera/chuyển động/`faceSteps`/`eyeCut`… là cảnh báo; ≤ 200 authoring ops/cảnh (cảnh báo từ 160); `poseBlacklist`; tọa độ trong `walkableX` và ngoài `forbiddenZones`.
 - `--tier1`: Tier-1 Fast Layout Check (Sharp, vài giây, **không để duyệt**) → `boards/<scene>-tier1.jpg`. `--apply` đẩy **một** cảnh qua `/api/scene-plans/apply` (có Detach Guard; thêm `--force-resync` chỉ khi Đạo diễn yêu cầu rõ).
+- `--scene=S03 --stage-ir` biên dịch qua Studio và ghi `scenes/_composed/S03.stage-ir.json`. File ghi các khoảng frame `[from, to)`, mốc đứng và pose, đạo cụ, layer cha–con, camera của cut trước khi thêm rung, và vị trí bong bóng trên màn hình. Mốc sân khấu phản ánh vị trí lúc đặt layer, trước các keyframe chuyển động. Lệnh không render hay apply.
+
+### Direction DSL cho một bối cảnh
+
+```json
+{
+  "_understanding": "Naruto đề nghị ra ngoài. Góc máy cần cho thấy lời mời của cậu và phản ứng của Itachi trước khi Naruto bước đi.",
+  "stage": {
+    "location": "tavern",
+    "blocking": {"keeper": "under:table", "naruto": "center", "itachi": "right"},
+    "props": {"table": "center-left"}
+  },
+  "beats": [
+    {"ref": "b2", "cuts": [
+      {"_intent": "Naruto chỉ tay về lối ra", "shot": "medium", "on": "naruto",
+       "act": {"naruto": "手指向前 / 龇牙笑"}},
+      {"_intent": "Lấy cả hai để thấy phản ứng", "shot": "two-shot", "on": ["naruto", "itachi"]}
+    ]},
+    {"ref": "b3", "recipe": "walk_out", "with": {"who": "naruto", "exit": "left"}}
+  ]
+}
+```
+
+- Dùng alias đã duyệt trong casting lock. Mỗi cut giữ vị trí, pose và mặt từ cut trước. `act` nhận chuỗi `"pose / face"` hoặc các trường `pose`, `face`, `look`, `faceTo`, `emote`. `move: {"alias":"right"}` đi tới vị trí mới. `exit: {"alias":"left"}` đi ra khỏi sân khấu. Có thể lấy cận một đạo cụ với `on` là alias của nó.
+- `at: {"alias":1280}` đặt lại mốc đứng từ cut đó và sinh cảnh báo. `speech` dùng nội dung từ lời thoại đã khóa. Compiler có thể tự gắn một câu thoại khi biết người nói.
+- P0 đo vùng giao của hình chữ nhật theo kích thước sprite đã chuẩn bị. Mức cảnh báo hiện tại là 25% khung nhân vật phía sau, hoặc 25% nửa trên khung nhân vật khi bị đạo cụ lớp trước che. Đạo cụ gắn vào diễn viên và quan hệ `behind:` có chủ ý được bỏ qua trong phép đo che. Chạy `--probe` để xem cảnh báo `[bbox]` từ compiler. Báo cáo Chặng 4 ghi kích thước direction theo byte.
+- Các cấp tiếp theo gồm xác nhận bằng alpha mask, giải bố cục bằng ràng buộc và quan hệ không gian của scene graph (P1), tìm đường quanh vật cản (P2), mô phỏng vật lý (P3). Probe hiện có đã dùng alpha để kiểm tra riêng trường hợp mặt bị che khi có media.
 
 ## Chặng 5 — Polish & Tier-2 Visual QA
 

@@ -45,7 +45,7 @@ test('every recipe expands to valid ontology names, never solo/hidden, one cut s
         if (c.cutTransition) assert.ok(vocab('cutTransition').has(c.cutTransition.type));
         if (c.impactFrame) assert.ok(vocab('impactFrame').has(c.impactFrame.style));
         for (const a of c.actors) {
-          if (a.motion) assert.ok(vocab('motion').has(a.motion), `${name} motion ${a.motion}`);
+          if (a.motion) assert.ok(vocab('motion').has(a.motion.type ?? a.motion), `${name} motion ${a.motion.type ?? a.motion}`);
           if (a.emote) assert.ok(vocab('emote').has(a.emote));
           assert.ok(a.pose, 'every actor has a pose from the casting palette');
           for (const k of ['opacity', 'blur', 'dim', 'hidden']) assert.equal(a[k], undefined);

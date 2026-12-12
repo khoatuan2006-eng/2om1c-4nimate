@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {episodeJson} from './test-runtime.mjs';
+const {value:ep02Plan,skip}=await episodeJson('../script-analysis/EP02/studio-plan.json',import.meta.url);
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
@@ -16,11 +18,11 @@ import {runStoryChain} from './story-chain-cli.mjs';
 import {auditProduction} from './production-audit.mjs';
 const run=promisify(execFile);
 
-test('audit and story CLI cannot clear the server gate using checksum-valid local evidence',async()=>{
+test('audit and story CLI cannot clear the server gate using checksum-valid local evidence',{skip},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'doyin-review-')),store=new ProjectStore(':memory:',{mediaDirectory:dir});
  let server;
  try{
-  const plan=JSON.parse(await readFile(new URL('../script-analysis/EP02/studio-plan.json',import.meta.url),'utf8')),compiled=compileScriptPlan(plan);
+  const plan=structuredClone(ep02Plan),compiled=compileScriptPlan(plan);
   store.create('Isolated CLI fixture','test-project');store.addScene('test-project',compiled.source,compiled.document);
   const project=store.get('test-project'),scene=project.scenes[0],tasks=scene.scriptPlan.tasks;
   const chain={version:1,id:'route',steps:[{id:'look',before:'Hero in alley',actor:'Hero',action:'Looks toward route',target:'Wall',response:'Attention changes',result:'Wall recognized',visibleChange:'Wall revealed',dependsOn:[],taskRefs:tasks.map(t=>({sceneId:scene.id,taskId:t.id})),resources:[{sceneId:scene.id,layerId:tasks[0].layerIds[0],use:'Shows the location'}]}]};

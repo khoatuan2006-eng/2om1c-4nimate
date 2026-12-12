@@ -10,7 +10,7 @@
  * after apply (scenes/<S>.applied-doc.json).
  *   node visual-editor/pipeline/layout-probe.mjs --series=… --episode=… --scene=S01   (applied snapshot)
  */
-import { MANGA_PANEL_BOXES } from '../scene-compiler/constants.mjs';
+import { MANGA_PANEL_BOXES, Z } from '../scene-compiler/constants.mjs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -44,7 +44,7 @@ export function actorsAt(document, frame) {
     const box = [s.cx - w / 2, s.cy - h / 2, s.cx + w / 2, s.cy + h / 2];
     out.push({
       id, who: m[3], beat: +m[1], cut: +m[2], order,
-      z: effectiveZ('object', layer, v.z, 100),
+      z: effectiveZ('object', layer, v.z, Z.ACTOR_BASE),
       box: box.map(Math.round),
       body: [s.cx - w * 0.32, box[1], s.cx + w * 0.32, box[3]],
       head: [s.cx - w * 0.25, box[1], s.cx + w * 0.25, box[1] + h * 0.26],

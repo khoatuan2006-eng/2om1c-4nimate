@@ -4,19 +4,14 @@ import {fileURLToPath} from 'node:url';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {testRuntime} from './test-runtime.mjs';
-import {createStudioMcp} from './studio-mcp.mjs';
-import {productionStudioTools} from './production-client.mjs';
+import {productionStudioTools,developmentOnlyStudioTools} from './production-client.mjs';
 import {join} from 'node:path';
 import {storyHash} from './story-chain.mjs';
 import {atomicWriteBytes} from './atomic-write.mjs';
-import {capturePreviewEvidence} from './preview-evidence.mjs';
 
-test('adapter rejects remote origins, embedded credentials and missing project binding',()=>{
- for(const baseUrl of ['https://example.com','http://example.com','http://localhost/api','http://user:secret@localhost','http://localhost/?path=x'])assert.throws(()=>createStudioMcp({baseUrl,projectId:'p'}),/loopback/);
- assert.throws(()=>createStudioMcp({projectId:'../other'}));assert.throws(()=>createStudioMcp());
-});
 test('SDK stdio client reaches real Studio API: dry-run, apply, replay, stale revision, locks, transitions and reconnect',{timeout:30000},async()=>{
  const f=await testRuntime();let client,transport;
+ const {capturePreviewEvidence}=await import('./preview-evidence.mjs');
  const connect=async()=>{
   transport=new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('./studio-mcp.mjs',import.meta.url))],env:{...process.env,STUDIO_URL:f.base,STUDIO_PROJECT_ID:'mcp-fixture'},stderr:'pipe'});
   client=new Client({name:'isolated-acceptance-client',version:'1.0.0'});await client.connect(transport);
@@ -26,7 +21,8 @@ test('SDK stdio client reaches real Studio API: dry-run, apply, replay, stale re
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jN1sAAAAASUVORK5CYII=','base64'),imageHash=storyHash(png),mediaDirectory=join(f.folder,'data','media');await atomicWriteBytes(join(mediaDirectory,'library-assets',imageHash+'.png'),png);
   f.store.create('MCP fixture','mcp-fixture');await connect();const emptyState=await call('studio_state');assert.equal(emptyState.structuredContent.value.project.scenes.length,0);assert.equal(emptyState.structuredContent.value.nextAction,'import-first-scene-or-build-episode-draft');f.store.addScene('mcp-fixture',{id:'S',title:'Draft',duration:90,kind:'created',cues:[],shots:[{from:0,to:90}]},{version:1,revision:0,layers:{'S/shot-0/object':{base:{x:0},asset:{name:'Fixture',type:'characters',from:0,to:90,left:0,top:0,width:1,height:1,parts:[{src:'library-assets/'+imageHash+'.png',left:0,top:0,width:1,height:1}]}}}});
   const names=(await client.listTools()).tools.map(t=>t.name);assert(names.includes('studio_author_batch'));assert(!names.includes('exec'));assert(!names.includes('studio_export'));
-  assert.deepEqual(names.toSorted(),productionStudioTools.toSorted(),'Review explicit production permissions when changing the shared MCP interface');
+  assert.deepEqual(productionStudioTools.filter(t=>developmentOnlyStudioTools.includes(t)),[],'A tool is either production or development-only');
+  assert.deepEqual(names.toSorted(),[...productionStudioTools,...developmentOnlyStudioTools].toSorted(),'Classify every MCP tool as production or development-only (production-client.mjs) when changing the shared MCP interface');
   let state=await call('studio_state');assert.equal(state.structuredContent.value.project.id,'mcp-fixture');assert.equal(state.structuredContent.value.production.canExpand,false);
   assert.equal(state.structuredContent.value.project.scenes[0].documentRevision,0);
   assert.equal(state.structuredContent.value.project.scenes[0].document,undefined,'Resume cursor must not duplicate scene layers/media');
@@ -57,4 +53,9 @@ test('SDK stdio client reaches real Studio API: dry-run, apply, replay, stale re
   state=await call('studio_scene_read',{sceneId:'S'});assert.equal(state.structuredContent.value.scene.document.revision,1);assert.equal(state.structuredContent.value.scene.document.layers['S/shot-0/object'].base.x,25);
   state=await call('studio_state');assert.equal(state.structuredContent.value.project.scenes[0].documentRevision,1);assert.deepEqual(state.structuredContent.value.project.lockedPrefix,['S']);
  }finally{await client?.close();await transport?.close();await f.close();}
+});
+test('adapter rejects remote origins, embedded credentials and missing project binding',async()=>{
+ const {createStudioMcp}=await import('./studio-mcp.mjs');
+ for(const baseUrl of ['https://example.com','http://example.com','http://localhost/api','http://user:secret@localhost','http://localhost/?path=x'])assert.throws(()=>createStudioMcp({baseUrl,projectId:'p'}),/loopback/);
+ assert.throws(()=>createStudioMcp({projectId:'../other'}));assert.throws(()=>createStudioMcp());
 });

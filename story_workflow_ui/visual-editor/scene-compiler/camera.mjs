@@ -1,6 +1,8 @@
 // Camera framing, preset parsing, and camera keyframe span compilation.
 import { steppedJitter } from '../fx-presets.mjs';
-import { CAMERA_PRESETS } from './constants.mjs';
+import { valueAt } from '../model.mjs';
+import { CAMERA_PRESETS, Z } from './constants.mjs';
+import { characterMetaFor } from '../semantic-catalog.mjs';
 
 const fail = message => { throw Error('Kế hoạch cảnh: ' + message); };
 const keys = (object, allowed, where) => { for (const key of Object.keys(object)) if (!allowed.includes(key)) fail(where + ' có trường lạ: ' + key); };
@@ -40,7 +42,7 @@ export function edgeFaceNudge({ X, tx, scale, others = [], maxShift = 140 }) {
   return Math.abs(shift) <= maxShift ? Math.round(shift) : 0;
 }
 
-export function lockedFraming({ shot = 'medium', angle = 'standard', entities, targets, prop = null, setXs = [] }) {
+export function lockedFraming({ shot = 'medium', angle = 'standard', entities, targets, prop = null, setXs = [], targetFraming = false }) {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const list = targets.length ? targets : entities, xs = list.map(e => e.x);
   const span = xs.length ? Math.max(...xs) - Math.min(...xs) : 0, midX = xs.length ? (Math.max(...xs) + Math.min(...xs)) / 2 : 960;
@@ -50,13 +52,18 @@ export function lockedFraming({ shot = 'medium', angle = 'standard', entities, t
   if (!list.length || (shot === 'wide' && angle === 'standard')) return { X: 960, Y: 540, tx: 960, ty: 540, scale: 1 };
   const h = Math.max(...list.map(e => e.h)), top = Math.min(...list.map(e => e.y - e.h));
   const ex = entities.map(e => e.x), castW = Math.max(...ex) - Math.min(...ex), castX = (Math.max(...ex) + Math.min(...ex)) / 2;
-  if (angle === 'ots' && entities.length > 1) return { X: castX, Y: top + h * 0.3, tx: 960, ty: 430, scale: clamp(1500 / (castW + 420), 1.15, 1.5) };
+  if (angle === 'ots' && entities.length > 1 && !targetFraming) return { X: castX, Y: top + h * 0.3, tx: 960, ty: 430, scale: clamp(1500 / (castW + 420), 1.15, 1.5) };
   if (shot === 'close' || angle === 'reverse') {
-    const scale = clamp(Math.min(1060 / h, 1560 / (span + 420)), 1.45, 2.2);
+    const scale = clamp(Math.min(1060 / h, 1560 / (span + 420)), targetFraming ? 1 : 1.45, 2.2);
     // Leave looking room in front of a single face; bubbles use that space too.
     let tx = list.length > 1 ? 960 : list[0].look === 'left' ? 1080 : list[0].look === 'right' ? 840 : 960;
     tx += edgeFaceNudge({ X: midX, tx, scale: Math.min(MAX_CAMERA_SCALE, scale), others: entities.filter(e => !list.includes(e)) });
     return { X: midX, Y: top + h * 0.22, tx, ty: 380, scale };
+  }
+  if (targetFraming && targets.length) {
+    const scale = clamp(Math.min(1050 / h, 1600 / (span + Math.max(330, h * 0.5))), 1, angle === 'hero-low' ? 1.55 : 1.42);
+    const lead = list.length === 1 ? (list[0].look === 'left' ? 85 : list[0].look === 'right' ? -85 : 0) : 0;
+    return { X: midX, Y: top + h * 0.32, tx: 960 + lead, ty: 460, scale };
   }
   // Medium = Douyin waist-up / 70-85% height framing so characters and expressions fill the screen.
   const feet = Math.max(...entities.map(e => e.y)), eh = Math.max(...entities.map(e => e.h));
@@ -66,6 +73,165 @@ export function lockedFraming({ shot = 'medium', angle = 'standard', entities, t
 
 /** Studio's camera validator accepts scale 1..2; a close shot plus push-in must stay inside it. */
 export const MAX_CAMERA_SCALE = 2;
+export const CAMERA_JUMP_PX = 250;
+export const CAMERA_DRIFT_SAME_SHOT_PX = 120;
+export const cameraGrammarOn = plan => plan.stage?.camera === 'grammar';
+
+const byIntent = edit => [edit.focus ?? edit.speaker ?? []].flat();
+const cameraType = spec => spec?.type ?? spec;
+const shotReverse = angle => angle === 'ots' || angle === 'reverse';
+const stylizedAngle = angle => ['dutch-left', 'dutch-right', 'hero-low'].includes(angle);
+const isFlashback = mood => mood === 'flashback' || mood === 'flashback-cold';
+const halfFaceWidth = height => Math.min(120, height * 0.15);
+
+export function facesInCamera(marks, camera) {
+  return marks.filter(([, x, , h]) => {
+    const middle = 960 + camera.scale * (x - 960) - camera.x;
+    const half = camera.scale * halfFaceWidth(h);
+    return middle + half > 0 && middle - half < 1920;
+  }).map(([who]) => who);
+}
+
+/** An authored reason to start a new framing, shared by the compiler and the camera audit. */
+export function cameraEditReason(previous, current) {
+  if (!previous || previous.background !== current.background) return 'location';
+  if (current.transition || isFlashback(previous.mood) !== isFlashback(current.mood)) return 'transition';
+  if (shotReverse(previous.angle) || shotReverse(current.angle) ||
+      (previous.angle !== current.angle && (stylizedAngle(previous.angle) || stylizedAngle(current.angle)))) return 'angle';
+  if (previous.focusProp || current.focusProp || previous.propSpeaker || current.propSpeaker) return 'insert';
+  if (previous.solo || current.solo) return 'solo';
+  const oldSubjects = byIntent(previous), newSubjects = byIntent(current);
+  if (oldSubjects.length && newSubjects.length && !newSubjects.some(who => oldSubjects.includes(who))) return 'subject';
+  const previousFaces = previous.visibleFaces ?? (previous.who && previous.camera ? facesInCamera(previous.who, previous.camera.b) : null);
+  if (previousFaces && oldSubjects.length && Array.isArray(current.focus) &&
+      newSubjects.some(who => !oldSubjects.includes(who) && !previousFaces.includes(who))) return 'reveal';
+  if ([previous.cameraSpec, current.cameraSpec].some(spec => /^(?:whip|pan)-(?:left|right)$/.test(cameraType(spec) ?? ''))) return 'pan';
+  const travelling = (current.actors ?? []).some(actor => newSubjects.includes(actor.who) && (
+    actor.enter || (actor.path && Math.abs(actor.path.at(-1).x - actor.path[0].x) >= 160) ||
+    [actor.motion ?? []].flat().some(motion => /^(?:dash|run|walk-in|slide-in|leap-out)-(?:left|right)$/.test(cameraType(motion) ?? ''))
+  ));
+  return travelling ? 'movement' : null;
+}
+
+/** Limit the sideways edit, then reach the intended framing without flattening its camera preset. */
+export function limitGrammarCameraCut(span, previous, sameShot, margin = 0, subjects = []) {
+  if (!previous) return span;
+  const limit = sameShot ? CAMERA_DRIFT_SAME_SHOT_PX : CAMERA_JUMP_PX;
+  const { a: target } = span;
+  const dx = target.x - previous.x;
+  if (Math.abs(dx) <= limit) return span;
+  const x = previous.x + Math.sign(dx) * limit;
+  // A pull-out needs temporary overscan. Check the opposite constraint too, so a smoother edit can't start off-subject.
+  const minScale = 1 + (Math.abs(x) + margin) / 960;
+  let maxScale = MAX_CAMERA_SCALE;
+  for (const subject of subjects) {
+    const halfFace = halfFaceWidth(subject.h), relative = subject.x - 960;
+    const left = halfFace - relative, right = halfFace + relative;
+    if (left > 0) maxScale = Math.min(maxScale, (920 - x) / left);
+    if (right > 0) maxScale = Math.min(maxScale, (920 + x) / right);
+  }
+  if (minScale > maxScale) return span;
+  const scale = Math.max(minScale, Math.min(target.scale, maxScale));
+  const yLimit = Math.max(0, 540 * (scale - 1) - margin);
+  const a = { ...target, x, y: Math.max(-yLimit, Math.min(yLimit, target.y)), scale };
+  const settle = Math.min(span.from + 12, span.midKeys[0]?.frame ?? Infinity, span.endFrame);
+  if (span.endFrame === span.from) return { ...span, a, b: a };
+  if (settle === span.endFrame || settle === span.midKeys[0]?.frame) return { ...span, a };
+  const ratio = (settle - span.from) / (span.endFrame - span.from);
+  const mark = Object.fromEntries(['x', 'y', 'scale'].map(key => [key, target[key] + (span.b[key] - target[key]) * ratio]));
+  return { ...span, a, midKeys: [{ frame: settle, ...mark, easing: 'smooth' }, ...span.midKeys] };
+}
+
+export const MAX_CAMERA_GRAMMAR_SHAKE_PX = 24;
+export const CAMERA_GRAMMAR_SHAKE_GAP_FRAMES = 3;
+const fxSpec = value => value && typeof value === 'object' ? value : {};
+
+/** Each authored source requests a window on the same camera shake track. */
+export function cameraShakeWindows(cut, from, endFrame) {
+  const windows = [];
+  const add = (start, length, amp) => {
+    const first = Math.max(from, Math.round(start));
+    const end = Math.min(endFrame, Math.round(start + length));
+    if (end > first && Number.isFinite(amp) && amp > 0) windows.push({ from: first, to: end, amp });
+  };
+  if (cut.cameraShake && endFrame - from >= 4) {
+    const shake = fxSpec(cut.cameraShake);
+    add(from + Math.min(shake.at ?? 0, Math.max(0, endFrame - from - 3)), shake.frames ?? 12, shake.intensity ?? 16);
+  }
+  if (cut.hitstop) {
+    const hs = fxSpec(cut.hitstop);
+    const hit = from + Math.round(cut.frames * (hs.atRatio ?? 0.25));
+    const remaining = endFrame + 1 - hit;
+    if (remaining >= 6) add(hit + Math.min(hs.frames ?? 3, Math.max(2, remaining - 2)), 10, hs.shake ?? 24);
+  }
+  if (cut.impact) {
+    const impact = fxSpec(cut.impact);
+    add(from + Math.min(impact.at ?? 0, Math.max(0, cut.frames - 3)), impact.frames ?? 10, 10);
+  }
+  if (cut.impactFrame) {
+    const flash = fxSpec(cut.impactFrame);
+    add(from + Math.min(flash.at ?? 0, Math.max(0, cut.frames - 2)), (flash.frames ?? 2) + 6, 12);
+  }
+  return windows;
+}
+
+export function groupCameraShakeWindows(windows) {
+  const groups = [];
+  for (const window of [...windows].sort((a, b) => a.from - b.from)) {
+    const last = groups.at(-1);
+    if (last && window.from <= last.to + CAMERA_GRAMMAR_SHAKE_GAP_FRAMES) {
+      last.to = Math.max(last.to, window.to);
+      last.windows.push(window);
+    } else groups.push({ from: window.from, to: window.to, windows: [window] });
+  }
+  return groups;
+}
+
+function bakeGrammarShake(keyMaps, spans) {
+  const windows = spans.flatMap(span => span.shakeWindows ?? []);
+  if (!windows.length) return;
+  const base = { base: { x: 0, y: 0, scale: 1 }, keys: Object.fromEntries(Object.entries(keyMaps).map(([field, keys]) => [field, [...keys.values()]])) };
+  const editFrames = new Set(spans.flatMap(span => [span.from, span.endFrame]));
+  for (const group of groupCameraShakeWindows(windows)) for (let frame = group.from; frame <= group.to; frame++) {
+    const amp = editFrames.has(frame) ? 0 : Math.min(MAX_CAMERA_GRAMMAR_SHAKE_PX, Math.max(0, ...group.windows.map(window => {
+      if (frame < window.from || frame >= window.to) return 0;
+      const t = frame - window.from, rise = Math.min(2, (window.to - window.from) / 2);
+      return window.amp * Math.min(1, t / rise) * (1 - t / (window.to - window.from));
+    })));
+    const original = valueAt(base, frame);
+    const phase = (frame - group.from) * 1.91;
+    const scale = Math.min(MAX_CAMERA_SCALE, original.scale + 0.05 * amp / MAX_CAMERA_GRAMMAR_SHAKE_PX);
+    const move = (v, wave, limit) => Math.min(Math.max(v, limit), Math.max(Math.min(v, -limit), v + amp * wave));
+    const values = { x: move(original.x, Math.sin(phase), 960 * (scale - 1)),
+      y: move(original.y, 0.65 * Math.cos(phase), 540 * (scale - 1)), scale };
+    for (const [field, value] of Object.entries(values)) {
+      keyMaps[field].set(frame, { frame, value, easing: !amp && base.keys[field].find(key => key.frame === frame)?.easing || 'linear' });
+    }
+  }
+}
+
+/** Bound the projected displacement at the edit, then reach the current framing within the cut. */
+export function limitCameraCut(span, previous, sameShot) {
+  if (!previous) return span;
+  const start = span.a;
+  const zoom = Math.abs(start.scale - previous.scale);
+  const shift = Math.max(Math.abs(start.x - previous.x) + 960 * zoom, Math.abs(start.y - previous.y) + 540 * zoom);
+  const limit = sameShot ? CAMERA_DRIFT_SAME_SHOT_PX : CAMERA_JUMP_PX;
+  if (shift <= limit) return span;
+  const t = (limit - 2) / shift;
+  const blend = (a, b, ratio) => a + (b - a) * ratio;
+  const mix = (a, b, ratio) => ({
+    x: blend(a.x, b.x, ratio), y: blend(a.y, b.y, ratio),
+    scale: blend(a.scale, b.scale, ratio),
+  });
+  const a = mix(previous, start, t);
+  // An early preset key already brings the camera to the new framing.
+  const settle = Math.min(span.from + 12, span.endFrame, span.midKeys[0]?.frame ?? Infinity);
+  if (span.endFrame === span.from) return { ...span, a, b: a };
+  if (settle === span.endFrame || settle === span.midKeys[0]?.frame) return { ...span, a };
+  const point = mix(start, span.b, (settle - span.from) / (span.endFrame - span.from));
+  return { ...span, a, midKeys: [{ frame: settle, ...point, easing: 'smooth' }, ...span.midKeys] };
+}
 export function frameSpan(span, fr, margin = 0) {
   const put = pt => {
     const s = +Math.min(MAX_CAMERA_SCALE, Math.max(1, pt.scale * fr.scale)).toFixed(4); // Studio rejects camera scale > 2 (parallax.mjs)
@@ -121,4 +287,159 @@ export function cameraSpan(spec, from, to, offset = null) {
     };
   };
   return { from, endFrame, a: combine(a), b: combine(b), midKeys: midKeys.map(combine) };
+}
+
+// ── Camera pass: per cut (angle offsets, framing, cut-to-cut limit) and per background segment (keyframes) ──
+
+/** Unlocked angle shots (reverse/ots/hero-low/dutch) as a camera offset plus which way the primary faces. */
+export function angleFraming(c, state) {
+  const { locked, primaryWho, cutAngle, actorEntries, beatPositions, flipPositions, otsShoulderWho } = c;
+  let camOffset = null;
+  let otsShoulderSide = null;
+  let primaryFacesRight = true;
+  let primaryOnRight = false;
+  if (locked) {
+    // Angles are camera framings of the same stage: see lockedFraming().
+  } else if (primaryWho && (cutAngle === 'reverse' || cutAngle === 'ots')) {
+    const primaryEntry = actorEntries.find(e => e.actor.who === primaryWho);
+    const rawPrimaryX = beatPositions.get(primaryWho) ?? state.lastActorX.get(primaryWho) ?? 960;
+    if (primaryEntry?.actor.look) {
+      primaryFacesRight = primaryEntry.actor.look === 'right';
+    } else {
+      const peerKey = otsShoulderWho ?? primaryEntry?.actor.faceTo ?? [...state.lastActorX.keys()].find(k => k !== primaryWho);
+      const peerX = peerKey ? flipPositions.get(peerKey) : undefined;
+      primaryFacesRight = Number.isFinite(peerX) && peerX !== rawPrimaryX ? peerX > rawPrimaryX : rawPrimaryX < 960;
+    }
+    primaryOnRight = !primaryFacesRight;
+    if (cutAngle === 'ots' && otsShoulderWho) {
+      otsShoulderSide = primaryOnRight ? 'left' : 'right';
+      camOffset = { scale: 1.22, x: primaryOnRight ? 135 : -135, y: -22 };
+    } else {
+      camOffset = { scale: 1.24, x: primaryFacesRight ? -150 : 150, y: -24 };
+    }
+  } else if (cutAngle === 'hero-low') {
+    camOffset = { scale: 1.18, x: 0, y: 20 };
+  } else if (cutAngle === 'dutch-left' || cutAngle === 'dutch-right') {
+    camOffset = { scale: 1.14, x: 0, y: 0 };
+  }
+  return { camOffset, otsShoulderSide, primaryFacesRight, primaryOnRight };
+}
+
+/** Camera span of one cut: preset move, then (lockedStage) framed on its targets and limited against the previous cut. */
+export function cutCamera(ctx, b, c) {
+  const { plan, registry, defaultCam, stage: state } = ctx, { beat } = b;
+  const { cut, from, to, seg, S, locked, stableStage, cutAngle, camOffset, actorEntries, beatPositions, lockedH, focusSet, primaryWho, effectiveSpeech, cutLabel } = c;
+  const cutCam = cut.camera !== undefined ? parseCamera(cut.camera, `beat ${beat.id}`) : defaultCam;
+  const grammar = cameraGrammarOn(plan);
+  const shakeWindows = grammar ? cameraShakeWindows(cut, from, to - 1) : [];
+  let subjects = [];
+  let visibleMarks = [];
+  if ((cutCam && cutCam.type !== 'off') || camOffset || cut.cameraShake || locked || shakeWindows.length) seg.anyCamera = true;
+  let camSpan = cameraSpan(cutCam ?? { type: 'off', intensity: 1 }, from, to, camOffset);
+  if (locked) {
+    const entities = actorEntries.map(({ actor: a, use, effDepth }) => ({
+      who: a.who, x: beatPositions.get(a.who), y: S.groundY + (a.yOffset ?? 0),
+      look: a.look ?? (stableStage && beatPositions.has(a.faceTo) ? (beatPositions.get(a.faceTo) < beatPositions.get(a.who) ? 'left' : 'right') : undefined),
+      h: a.height ?? Math.round(lockedH * S.depth[effDepth] * (characterMetaFor(use.asset, registry)?.heightScale ?? 1) * (plan.cast[a.who]?.scale ?? 1) * (a.scale ?? 1)),
+    }));
+    const spId = cut.focusProp ?? (focusSet ? null : effectiveSpeech?.prop), sp = spId ? (cut.props ?? []).find(p => (p.id ?? `${p.prop}:${p.item ?? 0}`) === spId) ?? state.stageProps.get(spId)?.p : null;
+    if (cut.focusProp && !sp) fail(`${cutLabel}: focusProp "${cut.focusProp}" không có trong cut`);
+    const targetSet = focusSet ?? new Set(primaryWho ? [primaryWho] : []);
+    const targets = entities.filter(e => targetSet.has(e.who));
+    if (grammar) {
+      visibleMarks = entities.map(({ who, x, y, h }) => [who, x, y, h]);
+      if (cut.focus || c.speechWho) subjects = targets;
+    }
+    const setProps = [...(cut.props ?? []), ...[...state.stageProps.values()].map(v => v.p).filter(q => !(cut.props ?? []).some(p => (p.id ?? p.prop) === (q.id ?? q.prop)))];
+    camSpan = frameSpan(camSpan, lockedFraming({
+      setXs: setProps.filter(p => typeof p.at === 'number' && (p.height ?? 0) >= 600 && (p.z ?? 0) < Z.FRONT_PROP_MIN).map(p => p.at),
+      shot: cut.shot ?? 'medium', angle: cutAngle, entities, targets,
+      targetFraming: stableStage && Boolean(focusSet),
+      prop: sp && typeof sp.at === 'number' ? { x: sp.at, y: sp.y ?? S.groundY, h: sp.height ?? 280, focus: Boolean(cut.focusProp) } : null,
+    }), cut.cameraShake ? 24 : 0);
+    if (stableStage) {
+      const previous = seg.camSpans.at(-1), shot = cut.shot ?? 'medium';
+      camSpan = { ...limitCameraCut(camSpan, (previous?.faceBaseSpan ?? previous)?.b, previous?.shot === shot), shot };
+    }
+  }
+  const edgePan = ctx.faceEdgePans?.get(from);
+  const faceKeys = Array.isArray(edgePan) ? edgePan : null;
+  if (typeof edgePan === 'number') {
+    const shift = key => ({ ...key, x: key.x + edgePan });
+    camSpan = { ...camSpan, a: shift(camSpan.a), b: shift(camSpan.b), midKeys: camSpan.midKeys.map(shift) };
+  }
+  let base;
+  if (grammar) {
+    const previous = seg.camSpans.at(-1);
+    const intent = { background: seg.layerId, shot: cut.shot ?? 'medium', angle: cutAngle, focus: cut.focus, focusProp: cut.focusProp,
+      speaker: c.speechWho, propSpeaker: effectiveSpeech?.prop, solo: cut.solo, actors: cut.actors,
+      transition: cut.cutTransition ?? (cut.index === 0 ? beat.cutTransition : undefined), mood: cut.mood, cameraSpec: cut.camera };
+    if (locked && previous?.locked && !cameraEditReason(previous.intent, intent)) {
+      camSpan = limitGrammarCameraCut(camSpan, (previous.faceBaseSpan ?? previous).b, previous.intent.shot === intent.shot,
+        shakeWindows.length ? MAX_CAMERA_GRAMMAR_SHAKE_PX : 0, subjects);
+    }
+    intent.visibleFaces = facesInCamera(visibleMarks, camSpan.b);
+    base = { ...camSpan, intent, locked, shakeWindows };
+  } else base = { ...camSpan, cameraShake: cut.cameraShake };
+  if (faceKeys) {
+    const endpoint = ({ x, y, scale }) => ({ x, y, scale });
+    camSpan = { ...camSpan, a: endpoint(faceKeys[0]), b: endpoint(faceKeys.at(-1)), midKeys: faceKeys.slice(1, -1) };
+    seg.anyCamera = true;
+  }
+  seg.camSpans.push(faceKeys ? { ...base, ...camSpan, faceBaseSpan: base, faceKeys } : base);
+  return camSpan;
+}
+
+/** World to screen for overlays that live above the camera (bubbles, emotes, auras, lights, full-frame fx). */
+export function viewTransform(camSpan, locked) {
+  const view = { s: (camSpan.a.scale + camSpan.b.scale) / 2, x: (camSpan.a.x + camSpan.b.x) / 2, y: (camSpan.a.y + camSpan.b.y) / 2 };
+  const px = X => locked ? Math.round(960 + view.s * (X - 960) - view.x) : X;
+  const py = Y => locked ? Math.round(540 + view.s * (Y - 540) - view.y) : Y;
+  const ps = v => locked ? Math.round(v * view.s) : v;
+  return { view, px, py, ps };
+}
+
+/** Camera keyframes of one background segment: every cut span, with camera shakes baked in. */
+export function segmentCameraKeys(seg) {
+  const keyMaps = { x: new Map(), y: new Map(), scale: new Map() };
+  const spans = seg.camSpans.map(span => span.faceBaseSpan ?? span);
+  for (const sp of spans) {
+    for (const f of ['x', 'y', 'scale']) {
+      keyMaps[f].set(sp.from, { frame: sp.from, value: sp.a[f], easing: 'smooth' });
+      for (const mk of sp.midKeys ?? []) keyMaps[f].set(mk.frame, { frame: mk.frame, value: mk[f], easing: mk.easing ?? 'ease-out' });
+      if (sp.endFrame > sp.from) keyMaps[f].set(sp.endFrame, { frame: sp.endFrame, value: sp.b[f], easing: 'smooth' });
+    }
+    if (sp.cameraShake && sp.endFrame - sp.from >= 4) {
+      const cs = typeof sp.cameraShake === 'object' ? sp.cameraShake : {};
+      const shFrom = sp.from + Math.min(cs.at ?? 0, Math.max(0, sp.endFrame - sp.from - 3));
+      const shTo = Math.min(sp.endFrame, shFrom + (cs.frames ?? 12));
+      const amp = cs.intensity ?? 16, dur = Math.max(1, shTo - shFrom);
+      let hitEnd = false;
+      for (let f = shFrom; f <= shTo; f += 2) {
+        if (f === shTo) hitEnd = true;
+        const p = (f - shFrom) / dur;
+        const t = sp.endFrame > sp.from ? (f - sp.from) / (sp.endFrame - sp.from) : 0;
+        const bx = sp.a.x + (sp.b.x - sp.a.x) * t, by = sp.a.y + (sp.b.y - sp.a.y) * t, bs = Math.max(1.04, sp.a.scale + (sp.b.scale - sp.a.scale) * t);
+        const decay = f === shTo ? 0 : Math.pow(1 - p, 1.5);
+        const dx = Math.round(Math.sin(p * Math.PI * 10 + 0.9) * amp * decay);
+        const dy = Math.round(Math.cos(p * Math.PI * 7.5 + 0.4) * amp * 0.65 * decay);
+        const punchScale = +Math.max(bs, Math.min(1.5, bs + 0.03 * decay)).toFixed(4);
+        keyMaps.x.set(f, { frame: f, value: bx + dx, easing: 'linear' });
+        keyMaps.y.set(f, { frame: f, value: by + dy, easing: 'linear' });
+        keyMaps.scale.set(f, { frame: f, value: punchScale, easing: 'linear' });
+      }
+      if (!hitEnd) {
+        const t = sp.endFrame > sp.from ? (shTo - sp.from) / (sp.endFrame - sp.from) : 0;
+        const bx = sp.a.x + (sp.b.x - sp.a.x) * t, by = sp.a.y + (sp.b.y - sp.a.y) * t, bs = Math.max(1.04, sp.a.scale + (sp.b.scale - sp.a.scale) * t);
+        keyMaps.x.set(shTo, { frame: shTo, value: bx, easing: 'linear' });
+        keyMaps.y.set(shTo, { frame: shTo, value: by, easing: 'linear' });
+        keyMaps.scale.set(shTo, { frame: shTo, value: +bs.toFixed(4), easing: 'linear' });
+      }
+    }
+  }
+  bakeGrammarShake(keyMaps, spans);
+  for (const span of seg.camSpans) for (const key of span.faceKeys ?? []) {
+    for (const field of ['x', 'y', 'scale']) keyMaps[field].set(key.frame, { frame: key.frame, value: key[field], easing: key.easing });
+  }
+  return Object.fromEntries(['x', 'y', 'scale'].map(f => [f, [...keyMaps[f].values()].sort((a, b) => a.frame - b.frame)]));
 }

@@ -6,7 +6,7 @@ import { guardScene, formatPlanError } from './pipeline/stage4-direct.mjs';
 const good = () => ({ version: 1, id: 't1', location: { asset: 'bg' }, cast: { a: { asset: 'A' } }, beats: [{ id: 'b1', quote: 'x', frames: 60, cuts: [{ ratio: 1, camera: 'push-in', actors: [{ who: 'a', at: 'left', pose: 'p' }] }] }] });
 
 test('validatePlanAll collects every independent error with path + did-you-mean fix; validatePlan still fails fast', () => {
-  assert.deepEqual(validatePlanAll(good()), { ok: true, errors: [] });
+  assert.deepEqual(validatePlanAll(good()), { ok: true, errors: [], warnings: ['plan v1, đã nâng lên v2'] });
   const bad = good();
   bad.captionStyle = 'clasic'; bad.beats[0].cuts[0].mood = 'flashbak'; bad.beats[0].cuts[0].camra = 'drift'; bad.beats[0].cuts.push({ ratio: 1, lighting: 'nite' });
   const { ok, errors } = validatePlanAll(bad);

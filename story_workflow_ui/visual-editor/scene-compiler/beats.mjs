@@ -1,4 +1,5 @@
 // Beat-to-cut expansion keeping total beat frames exact.
+import { resolveAutoCutFrames } from '../rhythm/auto-ratio.mjs';
 
 /** Expand a beat into 1..N visual cuts whose frames sum strictly to beat.frames. */
 export function expandBeatCuts(beat) {
@@ -15,10 +16,16 @@ export function expandBeatCuts(beat) {
       actors: beat.actors ?? [], props: beat.props ?? [], clips: beat.clips ?? [], panel: beat.panel, fx: beat.fx ?? [],
     }];
   }
-  const weights = beat.cuts.map(c => c.ratio ?? 1), sum = weights.reduce((a, b) => a + b, 0);
-  const raw = weights.map(w => Math.max(6, Math.round(beat.frames * (w / sum))));
-  const diff = beat.frames - raw.reduce((a, b) => a + b, 0);
-  raw[raw.length - 1] = Math.max(6, raw[raw.length - 1] + diff);
+  const auto = resolveAutoCutFrames(beat);
+  let raw;
+  if (auto) {
+    raw = auto;
+  } else {
+    const weights = beat.cuts.map(c => c.ratio ?? 1), sum = weights.reduce((a, b) => a + b, 0);
+    raw = weights.map(w => Math.max(6, Math.round(beat.frames * (w / sum))));
+    const diff = beat.frames - raw.reduce((a, b) => a + b, 0);
+    raw[raw.length - 1] = Math.max(6, raw[raw.length - 1] + diff);
+  }
   const hasCutSpeech = beat.cuts.some(c => c.speech !== undefined);
   const beatSpeaker = beat.speaker ?? (typeof beat.speech === 'object' ? beat.speech?.who : undefined);
   return beat.cuts.map((c, i) => ({

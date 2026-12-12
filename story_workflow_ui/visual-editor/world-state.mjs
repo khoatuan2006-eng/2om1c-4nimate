@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { expandBeatCuts } from './scene-compiler/beats.mjs';
 import { DEFAULT_STAGE } from './scene-compiler/constants.mjs';
-import { motionEndX } from './scene-compiler/motions.mjs';
+import { leavesStage, motionEndX } from './scene-compiler/motions.mjs';
 
 export const WORLD_STATE_VERSION = 1;
 
@@ -231,7 +231,8 @@ function evaluateScene(prevState, direction, { castingLock = {}, storyScene = nu
     const placed = new Map(cut.actors.map(actor => {
       const saved = actors.get(actor.who);
       const at = actor.at === 'keep' || actor.at === undefined ? saved?.x ?? 'center' : actor.at;
-      return [actor.who, { actor, saved, x: Math.max(120, Math.min(1800, Math.round(stageX(at)))) }];
+      const x = Math.round(stageX(at));
+      return [actor.who, { actor, saved, x: direction._staging ? x : Math.max(120, Math.min(1800, x)) }];
     }));
     for (const [who, { actor, saved, x }] of placed) {
       departures.delete(who);
@@ -257,7 +258,7 @@ function evaluateScene(prevState, direction, { castingLock = {}, storyScene = nu
       const current = {
         ...cast, present: true,
         x: motionEndX(x, actor.motion, typeof actor.flip === 'boolean' ? actor.flip : facing === 'left'),
-        depth: actor.depth ?? 'near', facing, yOffset: actor.yOffset ?? 0,
+        depth: actor.depth ?? 'near', facing, yOffset: (actor.yOffset ?? 0) - (actor.motion?.fromYOffset ?? 0),
         behindProp: typeof actor.behindProp === 'string' ? actor.behindProp : actor.behindProp?.prop ?? null,
         attachedProps: [], lastPose: refText(lastStep?.pose ?? actor.pose ?? saved?.lastPose),
         lastFace: refText(lastStep?.face ?? actor.face),
@@ -290,6 +291,12 @@ function evaluateScene(prevState, direction, { castingLock = {}, storyScene = nu
       if (!placed.has(prop.holder) && !observedIdentities.has(prop.identity)) continue;
       if (!propCue) report.errors.push(`[W2] ${prop.holder} mất đạo cụ gắn ${id} (${prop.prop}) trên cùng bối cảnh mà thiếu leaveProps.`);
       removeProp(id);
+    }
+    for (const [who, { actor }] of placed) {
+      if (!leavesStage(actor.motion)) continue;
+      Object.assign(actors.get(who), { present: false, behindProp: null, attachedProps: [] });
+      departures.add(who);
+      for (const prop of props.values()) if (prop.holder === who) removeProp(prop.id);
     }
   }
 

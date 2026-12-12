@@ -5,7 +5,8 @@ import {catalog as readCatalog,catalogFilePath} from './library-server.mjs';
 import {prepareLibraryImage} from './prepared-media.mjs';
 import {prepareCatalogSelections} from './catalog-selection.mjs';
 import {buildScene} from './scene-plan.mjs';
-import {renderFastFrames} from './fast-preview.mjs';
+import {createCutCache} from './scene-compiler/incremental.mjs';
+import {createFastFrameCache,renderFastFrames} from './fast-preview.mjs';
 import {getProjectStore,mediaRoot} from './project-store.mjs';
 import {isLocalWrite,jsonResponse} from './http-policy.mjs';
 
@@ -24,6 +25,7 @@ export function scenePlanPlugin({store:providedStore,mediaDirectory=mediaRoot,ca
     name:'scene-plan-api',
     configureServer({middlewares}){
       const store=providedStore??getProjectStore();
+      const cutCache=createCutCache(),frameCache=createFastFrameCache();
       const makePrepare=current=>providedPrepare??(requests=>prepareCatalogSelections(requests,{
         catalogReader:async()=>current,
         prepare:async id=>{
@@ -41,6 +43,10 @@ export function scenePlanPlugin({store:providedStore,mediaDirectory=mediaRoot,ca
           if(!isLocalWrite(req))return jsonResponse(res,403,{error:'Origin không hợp lệ'});
           const input=await readJsonBody(req);
           if(!input.plan||typeof input.plan!=='object')throw Object.assign(Error('Thiếu trường plan'),{status:400});
+          const {passOptions}=input;
+          if(passOptions!==undefined&&(path!=='/api/scene-plans/preview'||!passOptions||typeof passOptions!=='object'||Array.isArray(passOptions))){
+            throw Object.assign(Error('passOptions chỉ dùng với scene-plans/preview và phải là object'),{status:400});
+          }
 
           const current=await catalogReader();
           const built=await buildScene(input.plan,{
@@ -49,15 +55,21 @@ export function scenePlanPlugin({store:providedStore,mediaDirectory=mediaRoot,ca
             prepareAudio,
             mediaDirectory,
             stage:input.stage,
+            includeStageIR:true,
+            cutCache,
+            passOptions,
           });
+          const stats=input.incremental===true?{incremental:built.incremental}:{};
+          const migration=built.migrationWarnings?{migrationWarnings:built.migrationWarnings}:{};
 
           if(path==='/api/scene-plans/preview'){
+            if(built.passReport)return jsonResponse(res,200,{tier:'compiler-inspection',passReport:built.passReport,...migration});
             // probe: the compiled document only (layout probe runs on the client) — no rendering, no SQLite
-            if(input.probe===true)return jsonResponse(res,200,{tier:'layout-probe',duration:built.source.duration,warnings:built.warnings,document:built.document,speech:(built.source.panels??[]).filter(p=>p.style==='speech').map(p=>({id:p.id,from:p.from,to:p.to,text:p.text,left:p.left,top:p.top,width:p.width,speakerLayerId:p.speakerLayerId??null})),overlays:(built.source.effects??[]).filter(e=>e.kind==='mangaPanel').map(e=>({kind:e.kind,side:e.side,who:e.who,from:e.from,to:e.to}))});
+            if(input.probe===true)return jsonResponse(res,200,{tier:'layout-probe',duration:built.source.duration,warnings:built.warnings,document:built.document,speech:(built.source.panels??[]).filter(p=>p.style==='speech').map(p=>({id:p.id,from:p.from,to:p.to,text:p.text,left:p.left,top:p.top,width:p.width,speakerLayerId:p.speakerLayerId??null})),overlays:(built.source.effects??[]).filter(e=>e.kind==='mangaPanel').map(e=>({kind:e.kind,side:e.side,who:e.who,from:e.from,to:e.to})),...(input.stageIR===true ? { stageIR:built.stageIR } : {}),...stats,...migration});
             const frames=Array.isArray(input.frames)&&input.frames.length
               ?input.frames.map(Number).filter(f=>Number.isInteger(f)&&f>=0&&f<built.source.duration)
               :defaultFramesForBeats(built.document.beats?.items);
-            const {buffers,elapsedMs}=await renderFastFrames({document:built.document,frames,mediaDirectory,watermark:true});
+            const {buffers,elapsedMs,incremental}=await renderFastFrames({document:built.document,frames,mediaDirectory,watermark:true,frameCache});
             return jsonResponse(res,200,{
               tier:'tier-1-fast-layout-check',
               notForReview:true,
@@ -68,6 +80,8 @@ export function scenePlanPlugin({store:providedStore,mediaDirectory=mediaRoot,ca
               warnings:built.warnings,
               uses:built.resolved.uses,
               elapsedMs,
+              ...migration,
+              ...(input.incremental===true?{incremental:{...built.incremental,...incremental}}:{}),
               frames:frames.map((f,i)=>({frame:f,pngBase64:buffers[i].toString('base64')})),
             });
           }
@@ -89,6 +103,8 @@ export function scenePlanPlugin({store:providedStore,mediaDirectory=mediaRoot,ca
             timingMode:built.timingMode,
             cues:result.scene.cues.length,
             warnings:built.warnings,
+            ...stats,
+            ...migration,
           });
         }catch(e){
           jsonResponse(res,e.status??400,{error:e.message,code:e.code});

@@ -13,6 +13,7 @@ import * as stage3 from './pipeline/stage3-timing.mjs';
 import * as stage4 from './pipeline/stage4-direct.mjs';
 import * as stage5 from './pipeline/stage5-qa.mjs';
 import { compareEvalReports, runEpisodeEval, runGoldenEval } from './evals/run-eval.mjs';
+import { GOLDEN_SCENES, NEGATIVE_MUTANTS } from './evals/golden-scenes.mjs';
 import { renderAnchorOverlaySvg, suggestAnchorsFromPng } from './pose-anchor-suggest.mjs';
 
 const quiet = () => { const lines = []; return { log: m => lines.push(String(m)), lines }; };
@@ -51,8 +52,8 @@ test('Phase 2.1 metrics summarize guard pass rates, detach signal, promotion can
     assert.match(formatMetricsSummary(summary, { series: 'demo-series', episode: 'ep01' }), /Ứng viên nâng cấp/);
 
     // Real Stage 4 + Stage 5 telemetry hooks against a fake Studio returning 409 SCENE_DETACHED
-    await stage1.main(ctx.args({ source: 'source.txt', 'max-paras': '1', scenes: '1-2' }));
-    await stage1.main(ctx.args({ approve: true }));
+    await stage1.main(ctx.args({ source: 'source.txt', 'max-paras': '1', scenes: '1-2' }), out);
+    await stage1.main(ctx.args({ approve: true }), out);
     writeJson(ctx.paths.castingLock, {
       cast: { hero: { asset: 'eval/hero', name: 'Minh', faceStyle: 'detailed', posePalette: { '站立': 'đứng' }, facePalette: { '认真': 'nghiêm túc' } } },
       locations: { street: { asset: 'eval/street', assetName: 'Phố' } },
@@ -118,22 +119,25 @@ test('Phase 2.1 metrics summarize guard pass rates, detach signal, promotion can
   }
 });
 
-test('Phase 2.2 Golden Eval passes 5/5 golden scenes, catches every mutant, compares baseline and evaluates an episode', async () => {
+test('Phase 2.2 Golden Eval passes all golden scenes, catches every mutant, compares baseline and evaluates an episode', async () => {
   const report = await runGoldenEval();
-  assert.equal(report.summary.goldenTotal, 5);
-  assert.equal(report.summary.goldenPassed, 5);
-  assert.equal(report.summary.compilePassed, 5);
-  assert.ok(report.summary.mutantTotal >= 15);
+  const expectedGoldens = GOLDEN_SCENES.length;
+  assert.ok(expectedGoldens >= 5);
+  assert.equal(report.summary.goldenTotal, expectedGoldens);
+  assert.equal(report.summary.goldenPassed, expectedGoldens);
+  assert.equal(report.summary.compilePassed, expectedGoldens);
+  assert.equal(report.summary.totalWarnings, 0);
+  assert.equal(report.summary.mutantTotal, NEGATIVE_MUTANTS.length);
   assert.equal(report.summary.mutantCaught, report.summary.mutantTotal);
 
   // Compare against a worse baseline to verify regression/improvement deltas
   const baseline = structuredClone(report);
   baseline.goldenResults[0].passed = false;
-  baseline.summary.goldenPassed = 4;
-  baseline.summary.goldenPassRate = 0.8;
+  baseline.summary.goldenPassed = expectedGoldens - 1;
+  baseline.summary.goldenPassRate = +((expectedGoldens - 1) / expectedGoldens).toFixed(3);
   baseline.summary.totalWarnings = 2;
   const cmp = compareEvalReports(report, baseline);
-  assert.equal(cmp.goldenPassDelta, 0.2);
+  assert.equal(cmp.goldenPassDelta, +(1 - baseline.summary.goldenPassRate).toFixed(3));
   assert.equal(cmp.warningDelta, -2);
   assert.deepEqual(cmp.improvedCases, ['G01-dialogue-two-shot']);
   assert.deepEqual(cmp.regressedCases, []);
@@ -142,8 +146,8 @@ test('Phase 2.2 Golden Eval passes 5/5 golden scenes, catches every mutant, comp
   const ctx = makeEpisodeFixture('ep01');
   const out = quiet();
   try {
-    await stage1.main(ctx.args({ source: 'source.txt', 'max-paras': '1', scenes: '1-2' }));
-    await stage1.main(ctx.args({ approve: true }));
+    await stage1.main(ctx.args({ source: 'source.txt', 'max-paras': '1', scenes: '1-2' }), out);
+    await stage1.main(ctx.args({ approve: true }), out);
     writeJson(ctx.paths.castingLock, {
       cast: { hero: { asset: 'eval/hero', name: 'Minh', faceStyle: 'detailed', posePalette: { '站立': 'đứng' }, facePalette: { '认真': 'nghiêm túc' } } },
       locations: { street: { asset: 'eval/street', assetName: 'Phố' } },

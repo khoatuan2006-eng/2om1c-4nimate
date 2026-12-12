@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "recipes": [
+    {"id":"establish-space","version":1,"name":"Xác lập không gian","requires":["background"],"limitations":["Không chứng minh nhân vật đã thực hiện hành động"],"review":["Địa hình và hướng trái/phải đúng lời kể"]},
+    {"id":"attention-cut","version":1,"name":"Chuyển chú ý sang mục tiêu","requires":["character","target-declared","approximation-declared"],"limitations":["Pose không ngước mắt không được gọi là đã diễn rõ ngước mắt"],"review":["Người xem hiểu nhân vật nhìn/chú ý tới đâu","Nếu pose không đủ, cắt mặt sang mục tiêu và ghi hạn chế"]},
+    {"id":"stock-hold","version":1,"name":"Giữ pose có ngữ cảnh","requires":["character"],"limitations":["Không dùng pose đứng yên để chứng minh chạy/nhảy/tiếp xúc"],"review":["Pose và face không trái với ngữ cảnh","Thông tin mới nằm trong khung hình hoặc lời kể"]},
+    {"id":"stock-translate","version":1,"name":"Di chuyển pose có sẵn","requires":["character","position-track"],"limitations":["Dịch chuyển ảnh không chứng minh dáng chạy hoặc bước chân"],"review":["Chọn pose phù hợp trước khi dịch chuyển","Điểm xuất phát/đích và hướng rõ ràng"]},
+    {"id":"direction-cut","version":1,"name":"Cắt đổi hướng di chuyển","requires":["character","background","position-track","synchronized-direction-cut"],"limitations":["Đổi hướng chỉ mô tả khúc rẽ thô","Không lật ảnh nếu làm sai chi tiết trái/phải mang ý nghĩa"],"review":["Nhân vật và nền đổi hướng cùng mốc","Vị trí người đuổi và lối thoát không mâu thuẫn"]},
+    {"id":"pose-state-cut","version":1,"name":"Cắt giữa trạng thái hành động","requires":["character","pose-facts-declared"],"limitations":["Đổi pose không chứng minh chuyển động liên tục","Không bỏ trạng thái trung gian có ý nghĩa trong lời kể"],"review":["Đúng thứ tự trước/sau","Tay/chân có điểm tiếp xúc đúng khi lời kể yêu cầu","Trạng thái cuối không che mất hành động còn thiếu"]},
+    {"id":"contact-hold","version":1,"name":"Giữ trạng thái tiếp xúc","requires":["character","background","contact-declared"],"limitations":["Khai báo điểm neo không chứng minh tiếp xúc nhìn thấy"],"review":["Xem tay/chân/hông và mặt tựa trong cùng frame","Đổi nền phải kiểm tra lại điểm tiếp xúc"]}
+  ]
+}

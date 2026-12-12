@@ -105,7 +105,7 @@ test('watchdog + checkpoint: a hung capture fails only that scene; the retry res
     assert.equal(s1.checkpoint.step, 'applied');
     assert.equal(directs, 1);
     hang = false;
-    const again = await runAgentEpisode({ ...opts, retryFailed: true }, { client: f.client, prepareAudio: fakeAudio, provider, log: () => {} });
+    const again = await runAgentEpisode({ ...opts, retryFailed: true, stepTimeoutMs: 15000 }, { client: f.client, prepareAudio: fakeAudio, provider, log: () => {} });
     const s2 = again.scenes?.S01 ?? again.state?.scenes?.S01;
     assert.equal(s2.status, 'ready-for-human-review', JSON.stringify(s2));
     assert.equal(directs, 1, 'resumed from the applied checkpoint: no second director call');

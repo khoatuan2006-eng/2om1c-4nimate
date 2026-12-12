@@ -9,7 +9,9 @@ import {buildScene,validatePlan,buildAudioTracks,facesOnHead,resolvePlan,compile
 import {resolvePlanTiming,quoteDigest,estimateDraftFrames} from './timing-resolver.mjs';
 import {microMotionAt,idleParamsFor,resolveAmbientGrade,applyDepthAtmosphere,gradeFilterString,focusRackProgress,eyeCutProgress,reactionCornerProgress,FOREGROUND_NAMES} from './fx-presets.mjs';
 import {valueAt} from './model.mjs';
+import {STAGE_IR_VERSION} from './ir-versions.mjs';
 import {SWARM_EXITS,swarmPaths} from './bug-swarm.mjs';
+import {composePlan,guardScene} from './pipeline/stage4-direct.mjs';
 
 const h=c=>c.repeat(64),part=(w,h2)=>({src:'library-assets/'+h('a')+'.png',left:0,top:0,width:w,height:h2});
 const item=(id,name,extra={})=>({id:h(id),name,width:100,height:100,bbox:[0,0,100,100],...extra});
@@ -86,6 +88,40 @@ test('contactShadow follows each full-framing actor and can be switched off',asy
   const sil=await build(withBeat({actors:[{who:'hero',pose:'站立',face:'惊讶',at:'left',silhouette:true}]}));
   assert.equal(polishOf(sil,'contactShadow').length,0);assert.equal(polishOf(sil,'actorGrade').length,0);
   assert.throws(()=>validatePlan(withBeat({actors:[{who:'hero',pose:'站立',contactShadow:'yes'}]})),/contactShadow/);
+});
+
+test('P0.2 Props → Polish suppresses shadows only for clipped layers in the current cut',async()=>{
+  const hero={who:'hero',pose:'站立',face:'惊讶',at:600};
+  const canis={who:'canis',pose:'站立',face:'生气',at:1350};
+  const scene=await build(withBeat({frames:120,cuts:[
+    {shot:'wide',actors:[{...hero,behindProp:'counter',faceSteps:[{atRatio:.5,face:'认真'}]},canis],
+      props:[{id:'counter',prop:'Bàn gỗ',at:600,y:960,height:300,z:500,contactShadow:true}]},
+    {shot:'wide',actors:[{...hero,at:'keep'},{...canis,at:'keep'}]},
+  ]},{lockedStage:true,persistStage:true}));
+  const clips=polishOf(scene,'actorClip');
+  assert.deepEqual(clips.map(({layerId,from,to})=>[layerId,from,to]),[
+    ['polish/shot-0/op-b0c0-hero',0,30],['polish/shot-30/op-b0c0-hero-f1',30,60],
+  ]);
+  const shadows=polishOf(scene,'contactShadow').map(p=>p.layerId);
+  assert.deepEqual(shadows,[
+    'polish/shot-0/op-b0c0-canis','polish/shot-0/op-b0c0-prop0',
+    'polish/shot-60/op-b0c1-hero','polish/shot-60/op-b0c1-canis','polish/shot-60/op-b0c1-prop0',
+  ]);
+});
+
+test('P0.2 Dialogue → FX preserves the first emote decision and explicit sides',async()=>{
+  const withEmote=emote=>build(withBeat({
+    frames:90,shot:'close',quote:'"Bây giờ cậu có thể nghe tôi nói được rồi."',
+    speech:{who:'hero',fromQuote:true,side:'right'},
+    actors:[{who:'hero',pose:'站立',face:'惊讶',at:'center',emote,
+      faceSteps:[{atRatio:.5,face:'认真',emote:'question'}]}],
+  }));
+  const auto=await withEmote('shock');
+  const explicit=await withEmote({type:'shock',side:'right'});
+  assert.ok(auto.source.panels.some(p=>p.style==='speech'&&p.speakerLayerId==='polish/shot-0/op-b0-hero'));
+  const sides=scene=>scene.source.effects.filter(fx=>fx.kind==='emote').map(fx=>[fx.preset,fx.side]);
+  assert.deepEqual(sides(auto),[['shock','left'],['question','auto']]);
+  assert.deepEqual(sides(explicit),[['shock','right'],['question','auto']]);
 });
 
 test('idle breathing: default on, deterministic per-actor phase, bounded scaleY, skipped for strong motion or idle:none',async()=>{
@@ -371,6 +407,117 @@ test('lockedStage: the cast keeps one size and place per location and the camera
   for(let f=0;f<150;f++){const v=at(f);assert.ok(Math.abs(v.x)<=960*(v.scale-1)+1&&Math.abs(v.y)<=540*(v.scale-1)+1,'background always covers the frame');}
 });
 
+test('director DSL carries marks and acting, bounds camera cuts, and lowers move and recipe exit',async()=>{
+  const castingLock={
+    cast:{
+      hero:{asset:'film/hero',assetName:'Nhật Thành',faceStyle:'detailed',posePalette:{站立:'đứng'},facePalette:{惊讶:'ngạc nhiên'}},
+      canis:{asset:'film/thug',assetName:'Canis',faceStyle:'detailed',posePalette:{站立:'đứng'},facePalette:{生气:'giận'}},
+    },
+    locations:{room:{asset:'film/bg1',assetName:'Phòng vệ sinh'}},
+    props:{table:{asset:'film/prop1',assetName:'Bàn gỗ'}},
+  };
+  const storyBeats={episode:'ep01',scenes:[{id:'S01',title:'Quán',beats:[
+    {id:'b1',quote:'Nhật Thành ngập ngừng.'},
+    {id:'b2',quote:'Nhật Thành nói: "Đi thôi."',speakerHint:'hero'},
+    {id:'b3',quote:'Nhật Thành bước ra cửa.'},
+    {id:'b4',quote:'Canis đứng lại.'},
+  ]}]};
+  const direction={
+    stage:{location:'room',blocking:{hero:'left',canis:'under:table'},props:{table:'right'}},
+    beats:[
+      {ref:'b1',cuts:[
+        {_intent:'MÓC: Giữ sự ngập ngừng của Nhật Thành',shot:'medium',on:'hero',act:{hero:'逃跑 / 认真'},speech:{who:'hero',text:'Chữ thừa'}},
+        {_intent:'Đưa Canis vào khung để lộ vị trí',shot:'two-shot',on:['hero','canis'],camera:'push-in'},
+      ]},
+      {ref:'b2',cuts:[{_intent:'Nhật Thành đổi giọng ở gần cửa',shot:'close',on:'hero',at:{hero:1810}}]},
+      {ref:'b3',recipe:'walk_out',with:{who:'hero',exit:'right'}},
+      {ref:'b4',cuts:[{_intent:'Giữ Canis đứng lại sau câu thoại',shot:'medium',on:'canis',move:{canis:'center'}}]},
+    ],
+  };
+  const timingLock={beats:{b1:{frames:60},b2:{frames:45},b3:{frames:45},b4:{frames:45}}};
+  const {plan:p,errors,warnings,rawMarks}=composePlan({direction,storyBeats,castingLock,timingLock,paths:{timingLock:'fixture.json'}});
+  assert.deepEqual(errors,[]);
+  assert.ok(Buffer.byteLength(JSON.stringify(direction,null,2))<5000);
+  assert.ok(warnings.some(w=>w.includes('[raw-at]')));
+  assert.ok(warnings.some(w=>w.includes('bỏ bong bóng')));
+  const guarded=guardScene({plan:p,castingLock,timingLock,rawMarks});
+  assert.deepEqual(guarded.errors,[]);
+  assert.ok(guarded.warnings.some(w=>w.includes('ngoài walkableX')));
+  const [first,second]=p.beats[0].cuts;
+  assert.notEqual(first.actors[1].yOffset,0);
+  assert.equal(first.props[0].z,500);
+  assert.equal(first.actors[1].at,first.props[0].at);
+  assert.equal(first.speech,undefined);
+  assert.equal(second.shot,'medium');
+  assert.deepEqual(second.focus,['hero','canis']);
+  assert.deepEqual(second.actors[0],{...first.actors[0],at:'keep'});
+  assert.deepEqual(p.beats[1].speech,{who:'hero',fromQuote:true});
+  assert.equal(p.beats[2].cuts[0].actors[0].face,'认真');
+  assert.deepEqual(p.beats[3].cuts[0].leave,['hero']);
+  assert.deepEqual(p.beats[3].cuts[0].actors.map(a=>a.who),['canis']);
+  const scene=await build({...p,timing:undefined,beats:p.beats.map(b=>({...b,frames:timingLock.beats[b.id].frames}))});
+  const layers=scene.document.layers;
+  const hero0=layers['ep01-S01/shot-0/op-b0c0-hero'];
+  const hero1=layers['ep01-S01/shot-30/op-b0c1-hero'];
+  assert.deepEqual(hero1.base,hero0.base);
+  const cam=Object.values(layers).find(l=>l.camera?.enabled).camera;
+  const at=frame=>valueAt({base:cam.base,keys:cam.keys},frame);
+  const leap=(from,to)=>Math.abs(at(to).x-at(from).x)+960*Math.abs(at(to).scale-at(from).scale);
+  assert.ok(leap(29,30)<=120,'same-size cut stays inside the displacement bound');
+  assert.ok(leap(59,60)<=250,'size change stays inside the displacement bound');
+  const exitLayer=layers['ep01-S01/shot-105/op-b2c0-hero'];
+  assert.ok(exitLayer.keys.x.at(-1).value-exitLayer.keys.x[0].value>400,'exit starts on the existing mark and walks offstage');
+});
+
+test('P0 uses prepared sprite width, reports large overlap once, and preserves deliberate layering',async()=>{
+  const actors=[{who:'hero',pose:'站立',at:900},{who:'canis',pose:'站立',at:1020}];
+  const props=[{prop:'film/prop1',id:'table',at:900,y:575,height:400,z:500}];
+  const cuts=[{shot:'wide',actors,props},{shot:'close',focus:'hero',actors}];
+  const staged=withBeat({frames:90,cuts},{persistStage:true,lockedStage:true,stageContinuity:true});
+  const result=await build(staged);
+  const hits=result.warnings.filter(w=>w.includes('[bbox]'));
+  assert.equal(hits.filter(w=>w.includes('"canis" che')).length,1);
+  assert.equal(hits.filter(w=>w.includes('"table" che')&&w.includes('"hero"')).length,1);
+  assert.ok(hits.every(w=>/\d+ px²/.test(w)));
+  const narrow=async reqs=>Object.fromEntries(Object.entries(await prepare(reqs)).map(([key,a])=>[key,a.type==='characters'?{...a,width:130}:a]));
+  const narrowResult=await build(staged,{prepareSelections:narrow});
+  assert.ok(!narrowResult.warnings.some(w=>w.includes('[bbox] "canis" che')));
+  const deliberate=structuredClone(staged);
+  for(const cut of deliberate.beats[0].cuts) cut.actors[0].behindProp='table';
+  assert.ok(!(await build(deliberate)).warnings.some(w=>w.includes('[bbox] "table" che')&&w.includes('"hero"')));
+  assert.ok(!(await build({...staged,stageContinuity:false})).warnings.some(w=>w.includes('[bbox]')));
+});
+
+test('optional Stage IR describes carried blocking, pose pieces, camera, attachments and beat dialogue',async()=>{
+  const p=withBeat({frames:120,quote:'"Ta có chuyện muốn nói với cậu ngay bây giờ."',speech:{who:'hero',fromQuote:true},cuts:[
+    {shot:'wide',actors:[{who:'hero',pose:'站立',face:'惊讶',at:600,faceSteps:[{atRatio:0.5,pose:'逃跑',face:'认真'}]},
+      {who:'canis',pose:'站立',face:'生气',at:1300}],props:[{id:'table',prop:'Bàn gỗ',at:1000,height:200},
+      {id:'token',prop:'Bàn gỗ',attach:{who:'hero',point:'chest'},height:55}]},
+    {shot:'close',focus:'hero',camera:'push-in'},
+  ]},{persistStage:true,lockedStage:true});
+  const plain=await build(p);
+  const {stageIR,...compiled}=await build(p,{includeStageIR:true});
+  assert.deepEqual(compiled,plain,'IR has no effect on the source, document, warnings or operations');
+  assert.deepEqual((await build(p,{includeStageIR:true})).stageIR,stageIR);
+  assert.equal(stageIR.version,STAGE_IR_VERSION);
+  assert.equal(stageIR.sceneId,p.id);
+  const [wide,close]=stageIR.cuts;
+  assert.deepEqual(stageIR.cuts.map(c=>[c.beatId,c.cutIndex,c.from,c.to]),[['b1',0,0,60],['b1',1,60,120]]);
+  assert.deepEqual(wide.actors.map(a=>[a.who,a.x,a.y,a.h]),close.actors.map(a=>[a.who,a.x,a.y,a.h]));
+  assert.deepEqual(wide.actors[0].pieces.map(a=>[a.from,a.to,a.pose,a.face]),[[0,30,'站立','惊讶'],[30,60,'逃跑','认真']]);
+  assert.equal(close.actors[0].pose,'逃跑','carried actor starts with the last pose from the preceding cut');
+  assert.ok(close.camera.a.scale>wide.camera.a.scale);
+  assert.deepEqual(close.props.map(({id,x,y,h,w})=>[id,x,y,h,w])[0],['table',1000,960,200,200*400/1100]);
+  assert.equal(wide.attachments.length,2,'one attachment layer per pose piece');
+  for(const c of stageIR.cuts) for(const a of c.attachments) assert.equal(compiled.document.layers[a.layerId].parentId,a.parentLayerId);
+  const bubbles=stageIR.cuts.flatMap(c=>c.bubbles);
+  assert.ok(bubbles.length>0);
+  for(const c of stageIR.cuts) for(const b of c.bubbles){
+    assert.ok(b.from>=c.from&&b.to<=c.to&&b.to>b.from);
+    assert.equal(b.text,compiled.source.panels.find(p=>p.id===b.id).text);
+  }
+});
+
 test('intro motion-graphics: hideSubtitles, titleCard, slashWave, beatPulse and beatPulseEnvelope',async()=>{
   const {beatPulseEnvelope}=await import('./fx-presets.mjs');
   assert.equal(beatPulseEnvelope(0,15),0.5);
@@ -417,7 +564,8 @@ test('anime v2 effects: cel aura, jagged splitPanel, explosion-burst transition,
       actors:[{who:'hero',pose:'站立',face:'惊讶',at:'left',aura:{type:'rage',style:'cel',intensity:1.2}}],
     }],
   });
-  const scene=await build(p);
+  // Stand-in audio: this test checks the bgm startFrom field, not the music file (which is outside git).
+  const scene=await build(p,{prepareAudioPreset:async(preset,{kind})=>({preset,kind,publicPath:`audio/${preset}.mp3`,contentHash:'sha256:'+preset,sha256:preset,durationSec:30})});
   const bgm=scene.source.audioTracks.find(t=>t.role==='bgm');
   assert.equal(bgm.startFrom,165);
   const aura=scene.source.effects.find(fx=>fx.kind==='aura');

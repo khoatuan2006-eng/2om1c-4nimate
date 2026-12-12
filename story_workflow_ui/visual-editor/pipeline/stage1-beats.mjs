@@ -191,7 +191,7 @@ export function requireApprovedBeats(paths,{allowUnapproved=false}={}){
   return sb;
 }
 
-export async function main({flags}){
+export async function main({flags},{log=console.log}={}){
   const paths=episodePaths({series:flags.series,episode:flags.episode,root:flags.root?resolve(flags.root):undefined});
   const sourceOf=sb=>resolveFrom(paths.seriesDir,flags.source??sb?.source?.file??fail('Thiếu --source=<file.txt>'));
   if(flags.verify||flags.approve){
@@ -201,7 +201,7 @@ export async function main({flags}){
       sb.review={status:'approved',approvedAt:nowIso(),approvedDigest:beatsDigest(sb)};
     }else sb.review={...(sb.review??{}),status:sb.review?.approvedDigest===beatsDigest(sb)?sb.review.status:'pending'};
     writeJson(paths.storyBeats,sb);writeText(paths.beatsReview,renderBeatsReview(sb,verification));
-    console.log(verification.ok?`✓ nguyên văn đạt (${verification.stats.paragraphs} đoạn, ${verification.stats.beats} beat)${flags.approve?' — ĐÃ DUYỆT':''}`:'✗ nguyên văn chưa đạt:\n  - '+verification.errors.join('\n  - '));
+    log(verification.ok?`✓ nguyên văn đạt (${verification.stats.paragraphs} đoạn, ${verification.stats.beats} beat)${flags.approve?' — ĐÃ DUYỆT':''}`:'✗ nguyên văn chưa đạt:\n  - '+verification.errors.join('\n  - '));
     if(!verification.ok)process.exitCode=1;
     return;
   }
@@ -211,7 +211,7 @@ export async function main({flags}){
   const verification=verifyStoryBeats(sb,text);
   if(!verification.ok)fail('Tách beat tạo ra nội dung lệch nguyên văn (lỗi chương trình):\n  - '+verification.errors.join('\n  - '));
   writeJson(paths.storyBeats,sb);writeText(paths.beatsReview,renderBeatsReview(sb,verification));
-  console.log(`✓ ${sb.scenes.length} cảnh, ${sb.scenes.reduce((n,s)=>n+s.beats.length,0)} beat, nguyên văn ${verification.stats.paragraphs}/${verification.stats.paragraphs} đoạn đạt.\n  → ${paths.storyBeats}\n  → ${paths.beatsReview}\nĐọc bản review rồi chạy lại với --approve để mở cổng cho các chặng sau.`);
+  log(`✓ ${sb.scenes.length} cảnh, ${sb.scenes.reduce((n,s)=>n+s.beats.length,0)} beat, nguyên văn ${verification.stats.paragraphs}/${verification.stats.paragraphs} đoạn đạt.\n  → ${paths.storyBeats}\n  → ${paths.beatsReview}\nĐọc bản review rồi chạy lại với --approve để mở cổng cho các chặng sau.`);
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)await runCli(main);

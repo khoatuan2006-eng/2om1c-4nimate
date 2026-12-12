@@ -1,6 +1,7 @@
 // Extended Canvas2D drawing routines matching ComicFxOverlays.tsx & CreatedScene.tsx.
 // Pure Canvas2D + helpers (zero Node/Remotion dependencies).
 import { steppedJitter } from '../fx-presets.mjs';
+import { getTypographyPreset } from '../typography/index.mjs';
 
 const UI_FONT = '"Segoe UI", Arial, sans-serif';
 const SFX_FONT_FAMILY = 'Impact, "Arial Black", "Segoe UI", sans-serif';
@@ -521,14 +522,19 @@ function drawSfxText(ctx, ov, baseScale) {
   if (ov.opacity <= 0.001 || ov.sc <= 0.001 || !ov.text) return;
   ctx.save();
   ctx.globalAlpha = ov.opacity;
-  const fontSize = 84;
-  ctx.font = `italic 900 ${fontSize}px ${SFX_FONT_FAMILY}`;
+  const sfxPreset = ov.typography === 'v2' ? getTypographyPreset('sfxText') : null;
+  const fontSize = sfxPreset ? sfxPreset.fontSize : 84;
+  const sfxFont = sfxPreset ? sfxPreset.fontFamily : SFX_FONT_FAMILY;
+  const sfxWeight = sfxPreset ? sfxPreset.fontWeight : 900;
+  const sfxLineRatio = sfxPreset ? sfxPreset.lineHeight : 1.05;
+  ctx.font = `italic ${sfxWeight} ${fontSize}px ${sfxFont}`;
   const metrics = ctx.measureText(ov.text);
   const textW = metrics.width;
-  const textH = fontSize * 1.05;
+  const textH = fontSize * sfxLineRatio;
 
   let anchorX, anchorY;
-  if (ov.at === 'top-left') { anchorX = 72 + textW / 2; anchorY = 78 + textH / 2; }
+  if (Number.isFinite(ov.x) && Number.isFinite(ov.y)) { anchorX = ov.x + textW / 2; anchorY = ov.y + textH / 2; }
+  else if (ov.at === 'top-left') { anchorX = 72 + textW / 2; anchorY = 78 + textH / 2; }
   else if (ov.at === 'left') { anchorX = 64 + textW / 2; anchorY = 260 + textH / 2; }
   else if (ov.at === 'right') { anchorX = 1920 - 64 - textW / 2; anchorY = 260 + textH / 2; }
   else if (ov.at === 'center') { anchorX = 960; anchorY = 96 + textH / 2; }
@@ -1565,16 +1571,23 @@ function drawPopText(ctx, ov, baseScale) {
     white: { fill: '#ffffff', sub: '#fde047' },
   };
   const pal = colorMap[ov.color] ?? colorMap.gold;
+  const popPreset = ov.typography === 'v2' ? getTypographyPreset('popText') : null;
+  const popFont = popPreset ? popPreset.fontFamily : UI_FONT;
+  const popSize = popPreset ? popPreset.fontSize : 78;
+  const popWeight = popPreset ? popPreset.fontWeight : 900;
+  const subSize = popPreset?.subFontSize ?? 36;
+  const subWeight = popPreset?.subFontWeight ?? 800;
   ctx.save();
   ctx.globalAlpha = ov.opacity;
-  ctx.font = `900 78px ${UI_FONT}`;
+  ctx.font = `${popWeight} ${popSize}px ${popFont}`;
   const mainW = ctx.measureText(ov.text).width;
-  const subW = ov.subtext ? (() => { ctx.font = `800 36px ${UI_FONT}`; return ctx.measureText(ov.subtext).width; })() : 0;
+  const subW = ov.subtext ? (() => { ctx.font = `${subWeight} ${subSize}px ${popFont}`; return ctx.measureText(ov.subtext).width; })() : 0;
   const boxW = Math.max(mainW, subW);
-  const boxH = 84 + (ov.subtext ? 45 : 0);
+  const boxH = Math.round(popSize * (popPreset ? popPreset.lineHeight : 1.077)) + (ov.subtext ? Math.round(subSize * 1.25) : 0);
 
   let cx = 960, cy = 120 + boxH / 2, align = 'center';
-  if (ov.at === 'top-left') { cx = 86 + boxW / 2; cy = 88 + boxH / 2; align = 'left'; }
+  if (Number.isFinite(ov.x) && Number.isFinite(ov.y)) { cx = ov.x + boxW / 2; cy = ov.y + boxH / 2; align = 'left'; }
+  else if (ov.at === 'top-left') { cx = 86 + boxW / 2; cy = 88 + boxH / 2; align = 'left'; }
   else if (ov.at === 'top-right') { cx = 1920 - 86 - boxW / 2; cy = 88 + boxH / 2; align = 'right'; }
   else if (ov.at === 'bottom-left') { cx = 86 + boxW / 2; cy = 1080 - 165 - boxH / 2; align = 'left'; }
   else if (ov.at === 'bottom-right') { cx = 1920 - 86 - boxW / 2; cy = 1080 - 165 - boxH / 2; align = 'right'; }
@@ -1588,7 +1601,7 @@ function drawPopText(ctx, ov, baseScale) {
   ctx.textAlign = align;
   const tx = align === 'left' ? -boxW / 2 : align === 'right' ? boxW / 2 : 0;
 
-  ctx.font = `900 78px ${UI_FONT}`;
+  ctx.font = `${popWeight} ${popSize}px ${popFont}`;
   ctx.shadowColor = '#0f172a';
   ctx.shadowOffsetX = 6 * baseScale;
   ctx.shadowOffsetY = 7 * baseScale;
@@ -1600,7 +1613,7 @@ function drawPopText(ctx, ov, baseScale) {
   ctx.fillText(ov.text, tx, -boxH / 2);
 
   if (ov.subtext) {
-    ctx.font = `800 36px ${UI_FONT}`;
+    ctx.font = `${subWeight} ${subSize}px ${popFont}`;
     ctx.shadowColor = '#0f172a';
     ctx.shadowOffsetX = 4 * baseScale;
     ctx.shadowOffsetY = 4 * baseScale;

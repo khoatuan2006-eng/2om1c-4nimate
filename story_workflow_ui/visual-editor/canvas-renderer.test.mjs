@@ -187,3 +187,162 @@ test('captureCanvasFrames renders PNG and JPEG buffers with sprites, bubbles, su
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+test('SUPPORTED_EFFECT_KINDS covers all 39 pure-2D FX kinds and per-frame hybrid routing isolates lottieFx/mediaClip', async () => {
+  const { SUPPORTED_EFFECT_KINDS } = await import('./canvas-renderer/frame-ir.mjs');
+  const expectedSupported = [
+    'lines', 'particles', 'aura', 'foreground', 'sfxText', 'trail', 'eyeCut',
+    'mangaPanel', 'titleCard', 'cutTransition', 'beatPunch', 'hitstop',
+    'actorClip', 'silhouette', 'focusRack', 'impactFrame', 'signatureFx',
+    'swarm', 'slashWave', 'splitPanel', 'beatPulse', 'reactionCorner',
+  ];
+  for (const kind of expectedSupported) {
+    assert.equal(SUPPORTED_EFFECT_KINDS.has(kind), true, `Expected ${kind} in SUPPORTED_EFFECT_KINDS`);
+  }
+  assert.equal(SUPPORTED_EFFECT_KINDS.has('lottieFx'), false);
+  assert.equal(SUPPORTED_EFFECT_KINDS.has('mediaClip'), false);
+
+  const hybridScene = {
+    id: 'H1',
+    kind: 'created',
+    duration: 90,
+    effects: [
+      { id: 'fx1', kind: 'lines', preset: 'speed', from: 0, to: 90 },
+      { id: 'fx2', kind: 'aura', preset: 'cyan', x: 500, y: 800, height: 600, from: 0, to: 40 },
+      { id: 'fx3', kind: 'lottieFx', preset: 'sparks', from: 40, to: 60 },
+      { id: 'fx4', kind: 'mediaClip', src: 'clips/test.mp4', from: 70, to: 85 },
+    ],
+    polish: [],
+    document: { layers: {} },
+  };
+  assert.deepEqual(inspectSceneCanvasSupport(hybridScene, [10]), { supported: true, unsupportedEffects: [], reason: null });
+  assert.deepEqual(inspectSceneCanvasSupport(hybridScene, [45]), { supported: false, unsupportedEffects: ['lottieFx'], reason: 'unsupported effects: lottieFx' });
+  assert.deepEqual(inspectSceneCanvasSupport(hybridScene, [75]), { supported: false, unsupportedEffects: ['mediaClip'], reason: 'unsupported effects: mediaClip' });
+  assert.equal(inspectSceneCanvasSupport(hybridScene, [65]).supported, true);
+});
+
+test('captureCanvasFrames renders extended FX suite (dissolve, beatPunch, hitstop, mangaPanel, titleCard, signatureFx, etc.) without error', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'doyin-canvas-ext-'));
+  clearCanvasImageCache();
+  try {
+    const mediaDir = join(folder, 'media');
+    await mkdir(join(mediaDir, 'library-assets'), { recursive: true });
+    const bgBuf = await sharp({ create: { width: 1920, height: 1080, channels: 4, background: { r: 24, g: 36, b: 58, alpha: 1 } } }).png().toBuffer();
+    const charBuf = await sharp({ create: { width: 320, height: 640, channels: 4, background: { r: 210, g: 130, b: 80, alpha: 1 } } }).png().toBuffer();
+    const faceBuf = await sharp({ create: { width: 120, height: 120, channels: 4, background: { r: 255, g: 220, b: 190, alpha: 1 } } }).png().toBuffer();
+    const sha = b => createHash('sha256').update(b).digest('hex');
+    const bgHash = sha(bgBuf), charHash = sha(charBuf), faceHash = sha(faceBuf);
+    await writeFile(join(mediaDir, 'library-assets', `${bgHash}.png`), bgBuf);
+    await writeFile(join(mediaDir, 'library-assets', `${charHash}.png`), charBuf);
+    await writeFile(join(mediaDir, 'library-assets', `${faceHash}.png`), faceBuf);
+
+    const charParts = [
+      { src: `library-assets/${charHash}.png`, left: 0, top: 0, width: 320, height: 640 },
+      { src: `library-assets/${faceHash}.png`, left: 100, top: 40, width: 120, height: 120 },
+    ];
+    const scene = {
+      id: 'EXT1',
+      title: 'Extended FX Scene',
+      kind: 'created',
+      duration: 120,
+      effects: [
+        { id: 'bd1', kind: 'backdrop', preset: 'speed-blue', from: 0, to: 30 },
+        { id: 'ln1', kind: 'lines', preset: 'focus', from: 0, to: 120 },
+        { id: 'pt1', kind: 'particles', preset: 'rain', from: 0, to: 120 },
+        { id: 'au1', kind: 'aura', preset: 'rage', style: 'ink', layerId: 'EXT1/shot-0/hero', x: 560, y: 840, height: 640, from: 0, to: 120 },
+        { id: 'fg1', kind: 'foreground', preset: 'embers-near', from: 0, to: 120 },
+        { id: 'sx1', kind: 'sfxText', style: 'impact', text: 'RẦM!', at: 'top-right', from: 10, to: 60 },
+        { id: 'tr1', kind: 'trail', layerId: 'EXT1/shot-0/hero', color: 'cyan', copies: 3, step: 2, from: 0, to: 60 },
+        { id: 'ec1', kind: 'eyeCut', layerId: 'EXT1/shot-0/hero', style: 'slash', actorX: 1200, from: 10, to: 60 },
+        { id: 'mp1', kind: 'mangaPanel', layerId: 'EXT1/shot-0/hero', side: 'right', label: 'ĐỐI ĐẦU', strike: true, from: 15, to: 70 },
+        { id: 'tc1', kind: 'titleCard', style: 'hero-title', theme: 'crimson', title: 'NHẪN GIẢ', subtitle: 'HỒI I', from: 10, to: 80 },
+        { id: 'ct1', kind: 'cutTransition', preset: 'dissolve', from: 30, to: 44 },
+        { id: 'bp1', kind: 'beatPunch', hits: [[32, 0.8]], from: 25, to: 50 },
+        { id: 'hs1', kind: 'hitstop', hitFrom: 52, hitFrames: 4, flash: 'crimson', zoom: 1.08, shake: 18, from: 50, to: 70 },
+        { id: 'ac1', kind: 'actorClip', layerId: 'EXT1/shot-0/hero', clipBottomPct: 35, from: 0, to: 120 },
+        { id: 'sil1', kind: 'silhouette', layerId: 'EXT1/shot-0/villain', style: 'crimson', from: 0, to: 50 },
+        { id: 'fr1', kind: 'focusRack', fromLayerIds: ['EXT1/shot-0/villain'], toLayerIds: ['EXT1/shot-0/hero'], rackFrom: 40, rackTo: 70, from: 35, to: 80 },
+        { id: 'if1', kind: 'impactFrame', style: 'crimson', from: 55, to: 60 },
+        { id: 'sg1', kind: 'signatureFx', preset: 'sharingan', x: 960, y: 420, text: 'ẢO THUẬT', from: 50, to: 90 },
+      ],
+      polish: [],
+      document: {
+        version: 1,
+        revision: 0,
+        layers: {
+          'EXT1/shot-0/bg': {
+            base: { x: 0, y: 0, scale: 1, opacity: 1 },
+            asset: { type: 'backgrounds', from: 0, to: 120, left: 0, top: 0, width: 1920, height: 1080, parts: [{ src: `library-assets/${bgHash}.png`, left: 0, top: 0, width: 1920, height: 1080 }] },
+          },
+          'EXT1/shot-0/hero': {
+            base: { x: 0, y: 0, scale: 1, opacity: 1 },
+            keys: { x: [{ frame: 0, value: 0, easing: 'linear' }, { frame: 40, value: 180, easing: 'linear' }], y: [], scale: [] },
+            asset: { type: 'characters', from: 0, to: 120, left: 400, top: 200, width: 320, height: 640, parts: charParts },
+          },
+          'EXT1/shot-0/villain': {
+            base: { x: 0, y: 0, scale: 1, opacity: 1 },
+            asset: { type: 'characters', from: 0, to: 120, left: 1180, top: 200, width: 320, height: 640, parts: charParts },
+          },
+        },
+      },
+    };
+    const project = { id: 'p-ext', fps: 30, width: 1920, height: 1080, scenes: [scene] };
+
+    // Test frames hitting backdrop+silhouette+trail (20), dissolve+beatPunch+mangaPanel+titleCard (34), hitstop+impactFrame+signatureFx (55)
+    const bufs = await captureCanvasFrames({ project, scene, frames: [20, 34, 55], mediaDirectory: mediaDir, scale: 0.5, imageFormat: 'jpeg' });
+    assert.equal(bufs.length, 3);
+    for (const buf of bufs) {
+      assert.equal(buf.subarray(0, 3).toString('hex'), 'ffd8ff');
+      const st = await sharp(buf).stats();
+      assert.ok(st.channels[0].stdev > 8, 'extended FX frame must be non-blank');
+    }
+  } finally {
+    clearCanvasImageCache();
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('compileFrameIR and captureCanvasFrames honor explicit (x, y) on sfxText and popText while falling back to at when omitted', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'doyin-canvas-xy-'));
+  const mediaDir = join(folder, 'media');
+  await mkdir(mediaDir, { recursive: true });
+  try {
+    const sceneExplicit = {
+      id: 'S_XY',
+      kind: 'created',
+      duration: 30,
+      effects: [
+        { id: 'sx_xy', kind: 'sfxText', style: 'impact', text: 'BOOM!', at: 'top-right', x: 220, y: 420, from: 0, to: 30 },
+        { id: 'pop_xy', kind: 'popText', color: 'gold', text: 'CHUẨN!', at: 'top-right', x: 180, y: 660, from: 0, to: 30 },
+      ],
+      polish: [],
+      document: { version: 1, revision: 0, layers: {} },
+    };
+    const irOn = compileFrameIR(sceneExplicit, 12, { fps: 30 });
+    const sxOv = irOn.overlays.find(o => o.kind === 'sfxText');
+    const popOv = irOn.overlays.find(o => o.kind === 'popText');
+    assert.equal(sxOv.x, 220);
+    assert.equal(sxOv.y, 420);
+    assert.equal(popOv.x, 180);
+    assert.equal(popOv.y, 660);
+
+    const sceneFallback = {
+      ...sceneExplicit,
+      effects: [
+        { id: 'sx_at', kind: 'sfxText', style: 'impact', text: 'BOOM!', at: 'top-right', from: 0, to: 30 },
+        { id: 'pop_at', kind: 'popText', color: 'gold', text: 'CHUẨN!', at: 'top-right', from: 0, to: 30 },
+      ],
+    };
+    const irOff = compileFrameIR(sceneFallback, 12, { fps: 30 });
+    assert.equal(irOff.overlays.find(o => o.kind === 'sfxText').x, undefined);
+    assert.equal(irOff.overlays.find(o => o.kind === 'popText').x, undefined);
+
+    const project = { id: 'p-xy', fps: 30, width: 1920, height: 1080 };
+    const [bufOn] = await captureCanvasFrames({ project, scene: sceneExplicit, frames: [12], mediaDirectory: mediaDir, scale: 0.5 });
+    const [bufOff] = await captureCanvasFrames({ project, scene: sceneFallback, frames: [12], mediaDirectory: mediaDir, scale: 0.5 });
+    assert.equal(Buffer.compare(bufOn, bufOff) !== 0, true);
+  } finally {
+    clearCanvasImageCache();
+  }
+  await rm(folder, { recursive: true, force: true });
+});
