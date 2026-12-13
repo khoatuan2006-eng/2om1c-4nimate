@@ -21,7 +21,7 @@ const OBJECT_TYPES = ['effects', 'props', 'backgrounds'];
 export const RESOURCE_NEEDS = [
   { key: 'fire', label: 'lửa / hỏa độn', re: W(String.raw`lửa|hỏa\s+độn|hỏa\s+cầu|hỏa\s+diễm|viêm|thuộc\s+tính\s+hỏa|hệ\s+hỏa`), not: W(String.raw`tia\s+lửa|bốc\s+lửa|lửa\s+giận|nóng\s+như\s+lửa|gói\s+được\s+lửa`), family: 'fire', archive: ['喷火', '火球', '火系爆发', '火焰'], builtin: ['particles embers', 'aura orange', 'lottieFx burst'] },
   { key: 'sparks', label: 'tia lửa (va chạm)', re: W(String.raw`tia\s+lửa`), builtin: ['particles sparks', 'impact white', 'hitstop'] },
-  { key: 'water', label: 'nước / thủy độn', re: W(String.raw`thủy\s+độn|thủy\s+lao|thủy\s+tường|dòng\s+nước|tường\s+nước|cầu\s+nước|sóng\s+nước|nước\s+cuồn\s+cuộn|giọt\s+nước`), not: W(String.raw`suối\s+nước\s+nóng|nước\s+mưa|nước\s+mắt`), family: 'water', archive: ['水之呼吸', '水柱', '水花', '海浪', '巨浪'], builtin: ['particles rain', 'aura cyan', 'lottieFx burst'] },
+  { key: 'water', label: 'nước / thủy độn', re: W(String.raw`thủy\s+độn|thủy\s+lao|thủy\s+tường|dòng\s+nước|tường\s+nước|cầu\s+nước|sóng\s+nước|nước\s+cuồn\s+cuộn|giọt\s+nước`), not: W(String.raw`suối\s+nước\s+nóng|nước\s+mưa|nước\s+mắt`), family: 'water', archive: ['水之呼吸', '水球', '水龙卷', '水柱', '水花', '海浪', '巨浪'], builtin: ['particles rain', 'aura cyan', 'lottieFx burst'] },
   { key: 'shark', label: 'cá mập nước', re: W(String.raw`cá\s+mập`), lock: /shark/i, archive: ['鲨鱼'], builtin: [] },
   { key: 'wind', label: 'gió / phong độn', re: W(String.raw`phong\s+độn|chakra\s+hệ\s+phong|hệ\s+phong|thuộc\s+tính\s+phong|roi\s+gió|lưỡi\s+gió|lốc\s+xoáy|xé\s+gió`), family: 'wind', lock: /drill|tornado/i, archive: ['风之呼吸', '龙卷', '旋风'], builtin: ['slashWave', 'particles wind', 'lines speed-horiz'] },
   { key: 'smoke', label: 'khói (bùng / biến mất)', re: W(String.raw`khói`), family: 'smoke', archive: ['烟雾'], builtin: ['particles smoke', 'actionMark puff'] },
@@ -34,7 +34,7 @@ export const RESOURCE_NEEDS = [
   { key: 'explosion', label: 'nổ tung', re: W(String.raw`nổ\s+tung|phát\s+nổ|vụ\s+nổ|tiếng\s+nổ`), not: W(String.raw`nổ\s+tung\s+thành\s+(?:một\s+)?(?:làn|đám)\s+khói`), lock: /burst|explo/i, archive: ['爆炸', '气场爆发'], builtin: ['lottieFx burst', 'impactFrame', 'cameraShake'] },
   { key: 'shuriken', label: 'phi tiêu', re: W(String.raw`phi\s+tiêu|shuriken|thủ\s+lý\s+kiếm`), lock: /shuriken/i, near: /^kunai$/i, archive: ['手里剑', '飞镖'], builtin: ['trail', 'lines speed-horiz'] },
   { key: 'kunai', label: 'kunai', re: W('kunai'), lock: /^kunai$/i, archive: ['苦无'], builtin: [] },
-  { key: 'crow', label: 'quạ', re: W('quạ'), lock: /crow|raven/i, creature: true, archive: ['乌鸦'], builtin: [] },
+  { key: 'crow', label: 'quạ', re: W('quạ'), lock: /crow|raven/i, creature: true, archive: ['红眼黑鸦', '黑翼凶鸦', '乌鸦'], builtin: [] },
   { key: 'toad', label: 'cóc triệu hồi', re: W(String.raw`cóc`), not: W(String.raw`ví\s+(?:hình\s+)?(?:con\s+)?cóc|ví\s+cóc`), lock: /frog(?!wallet)|toad|gamabunta/i, creature: true, archive: ['蛤蟆', '青蛙'], builtin: [] },
   { key: 'chakra', label: 'luồng chakra', re: W(String.raw`luồng\s+chakra|ngưng\s+tụ\s+(?:một\s+)?luồng\s+chakra`), archive: [], builtin: ['aura', 'particles sparks'] },
 ];
@@ -49,7 +49,9 @@ const lockKind = (alias, prop, need) => {
 };
 
 /** Archive rows for one need: object kinds drop character templates (PSDs with pose/face layers — a man called "Quạ"
- *  is not a crow) and real scenery (backgrounds with many layers); names must contain the search term. */
+ *  is not a crow), every need drops scenery (a graveyard with crows is not a crow); names must contain the search term.
+ *  At most two rows per term, so the next term's shape (水球 after 水之呼吸) is offered too; creatures that are not
+ *  character templates come first. */
 function archiveFor(need, archive, cache) {
   if (!archive || !need.archive?.length) return [];
   const out = [], seen = new Set();
@@ -69,13 +71,18 @@ function archiveFor(need, archive, cache) {
       const meta = typeof archive.meta === 'function' ? archive.meta(it.id) : null;
       if (template && !need.creature) continue;
       if (!need.creature && it.type && !OBJECT_TYPES.includes(it.type)) continue;
-      if (it.type === 'backgrounds' && meta && meta.layers > 3 && !/元件/.test(meta.top ?? '')) continue; // scenery, not an effect sheet
+      if (it.type === 'backgrounds') {
+        // classified from the layer layout (v2): a full-frame opaque scene; sheets on a white stage are props/effects
+        if ((meta?.version ?? 1) >= 2 || it.indexed === false) continue; // not indexed: the type came from scenery words
+        if (meta && meta.layers > 3 && !/元件/.test(meta.top ?? '')) continue; // older index filed sheets as backgrounds
+      }
+      if (out.filter(h => h.term === term).length >= 2) continue;
       seen.add(it.id);
       out.push({ id: it.id, name: it.name, type: it.type, extracted: Boolean(it.extractedCatalogId), catalogId: it.extractedCatalogId ?? null, ...(template ? { template: true } : {}), term });
     }
     if (out.length >= 4) break; // the first (most specific) terms are enough
   }
-  return out.slice(0, 4);
+  return out.sort((a, b) => Number(Boolean(a.template)) - Number(Boolean(b.template))).slice(0, 4);
 }
 
 /**
@@ -152,11 +159,11 @@ export function renderResourceBrief(rows, { declined = new Map() } = {}) {
     'Trước khi đặt shot: thứ lời kể nhắc tới → thứ đưa lên hình được. **Không mượn đạo cụ khác nghĩa** (lưỡi gió làm phi tiêu, cá mập làm luồng nước): khi chỉ có "gần nghĩa" hoặc "chưa tách", dùng đồ gần nghĩa đã ghi hoặc hiệu ứng dựng sẵn, và giữ hành động bằng chuyển động/pose.', '', ...L];
 }
 
-/** Optional archive adapter: adds meta(id) {layers, top} from a PsdArchiveIndex's sqlite (read-only). */
+/** Optional archive adapter: adds meta(id) {layers, top, version} from a PsdArchiveIndex's sqlite (read-only). */
 export function withArchiveMeta(archive) {
   if (!archive?.db) return archive;
-  const stmt = archive.db.prepare('SELECT layers, top_json FROM psd_struct WHERE id=?');
-  return { search: (q, o) => archive.search(q, o), meta: id => { const r = stmt.get(id); return r ? { layers: r.layers ?? 0, top: r.top_json ?? '' } : null; }, count: () => archive.count?.() ?? null };
+  const stmt = archive.db.prepare('SELECT layers, top_json, version FROM psd_struct WHERE id=?');
+  return { search: (q, o) => archive.search(q, o), meta: id => { const r = stmt.get(id); return r ? { layers: r.layers ?? 0, top: r.top_json ?? '', version: r.version ?? 1 } : null; }, count: () => archive.count?.() ?? null };
 }
 
 /** The PSD archive index wrapped for read-only search, or null when this machine has none (CI, other machines). */

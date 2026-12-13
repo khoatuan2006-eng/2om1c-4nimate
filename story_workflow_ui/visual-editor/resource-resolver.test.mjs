@@ -108,3 +108,27 @@ test('archive PSDs are matched by their author name only: faithful translation, 
     assert.deepEqual(matchSceneProps('cú đâm của nó', { props: { ryoCash: p } }, { propKeywords: { ryoCash: ['cua no'] } }), [], 'bible keywords of an archive PSD are ignored');
   }
 });
+
+test('archive classified from layer layout (v2): scenery is dropped for every need, sheets come as props, real creatures before templates', () => {
+  const v2 = [
+    { id: 'q1', name: '飞镖，回旋镖，简易短剑，手里剑', type: 'props', indexed: true },
+    { id: 'q2', name: '水之呼吸', type: 'effects', indexed: true },
+    { id: 'q3', name: '水之呼吸2', type: 'effects', indexed: true },
+    { id: 'q4', name: '水之呼吸3', type: 'effects', indexed: true },
+    { id: 'q5', name: '水球防护罩', type: 'effects', indexed: true },
+    { id: 'q6', name: '水龙卷', type: 'effects', indexed: true },
+    { id: 'q7', name: '乌鸦', type: 'characters', poseCount: 29, faceCount: 50, indexed: true },
+    { id: 'q8', name: '红眼黑鸦', type: 'characters', indexed: true },
+    { id: 'q9', name: '乌鸦 墓地', type: 'backgrounds', indexed: true },
+    { id: 'q10', name: '手里剑 训练场', type: 'backgrounds', indexed: true },
+    { id: 'q11', name: '水之呼吸 瀑布', type: 'backgrounds', indexed: false },
+  ];
+  // q10 has 元件 on top and few layers (the old heuristic let it through); version 2 knows it is a scene
+  const a = { search: q => ({ items: v2.filter(i => i.name.includes(q)) }), meta: id => ({ layers: 2, top: '["背景","元件 1"]', version: 2 }) };
+  const shuriken = need(run('ném phi tiêu', a), 'shuriken');
+  assert.deepEqual(shuriken.archive.map(h => h.id), ['q1']);
+  const prison = need(run('Thủy Lao Chi Thuật', a), 'water');
+  assert.deepEqual(prison.archive.map(h => h.id), ['q2', 'q3', 'q5', 'q6'], 'two per term: the water ball and tornado are offered too; name-guessed scenery dropped');
+  const crow = need(run('đàn quạ bay vút lên', a), 'crow');
+  assert.deepEqual(crow.archive.map(h => [h.id, Boolean(h.template)]), [['q8', false], ['q7', true]], 'the crow first, the man in a crow mask last, the graveyard never');
+});

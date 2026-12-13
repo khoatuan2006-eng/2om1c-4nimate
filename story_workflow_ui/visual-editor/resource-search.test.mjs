@@ -13,7 +13,7 @@ test('PSD structure decides the type, not only the filename', () => {
   assert.equal(posed.structType, 'characters');
   assert.deepEqual(posed.poses, ['站立', '逃跑'], 'placeholder layer names are dropped');
   assert.deepEqual(posed.faces, ['惊吓', '大哭']);
-  assert.equal(classifyPsdStructure({ w: 1920, h: 1080, layers: 1, groups: {} }, { name: '农舍内景（悬疑）', guessedType: 'characters' }).structType, 'backgrounds');
+  assert.equal(classifyPsdStructure({ w: 1920, h: 1080, layers: 1, groups: {}, layout: [{ name: '图层 1', kind: 'pixel', cov: 1, opq: 1, flat: false }] }, { name: '农舍内景（悬疑）', guessedType: 'characters' }).structType, 'backgrounds', 'one opaque full-frame layer is a scene');
   assert.equal(classifyPsdStructure({ w: 1200, h: 900, layers: 1, groups: {} }, { name: '火灾爆发', guessedType: 'characters' }).structType, 'effects');
   assert.equal(classifyPsdStructure({ w: 640, h: 360, layers: 1, groups: {} }, { name: '鲨鱼', guessedType: 'characters' }).structType, 'characters', 'a creature keeps its guess');
 });
