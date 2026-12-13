@@ -284,6 +284,7 @@ export function validateReviewReport(review, { packet, currentRevision } = {}) {
   }
 
   let blockers = 0, majors = 0, minors = 0;
+  const cutIds = new Set((packet?.cuts ?? []).map(c => c?.cutId).filter(Boolean));
   if (!Array.isArray(review.defects)) {
     errors.push('review.defects phải là mảng');
   } else {
@@ -291,6 +292,7 @@ export function validateReviewReport(review, { packet, currentRevision } = {}) {
       const label = `defects[${i}]`;
       if (!d || typeof d !== 'object') { errors.push(`${label} phải là object`); return; }
       if (typeof d.cutId !== 'string' || !d.cutId.trim()) errors.push(`${label}: thiếu cutId`);
+      else if (cutIds.size && !cutIds.has(d.cutId.split('·')[0].trim())) errors.push(`${label}: cutId "${d.cutId}" không có trong packet (có: ${[...cutIds].slice(0, 12).join(', ')}) — mỗi lỗi phải gắn đúng một cut`);
       if (typeof d.ruleId !== 'string' || !d.ruleId.trim()) errors.push(`${label}: thiếu ruleId`);
       if (!REVIEW_SEVERITIES.includes(d.severity)) errors.push(`${label}: severity "${d.severity ?? ''}" phải thuộc ${REVIEW_SEVERITIES.join('|')}`);
       else if (d.severity === 'blocker') blockers++;

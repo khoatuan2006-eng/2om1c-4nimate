@@ -176,7 +176,7 @@ export function castPalettes(direction, castingLock) {
 
 export const PROP_PATCH_HINT = 'PROP_SYNTAX (lỗi [A5] thiếu hiệu ứng chiêu thức): set "props" của cut lúc chiêu xảy ra, gửi lại CẢ mảng props của cut đó, vd {"ref":"b24","cutIndex":1,"set":{"props":[{"id":"fx1","prop":"<alias trong lỗi>","at":1150,"height":300,"enter":"pop-in","motion":{"type":"throw-right","distance":500,"spin":0,"arcHeight":0,"frames":14}}]}}; alias phải đúng một trong danh sách của lỗi.';
 
-export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], reviewDefects = [], palettes = null, storyQuotes = null, storyboard = null }) {
+export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], reviewDefects = [], palettes = null, storyQuotes = null, storyboard = null, defectImages = [] }) {
   const parts = [
     'CHẾ ĐỘ PATCH: chỉ sửa đúng phần lỗi bên dưới và trả JSON {"sceneSet"?:{...},"patches":[{"ref":"b1","cutIndex":0,"set":{...},"remove"?:[...]}]}.',
     REPAIR_RULES,
@@ -190,13 +190,17 @@ export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], 
   if (guardErrors.length) parts.push('GUARD_ERRORS:' + JSON.stringify(structureGuardMessages(guardErrors)));
   // the repair prompt carries no brief: a missing technique effect needs the prop syntax right here
   if (guardErrors.some(e => /\[A5\]/.test(String(e?.message ?? e)))) parts.push(PROP_PATCH_HINT);
-  if (reviewDefects.length) parts.push('REVIEW_DEFECTS:' + JSON.stringify(reviewDefects));
+  if (reviewDefects.length) {
+    // anchored defects: at = {ref, cutIndex} of the patch, cut = what that cut plans now; the frame is attached
+    parts.push('REVIEW_DEFECTS (mỗi lỗi thuộc ĐÚNG một cut: at = {ref, cutIndex} để patch, cut = kế hoạch hiện tại của cut đó; chỉ sửa cut đó, vòng sau sẽ kiểm lại đúng cut + mã luật này):' + JSON.stringify(reviewDefects.map(({ image, anchored, ...d }) => d)));
+    if (defectImages.length) parts.push('DEFECT_IMAGES (ảnh đính kèm theo thứ tự, khung reviewer đã xem): ' + defectImages.map((img, i) => `#${i + 1}=${img.cutId}`).join(', '));
+  }
   return parts.join('\n');
 }
 
 /** Reviewer prompt: numbered checklist (answer checklist[i] for item i), frame rubric from the ontology,
  *  pixel-check findings, per-cut image order, and the validator errors of the previous attempt if any. */
-export function buildReviewerPrompt({ packet, boardImages = [], validationErrors = [] }) {
+export function buildReviewerPrompt({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
   const parts = [];
   const checklist = packet?.checklist ?? [];
   if (checklist.length) parts.push('CHECKLIST (trả checklist[i] = true/false theo đúng thứ tự):\n' + checklist.map((c, i) => `${i}. ${c}`).join('\n'));
@@ -207,6 +211,7 @@ export function buildReviewerPrompt({ packet, boardImages = [], validationErrors
   if (labelled.length) parts.push('IMAGES (theo thứ tự đính kèm; "thoại" = câu đang hiện trong bong bóng ở khung đó): ' + labelled.map((img, i) => `#${i + 1}=${img.cutId}${img.speech?.length ? ` thoại ${img.speech.map(l => `${l.who ? l.who + ': ' : ''}"${String(l.text).slice(0, 80)}"`).join(' / ')}` : ''}`).join(', '));
   if (labelled.some(img => img.speech?.length)) parts.push('THOẠI: với ảnh có "thoại", kiểm chữ trong bong bóng khớp câu ghi kèm, đuôi bong bóng chỉ đúng người nói, bong bóng không che mặt người nói/người nghe. Ảnh nhãn "b2.1·thoại" là khung phụ chụp đúng lúc câu thoại của cut "b2.1" hiện (defects.cutId ghi mã cut gốc).');
   if ((packet?.cuts ?? []).some(c => c.silentRead || c.action)) parts.push('STORYBOARD: cuts[].silentRead là điều đạo diễn muốn khán giả hiểu khi tắt tiếng, cuts[].action là kế hoạch đòn (ai ra đòn → nhắm ai, kết quả). Nếu khung không đọc được đúng như vậy (sai người ra đòn, vật bay lệch mục tiêu, kết quả ngược kế hoạch) thì ghi defect với ruleId B8 hoặc C14.');
+  if (recheck.length) parts.push('RECHECK (vòng trước đạo diễn đã sửa các lỗi này; xem lại ĐÚNG ảnh của cut đó — nếu vẫn còn thì ghi lại defect với cùng cutId và ruleId, nếu đã hết thì không ghi):' + JSON.stringify(recheck));
   if (validationErrors.length) parts.push('PREVIOUS_REVIEW_INVALID (sửa các lỗi này trong JSON mới):' + JSON.stringify(validationErrors));
   parts.push('REVIEW_PACKET:' + JSON.stringify(compactPacketForPrompt(packet)));
   return parts.join('\n\n');
@@ -366,12 +371,12 @@ export function createGeminiProvider({
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
-      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }], schema }), isRepair ? 'patch' : 'director');
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ inlineData: { mimeType: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : [])], schema }), isRepair ? 'patch' : 'director');
       const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
       return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
     },
-    async reviewScene({ packet, boardImages = [], validationErrors = [] }) {
-      const parts = [{ text: buildReviewerPrompt({ packet, boardImages, validationErrors }) }];
+    async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
+      const parts = [{ text: buildReviewerPrompt({ packet, boardImages, validationErrors, recheck }) }];
       for (const img of boardImages) {
         parts.push({ inlineData: { mimeType: img.mimeType ?? 'image/jpeg', data: img.base64 } });
       }
@@ -445,12 +450,12 @@ export function createOpenAICompatibleProvider({
       const activeModel = isRepair ? repairModel : model;
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
       // director schema keeps rare effect fields open and keys optional, so it cannot use strict mode
-      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }], schema }), isRepair ? 'patch' : 'director');
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image_url', image_url: { url: `data:${img.mimeType ?? 'image/jpeg'};base64,${img.base64}` } })) : [])], schema }), isRepair ? 'patch' : 'director');
       const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
       return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
     },
-    async reviewScene({ packet, boardImages = [], validationErrors = [] }) {
-      const content = [{ type: 'text', text: buildReviewerPrompt({ packet, boardImages, validationErrors }) }];
+    async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
+      const content = [{ type: 'text', text: buildReviewerPrompt({ packet, boardImages, validationErrors, recheck }) }];
       for (const img of boardImages) {
         content.push({ type: 'image_url', image_url: { url: `data:${img.mimeType ?? 'image/jpeg'};base64,${img.base64}` } });
       }
@@ -513,13 +518,13 @@ export function createAnthropicCompatibleProvider({
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
-      const res = await callMessages({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }] });
+      const res = await callMessages({ activeModel, systemPrompt: directorSystemPrompt(input), content: [...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : []), { type: 'text', text: prompt }] });
       const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
       return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: 'off' };
     },
-    async reviewScene({ packet, boardImages = [], validationErrors = [] }) {
+    async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
       const content = boardImages.map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } }));
-      content.push({ type: 'text', text: buildReviewerPrompt({ packet, boardImages, validationErrors }) });
+      content.push({ type: 'text', text: buildReviewerPrompt({ packet, boardImages, validationErrors, recheck }) });
       const res = await callMessages({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, content });
       const review = res.json;
       if (!review.reviewer) review.reviewer = `vision-reviewer:${reviewerModel}`;

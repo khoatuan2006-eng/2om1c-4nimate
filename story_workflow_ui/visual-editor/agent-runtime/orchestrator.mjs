@@ -26,6 +26,7 @@ import { castPalettes, resolveProvider } from './providers.mjs';
 import { fixLayout, groupCFindings, layoutFixHelps } from '../pipeline/layout-fixer.mjs';
 import { createGapTracker, openGapRequest } from '../pipeline/asset-gaps.mjs';
 import { createRoundKeeper, routeDefects } from './defect-routing.mjs';
+import { anchorDefects, fixReviewDefects, recheckDefects } from './defect-anchor.mjs';
 import { TRUST_POLICY_FILE } from '../evals/labels.mjs';
 import { autoFixDirection, isPlanRejection, planRejectionMessage } from './auto-fix.mjs';
 
@@ -106,6 +107,20 @@ export function pickReviewImages(cutImages, max = 12) {
 }
 
 /** Vision images: one small image per cut when Stage 5 ran --every-cut (labelled with cutId), else the board sheet. */
+/** The frames of the cuts a repair is about (the board image the reviewer saw), so the repair model looks at that cut. */
+export async function loadDefectImages(paths, defects, { max = 4, width = 640, quality = 78 } = {}) {
+  const out = [], seen = new Set();
+  for (const d of defects ?? []) {
+    if (!d?.image || seen.has(d.image) || out.length >= max) continue;
+    seen.add(d.image);
+    const abs = join(paths.episodeDir, d.image);
+    if (!existsSync(abs)) continue;
+    const buf = await sharp(abs).resize({ width, withoutEnlargement: true }).jpeg({ quality }).toBuffer();
+    out.push({ cutId: d.cutId, label: d.image, mimeType: 'image/jpeg', base64: buf.toString('base64') });
+  }
+  return out;
+}
+
 export async function loadBoardImages(paths, packet, { maxWidth = 1440, quality = 78, maxCuts = 12, cutWidth = 640 } = {}) {
   const cutImages = (packet?.boards?.cutImages ?? []).filter(c => c?.file && existsSync(join(paths.episodeDir, c.file)));
   if (cutImages.length) {
@@ -318,6 +333,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
     event('scene-start');
     const gapTracker = createGapTracker(), assetGaps = [], keeper = createRoundKeeper();
     let prevReviewDefects = [], lastGuardFindings = [];
+    let sentToRepair = [], codeFixedLast = [], lastRecheck = null;  // defects the previous round tried to fix (re-checked on the same cut)
 
     try {
       for (round = 1; round <= budget.maxRepairRounds + 1; round++) {
@@ -336,29 +352,43 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
           }
           const currentDirection = readJson(dirFile, null);
           const storyboard = readJson(sbFile, null);
-          const reviewDefects = round === 1 ? [] : runDefects;
+          let reviewDefects = round === 1 ? [] : runDefects;
+          let preFixed = null;
+          if (round >= 2 && attempt === 1 && reviewDefects.length && currentDirection) {
+            // common defect classes are fixed in code first (free); only what is left goes to the repair model
+            const fx = fixReviewDefects(currentDirection, reviewDefects);
+            if (fx.fixed.length) {
+              preFixed = fx.direction; codeFixedLast = fx.fixed; reviewDefects = fx.remaining;
+              writeJson(dirFile, preFixed);
+              event('review-fix', { fixed: fx.fixed, left: fx.remaining.length });
+            }
+          }
+          const defectImages = reviewDefects.length ? await loadDefectImages(paths, reviewDefects) : [];
           const role = (attempt >= 2 || round >= 2) ? 'director-repair' : 'director';
           const promptChars = (briefRes.dynamicMarkdown ?? briefRes.markdown ?? '').length + (briefRes.systemGuide ?? '').length + JSON.stringify(currentDirection ?? '').length;
           const resumed = resumeApplied && round === 1 && attempt === 1;
           if (resumed) event('resume', { from: prevCheckpoint.step, round: prevCheckpoint.round });
-          const dirOut = resumed ? { direction: currentDirection } : await callLlm({
+          // every defect of this round was fixed in code: no repair call
+          const codeOnly = Boolean(preFixed) && !reviewDefects.length && !guardErrors.length;
+          const dirOut = resumed ? { direction: currentDirection } : codeOnly ? { direction: preFixed } : await callLlm({
             role, sceneId, round, attempt, estimateInput: Math.ceil(promptChars / 3),
             run: () => activeProvider.directScene({
               sceneId,
               briefMarkdown: briefRes.dynamicMarkdown ?? briefRes.markdown,
               systemGuide: briefRes.systemGuide,
               outputSchema: briefRes.outputSchema,
-              currentDirection,
+              currentDirection: preFixed ?? currentDirection,
               storyboard,
               guardErrors,
               reviewDefects,
+              ...(defectImages.length ? { defectImages } : {}),
               palettes: castPalettes(currentDirection, readJson(inputs.castingLock, null)),
               storyQuotes,
               round,
               attempt,
             }),
           });
-          const noop = attempt >= 2 && JSON.stringify(dirOut.direction) === JSON.stringify(currentDirection);
+          const noop = attempt >= 2 && JSON.stringify(dirOut.direction) === JSON.stringify(preFixed ?? currentDirection);
           let direction = dirOut.direction;
           writeJson(dirFile, direction);
 
@@ -449,7 +479,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
 
         const revOut = await callLlm({
           role: 'vision-reviewer', sceneId, round, attempt: 1, estimateInput: 1200 + boardImages.length * 300,
-          run: () => activeProvider.reviewScene({ sceneId, packet, boardImages, round, validationErrors: reviewValidationErrors }),
+          run: () => activeProvider.reviewScene({ sceneId, packet, boardImages, round, validationErrors: reviewValidationErrors, ...(sentToRepair.length ? { recheck: sentToRepair.map(d => ({ cutId: d.cutId, ruleId: d.ruleId, observed: d.observed })) } : {}) }),
         });
         writeJson(revFile, revOut.review);
 
@@ -458,10 +488,18 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
         const valid = valRes?.[0]?.ok;
         reviewValidationErrors = valid ? [] : (valRes?.[0]?.errors ?? []);
         const pixelDefects = (packet.pixelFindings ?? []).filter(f => f.severity !== 'minor').map(f => ({ cutId: f.cutId, ruleId: f.ruleId, severity: f.severity, observed: `[pixel:${f.check}] ${f.observed}`, fixHint: 'Kiểm lại layer/ánh sáng/khung của cut này' }));
-        const allDefects = valid ? [...(revOut.review.defects ?? []), ...pixelDefects] : runDefects;
+        // each defect is anchored to its cut of the direction and to the frame the reviewer saw
+        const allDefects = valid ? anchorDefects([...(revOut.review.defects ?? []), ...pixelDefects], { direction: readJson(dirFile, null), cutImages: packet.boards?.cutImages }) : runDefects;
+        if (valid && sentToRepair.length) {
+          // re-check on the same cut: what the last repair (code or model) fixed, what is still there, what is new
+          const rc = recheckDefects(sentToRepair, allDefects);
+          lastRecheck = { round, fixed: rc.fixed.map(d => `${d.cutId} ${d.ruleId}`), persisted: rc.persisted.map(d => `${d.cutId} ${d.ruleId}`), added: rc.added.map(d => `${d.cutId} ${d.ruleId}`), codeFixed: codeFixedLast.map(f => `${f.cutId} ${f.ruleId}: ${f.how}`) };
+          event('recheck', lastRecheck);
+        }
         // route: only what the director can change goes back into a repair round
         const routed = valid ? routeDefects(allDefects, { planFindings: lastGuardFindings, previous: prevReviewDefects, trust: trustPolicy }) : { director: allDefects, story: [], asset: [], human: [] };
         runDefects = routed.director;
+        sentToRepair = routed.director; codeFixedLast = [];
         prevReviewDefects = allDefects;
         const handOff = [...routed.story, ...routed.asset, ...routed.human];
         for (const d of routed.asset) { const req = openGapRequest(paths, { scene: sceneId, field: 'pose', ref: d.fixHint || d.observed || d.cutId, asset: 'theo reviewer', note: `Reviewer ${d.cutId} [${d.ruleId}] lặp lại sau lượt sửa.` }); if (!assetGaps.includes(req.id)) assetGaps.push(req.id); }
@@ -517,6 +555,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
     }
 
     const keepCheckpoint = ['failed', 'paused-budget'].includes(finalSceneState.status) ? state.scenes[sceneId]?.checkpoint : null;
+    if (lastRecheck) finalSceneState = { ...finalSceneState, recheck: lastRecheck };
     state.scenes[sceneId] = { ...finalSceneState, ...(assetGaps.length ? { assetRequests: assetGaps } : {}), ...(keepCheckpoint ? { checkpoint: keepCheckpoint } : {}) };
     event('scene-end', { status: finalSceneState.status, ...(finalSceneState.error ? { error: finalSceneState.error } : {}) });
     saveState({});
