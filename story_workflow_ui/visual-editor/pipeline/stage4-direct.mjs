@@ -29,7 +29,7 @@ import { requireApprovedBeats, extractDialogue } from './stage1-beats.mjs';
 import { countMentions } from './stage2-casting.mjs';
 import { main as runStage3 } from './stage3-timing.mjs';
 import { contactSheet } from './board.mjs';
-import { ruleChecks, detectPhysicalActions, mentionedPropChecks } from './rule-guards.mjs';
+import { ruleChecks, detectPhysicalActions, mentionedPropChecks, bodyPathChecks } from './rule-guards.mjs';
 import { critiqueScene } from '../critic/index.mjs';
 import { rhythmWarnings } from '../rhythm/index.mjs';
 import { setContinuityCheck, setTimelineBefore, renderSetLayoutSection } from './set-continuity.mjs';
@@ -536,6 +536,7 @@ export function guardScene({ plan, timingLock, castingLock, seriesBible, registr
   { const locationNameOf = asset => (castingLock ? assetNameOf(Object.keys(castingLock.locations ?? {}).find(k => castingLock.locations[k]?.asset === asset) ?? asset, castingLock) : asset); const r = ruleChecks(plan, flat, DEFAULT_STAGE.groundY, { seriesBible, locationNameOf, stageIR: ir, actions: storyboardActions(storyboard) }); errors.push(...r.errors); warnings.push(...r.warnings); }
   if (castingLock) errors.push(...beatFxGaps({ plan, castingLock, seriesBible }));
   if (castingLock) warnings.push(...mentionedPropChecks(plan, flat, { castingLock, seriesBible, shows: storyboardShows(storyboard) }));
+  warnings.push(...bodyPathChecks(plan, flat));
   { const d = dialogueChecks(flat, { fps: timingLock.fps ?? 30 }); warnings.push(...d.warnings); }
   warnings.push(...propOverFeetWarnings({ plan, flat, castingLock, registry }));
   { const still = stillSceneWarning(flat, plan); if (still) warnings.push(still); }

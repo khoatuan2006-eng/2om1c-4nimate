@@ -28,7 +28,7 @@ export const storyboardPath = (paths, sceneId) => join(paths.scenesDir, `${scene
 // clash (two attacks meet head-on; "against" = the other attacker) · melee (body hit) · dodge ("by" escapes "target"'s attack).
 export const ACTION_KINDS = Object.freeze(['projectile', 'jutsu', 'clash', 'melee', 'dodge']);
 export const ACTION_RESULTS = Object.freeze(['hit', 'miss', 'blocked', 'clash']);
-export const ACTION_RECIPE = Object.freeze({ projectile: 'projectile_throw', jutsu: 'jutsu_cast', clash: 'jutsu_clash', melee: 'action_substitute', dodge: 'projectile_throw' });
+export const ACTION_RECIPE = Object.freeze({ projectile: 'projectile_throw', jutsu: 'jutsu_cast', clash: 'jutsu_clash', melee: 'melee_knockback', dodge: 'projectile_throw' });
 const ACTION_KEYS = ['kind', 'by', 'target', 'against', 'prop', 'propB', 'result', 'note'];
 const ACTION_HINTS = [
   ['clash', /va\s+(?:chạm|vào\s+nhau)|đụng\s+nhau|chạm\s+nhau|triệt\s+tiêu|đối\s+chọi|giao\s+tranh|hai\s+(?:chiêu|đòn|luồng)/i],

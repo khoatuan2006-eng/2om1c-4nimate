@@ -85,6 +85,17 @@ export const SHOT_RECIPES = Object.freeze({
     roles: [], purpose: 'mở bối cảnh: toàn cảnh mọi người đang có mặt, máy lướt chậm',
     build: ({ all, emo }) => [{ shot: 'wide', camera: 'pan-right', actors: all(), mood: emo.mood }],
   },
+  dialogue_two_shot: {
+    roles: ['speaker', 'listener'], purpose: 'đối thoại giữ trục: trung cảnh hai người nhìn nhau, cận phản ứng người nghe; nhiều câu thì cận xen kẽ',
+    build: ({ all, r, emo, speech }) => {
+      const eye = { [r.speaker]: { faceTo: r.listener }, [r.listener]: { faceTo: r.speaker } };
+      return [
+        { shot: 'medium', camera: 'drift', actors: all(eye), speech: speech(r.speaker), mood: emo.mood },
+        { shot: 'close', camera: emo.camera === 'off' ? 'off' : 'push-in', focus: r.listener, actors: all({ ...eye, [r.listener]: { faceTo: r.speaker, ...(emo.emote ? { emote: emo.emote } : {}) } }), sfx: emo.sfx },
+      ];
+    },
+    ratios: [0.6, 0.4],
+  },
   two_shot_talk: {
     roles: ['speaker', 'listener'], purpose: 'hai người nói chuyện: trung cảnh cả hai, rồi cận người nói',
     build: ({ all, r, emo, speech }) => [
@@ -156,15 +167,64 @@ export const SHOT_RECIPES = Object.freeze({
     ],
   },
   walk_out: {
-    roles: ['who'], purpose: 'nhân vật bước ra khỏi sân khấu theo lối đã chọn',
-    build: ({ all, r }) => {
-      const side = r.exit ?? 'left';
-      return [{ shot: 'wide', camera: 'off', actors: all({ [r.who]: { look: side, motion: { type: `walk-in-${side}`, toX: walkExitX(side) } } }) }];
+    roles: ['who'], purpose: 'bước ra qua mép không ai chắn, người còn lại nhìn theo',
+    build: ({ all, r, x, cast, depth }) => {
+      // by default leave by the edge nobody stands in front of (never walk through someone), the nearer one on a tie
+      const xw = x(r.who), plane = depth?.(r.who) ?? 'near';
+      const inWay = side => cast.filter(w => w !== r.who && (depth?.(w) ?? 'near') === plane && (side === 'left' ? x(w) < xw : x(w) > xw)).length;
+      const nearer = xw < 960 ? 'left' : 'right', farther = nearer === 'left' ? 'right' : 'left';
+      const side = r.exit ?? (inWay(nearer) > inWay(farther) ? farther : nearer);
+      const watch = Object.fromEntries(cast.filter(w => w !== r.who).map(w => [w, { faceTo: r.who }]));
+      return [{ shot: 'wide', camera: 'off', actors: all({ ...watch, [r.who]: { look: side, motion: { type: `walk-in-${side}`, toX: walkExitX(side) } } }), sfx: 'footsteps' }];
     },
+  },
+  enter: {
+    roles: ['who'], purpose: 'bước vào từ ngoài khung qua mép trống, người có mặt quay nhìn',
+    build: ({ all, r, x, cast, depth }) => {
+      // by default come in from the edge nobody stands in front of (never walk through someone), the nearer one on a tie
+      const xi = x(r.who), plane = depth?.(r.who) ?? 'near';
+      const inWay = side => cast.filter(w => w !== r.who && (depth?.(w) ?? 'near') === plane && (side === 'left' ? x(w) < xi : x(w) > xi)).length;
+      const nearer = xi < 960 ? 'left' : 'right', farther = nearer === 'left' ? 'right' : 'left';
+      const from = r.from ?? (inWay(nearer) > inWay(farther) ? farther : nearer), heading = from === 'left' ? 'right' : 'left';
+      // walk-in-<side> slides in from that side over `distance`: start just outside the frame, end on the mark
+      const distance = Math.round(from === 'left' ? xi + 260 : 1920 - xi + 260);
+      const others = cast.filter(w => w !== r.who);
+      const watch = Object.fromEntries(others.map(w => [w, { faceTo: r.who }]));
+      const near = others.slice().sort((a, b) => Math.abs(x(a) - xi) - Math.abs(x(b) - xi))[0];
+      const cuts = [{ shot: 'wide', camera: 'drift', actors: all({ ...watch, [r.who]: { look: heading, motion: { type: `walk-in-${from}`, distance, frames: 26 } } }), sfx: 'footsteps' }];
+      if (near) cuts.push({ shot: 'medium', camera: 'push-in', focus: r.who, actors: all({ ...watch, [r.who]: { faceTo: near } }) });
+      return cuts;
+    },
+    ratios: [0.6, 0.4],
   },
   comic_beat: {
     roles: ['who'], purpose: 'nhịp hài: máy đứng yên, biểu cảm toát mồ hôi, không hiệu ứng nổ',
     build: ({ all, r, speech }) => [{ shot: 'medium', camera: 'off', focus: r.who, actors: all({ [r.who]: { emote: 'sweat', motion: 'sigh' } }), speech: speech(r.who) }],
+  },
+  melee_knockback: {
+    roles: ['attacker', 'target'], purpose: 'đòn cận chiến: lao tới tầm tay, va chạm, mục tiêu bật lùi (fall: gục)',
+    build: ({ all, r, x, h, cast, depth }) => {
+      const xa = x(r.attacker), xt = x(r.target), dir = xt >= xa ? 1 : -1, side = dir > 0 ? 'right' : 'left', back = dir > 0 ? 'left' : 'right';
+      const ha = h(r.attacker), ht = h(r.target), plane = depth?.(r.attacker) ?? 'near';
+      const inWay = cast.filter(w => w !== r.attacker && w !== r.target && (depth?.(w) ?? 'near') === plane && (x(w) - xa) * dir > 0 && (xt - x(w)) * dir > 0);
+      if (inWay.length) throw new RecipeRefusal(`${inWay.join(', ')} đứng giữa ${r.attacker} và ${r.target}, cú lao sẽ xuyên qua người đó — dời ${inWay.join(', ')} ra hoặc ra lớp sâu khác (staging depth)`);
+      // the strike lands body to body: the attacker stops at arm's reach (both silhouettes plus a fist), never inside the target
+      const reach = half(ha) + half(ht) + 40, lungeBy = Math.round(Math.abs(xt - xa) - reach);
+      const lunge = lungeBy >= 40 ? { type: dir > 0 ? 'dash-right' : 'dash-left', distance: lungeBy, frames: 8 } : undefined;
+      // knocked back away from the blow, but never into someone standing behind (C11: keep a body's width apart)
+      const bystanders = cast.filter(w => w !== r.target && w !== r.attacker && (depth?.(w) ?? 'near') === plane).map(w => ({ x: x(w), h: h(w) }));
+      const pushBack = (x0, away) => knockback(x0, away, roomBehind(x0, ht, away, bystanders));
+      const hitX = Math.round(xt - dir * half(ht)), hitY = Math.round(GROUND - 0.6 * ht);
+      const facing = { [r.attacker]: { look: side }, [r.target]: { look: back } };
+      const cuts = [
+        { shot: 'medium', camera: side === 'right' ? 'whip-right' : 'whip-left', lines: 'speed', actors: all({ ...facing, [r.attacker]: { look: side, ...(lunge ? { motion: lunge } : {}) } }), impact: { at: 8, x: hitX, y: hitY, color: 'white' }, impactFrame: { at: 8, frames: 2, style: 'invert' }, cameraShake: { at: 8, frames: 12, intensity: 8 }, sfx: 'melee-hit' },
+        { shot: 'wide', camera: 'pull-out', actors: all({ ...facing, [r.target]: { look: back, motion: pushBack(xt, dir), emote: 'shock' } }), sfx: 'body-thud' },
+      ];
+      // the fall stays in the same frame as the blow (no cut across the stage to a close-up: C2), the body sinks and the ground shakes
+      if (r.result === 'fall') cuts.push({ shot: 'medium', camera: 'off', actors: all({ ...facing, [r.target]: { look: back, motion: 'slump' } }), cameraShake: { at: 4, frames: 8, intensity: 4 }, sfx: 'body-thud' });
+      return cuts;
+    },
+    ratios: [0.45, 0.55],
   },
   projectile_throw: {
     roles: ['thrower', 'target'], purpose: 'ném vật (kunai/phi tiêu/cầu lửa): người ném lấy đà quay về đối thủ, vật rời tay bay tới, cận hậu quả (trúng/đỡ/né/trượt)',
@@ -191,10 +251,11 @@ export const SHOT_RECIPES = Object.freeze({
       const td = throwProp({ prop: r.propB, id: `${r.propB}-d`, from: { x: xd, h: h(r.defender) }, to: { x: mid - dir * 30, h: h(r.defender) }, size: r.size ?? 260 });
       if (ta.error || td.error) throw new RecipeRefusal(`${r.attacker} và ${r.defender} đứng quá gần để hai chiêu bay vào nhau (${ta.error ?? td.error}) — đặt hai người xa nhau hơn hoặc dùng đòn cận chiến`);
       const a = ta.prop, d = td.prop;
+      const bodies = who => cast.filter(w => w !== r.attacker && w !== r.defender && (depth?.(w) ?? 'near') === (depth?.(who) ?? 'near')).map(w => ({ x: x(w), h: h(w) }));
       return [
         { shot: 'medium', camera: 'push-in', mood: 'danger', actors: all({ [r.attacker]: { look: sa }, [r.defender]: { look: sd } }), speech: speech(r.attacker), sfx: 'jutsu-seal' },
         { shot: 'wide', camera: 'handheld', lines: 'speed', actors: all({ [r.attacker]: { look: sa }, [r.defender]: { look: sd } }), props: [a, d], impact: { at: 12, x: mid, y: hit, color: 'white' }, impactFrame: { at: 12, frames: 2, style: 'invert' }, cameraShake: { at: 12, frames: 14, intensity: 10 }, sfx: 'weapon-clash' },
-        { shot: 'wide', camera: 'pull-out', actors: all({ [r.attacker]: { look: sa, motion: knockback(xa, -dir) }, [r.defender]: { look: sd, motion: knockback(xd, dir) } }), particles: 'smoke', sfx: 'jutsu-impact' },
+        { shot: 'wide', camera: 'pull-out', actors: all({ [r.attacker]: { look: sa, motion: knockback(xa, -dir, roomBehind(xa, h(r.attacker), -dir, bodies(r.attacker))) }, [r.defender]: { look: sd, motion: knockback(xd, dir, roomBehind(xd, h(r.defender), dir, bodies(r.defender))) } }), particles: 'smoke', sfx: 'jutsu-impact' },
       ];
     },
     ratios: [0.3, 0.4, 0.3],
@@ -206,12 +267,14 @@ export const RECIPE_NAMES = Object.freeze(Object.keys(SHOT_RECIPES));
 class RecipeRefusal extends Error {}
 /** Knocked back AWAY from the blow (the compiler's "recoil" always moves away from frame centre): a short slide,
  *  or a tremble when the edge of the frame is too close. */
-const knockback = (x, away) => {
-  const room = away > 0 ? 1800 - x : x - 120;
+const knockback = (x, away, behind = Infinity) => {
+  const room = Math.min(away > 0 ? 1800 - x : x - 120, behind);
   if (room < 60) return 'tremble';
-  if (Math.sign(motionEndX(x, 'recoil', false, 30) - x) === away) return 'recoil';
+  if (room >= 110 && Math.sign(motionEndX(x, 'recoil', false, 30) - x) === away) return 'recoil';
   return { type: away > 0 ? 'dash-right' : 'dash-left', distance: Math.min(110, Math.round(room)), frames: 8 };
 };
+/** Room to slide back from x toward `away` before touching someone on the same plane (a body's width apart, C11). */
+const roomBehind = (x, h, away, bodies) => Math.min(Infinity, ...bodies.filter(b => (b.x - x) * away > 0).map(b => Math.abs(b.x - x) - (half(h) + half(b.h) + 30)));
 
 /** Wind-up, flight, consequence: shared by projectile_throw and jutsu_cast (a cast with no target bursts in place). */
 function throwCuts({ all, r, x, h, speech, cast, depth }, { from, sfx: [sfxUp, sfxFly, sfxHit], jutsu = false }) {
@@ -247,7 +310,7 @@ function throwCuts({ all, r, x, h, speech, cast, depth }, { from, sfx: [sfxUp, s
   const dodgeMove = result === 'dodge' ? { motion: { type: dodgeDir > 0 ? 'dash-right' : 'dash-left', distance: dodgeDist, at: 4 } } : {};
   const xt = result === 'dodge' ? xt0 + dodgeDir * dodgeDist : xt0;
   const after = {
-    hit: { actors: all({ ...lookAt, [target]: { look: back, motion: knockback(xt0, dir), emote: 'shock' } }), impact: { at: 2, x: Math.round(xt), y: Math.round(GROUND - 0.5 * ht), color: 'white' }, impactFrame: { at: 2, frames: 2, style: 'invert' }, cameraShake: { at: 2, frames: 12, intensity: 8 }, sfx: sfxHit },
+    hit: { actors: all({ ...lookAt, [target]: { look: back, motion: knockback(xt0, dir, roomBehind(xt0, ht, dir, others)), emote: 'shock' } }), impact: { at: 2, x: Math.round(xt), y: Math.round(GROUND - 0.5 * ht), color: 'white' }, impactFrame: { at: 2, frames: 2, style: 'invert' }, cameraShake: { at: 2, frames: 12, intensity: 8 }, sfx: sfxHit },
     blocked: { actors: all(lookAt), impact: { at: 2, x: Math.round(xt - dir * half(ht)), y: Math.round(GROUND - 0.55 * ht), color: 'white' }, sfx: 'weapon-clash' },
     dodge: { actors: all({ ...lookAt, [target]: { look: back, emote: 'sweat' } }), props: [{ id: `${r.prop}-stuck`, prop: r.prop, at: Math.round(xt0), y: GROUND - 10, height: r.size ?? (jutsu ? 240 : 110) }], sfx: 'body-thud' },
     miss: flying.motion.toY >= GROUND - 30
@@ -311,10 +374,13 @@ function expandOnce(direction, { castingLock = null, storyBeats = null, prevStat
     if (staged && r.table && !Object.hasOwn(doc.stage.props ?? {}, r.table)) { errors.push(`${where}: with.table "${r.table}" chưa có trong stage.props`); continue; }
     if ((name === 'projectile_throw' || (name === 'jutsu_cast' && r.target)) && !r.prop) { errors.push(`${where}: ${name} cần with.prop (alias vật bay/hiệu ứng trong casting)`); continue; }
     if (name === 'jutsu_clash' && (!r.prop || !r.propB)) { errors.push(`${where}: jutsu_clash cần with.prop và with.propB (hai chiêu đối đầu)`); continue; }
-    if (r.result !== undefined && !THROW_RESULTS.includes(r.result)) { errors.push(`${where}: with.result phải là ${THROW_RESULTS.join('|')}`); continue; }
+    if (name === 'melee_knockback' && r.result !== undefined && !['knockback', 'fall'].includes(r.result)) { errors.push(`${where}: melee_knockback cần with.result là knockback hoặc fall`); continue; }
+    if (name !== 'melee_knockback' && r.result !== undefined && !THROW_RESULTS.includes(r.result)) { errors.push(`${where}: with.result phải là ${THROW_RESULTS.join('|')}`); continue; }
+    if (name === 'enter' && r.from !== undefined && !['left', 'right'].includes(r.from)) { errors.push(`${where}: enter cần with.from là left hoặc right`); continue; }
+    if (name === 'enter' && placed.has(r.who)) { errors.push(`${where}: enter — ${r.who} đã đứng trên sân khấu từ beat trước; bỏ enter, hoặc cho ${r.who} walk_out trước`); continue; }
     if (castingLock?.props && [r.prop, r.propB].some(p => p && !Object.hasOwn(castingLock.props, p))) { errors.push(`${where}: with.prop "${[r.prop, r.propB].find(p => p && !Object.hasOwn(castingLock.props, p))}" chưa có trong casting-lock props`); continue; }
-    const actorRoles = [...new Set([...recipe.roles, ...(name === 'jutsu_clash' ? [] : ['target'])])].filter(k => r[k]);
-    if (new Set(actorRoles.map(k => r[k])).size < actorRoles.length && ['projectile_throw', 'jutsu_cast', 'jutsu_clash'].includes(name)) { errors.push(`${where}: ${name} cần hai người khác nhau (${actorRoles.map(k => `${k}=${r[k]}`).join(', ')})`); continue; }
+    const actorRoles = [...new Set([...recipe.roles, ...(['jutsu_clash', 'dialogue_two_shot'].includes(name) ? [] : ['target'])])].filter(k => r[k]);
+    if (new Set(actorRoles.map(k => r[k])).size < actorRoles.length && ['projectile_throw', 'jutsu_cast', 'jutsu_clash', 'melee_knockback', 'dialogue_two_shot'].includes(name)) { errors.push(`${where}: ${name} cần hai người khác nhau (${actorRoles.map(k => `${k}=${r[k]}`).join(', ')})`); continue; }
     const emo = EMOTION[r.emotion ?? 'calm'];
     if (!emo) { errors.push(`${where}: emotion "${r.emotion}" không có (có: ${EMOTIONS.join(', ')})`); continue; }
     const cast = [...new Set([...recipe.roles.map(role => r[role]), ...(r.others ?? []), ...(doc.cast ?? []).filter(w => staged || placed.has(w))])];
@@ -342,6 +408,7 @@ function expandOnce(direction, { castingLock = null, storyBeats = null, prevStat
       return slot;
     };
     const atOf = staged ? {} : Object.fromEntries(cast.map(w => [w, slotFor(w)]));
+    if (name === 'enter' && typeof atOf[r.who] === 'number' && !r.at?.[r.who] && prevState?.actors?.[r.who]?.present) { errors.push(`${where}: enter — ${r.who} vẫn đứng ở đây từ cảnh trước (World State); bỏ enter hoặc cho ${r.who} walk_out ở cảnh trước`); continue; }
     const all = (extra = {}) => cast.map(who => {
       const lk = look(who);
       const mergedExtra = extra[who] ?? {};
@@ -392,6 +459,7 @@ export function renderRecipeMenu() {
     'SHOT RECIPES (khuyên dùng: chỉ chọn recipe + vai + cảm xúc, code tự bung cut/camera/FX/SFX; viết "cuts" tay khi cần thủ pháp riêng):',
     ...RECIPE_NAMES.map(n => `- ${n}(${SHOT_RECIPES[n].roles.join(', ') || '—'}): ${SHOT_RECIPES[n].purpose}`),
     `  cách viết: {"ref":"b3","recipe":"table_dialogue","with":{"speaker":"<alias>","listener":"<alias>","emotion":"${EMOTIONS.join('|')}","others"?:[...],"table"?:"<prop alias>","staging"?:"depth"},"poses"?:{"<alias>":{"pose":"…","face":"…"}},"ratios"?:[…],"_intent":"…"}`,
+    `  dàn dựng: enter {"who","from"?} · walk_out {"who","exit"?} · melee_knockback {"attacker","target","result"?:"knockback|fall"}`,
     `  đòn đánh: projectile_throw {"thrower","target","prop":"<alias vật bay>","result":"${THROW_RESULTS.join('|')}"} · jutsu_cast {"caster","target"?,"prop"?} · jutsu_clash {"attacker","defender","prop","propB"} — code tự đặt điểm rời tay trước thân, điểm chạm đúng đối thủ, ném vòng qua đầu người đứng giữa (C13/C14).`,
   ].join('\n');
 }
@@ -404,18 +472,21 @@ const SUGGEST = [
   [/sharingan|mangekyou|mắt đỏ|写轮眼/i, 'sharingan_reveal', 'who'],
   [/ảo thuật|genjutsu|幻术/i, 'genjutsu_trap', 'caster'],
   [/thế thân|khúc gỗ|替身/i, 'action_substitute', 'attacker'],
+  [/(?<!\p{L})(?:đấm|đá|chém|đâm|tung\s+cước|húc|quật|hất\s+văng|văng\s+ra|ngã\s+(?:nhào|vật|xuống)|gục\s+xuống)(?!\p{L})/iu, 'melee_knockback', 'attacker'],
+  [/bỏ đi|rời đi|quay lưng (?:đi|bước)|đi khuất|bước ra/i, 'walk_out', 'who'],
   [/hồi ức|nhớ lại|năm xưa|ngày ấy|hồi đó/i, 'flashback_cut', null],
   [/thì thầm|thì thào|ghé tai|nói nhỏ/i, 'whisper_tension', 'speaker'],
   [/sững|sốc|giật mình|kinh ngạc|chết lặng|tái mặt|trợn/i, 'reaction_shock', 'reactor'],
   [/mọi người|cả bọn|đám đông|ai nấy|cả quán|tất cả/i, 'crowd_reaction', 'speaker'],
   [/bước vào|xuất hiện|đáp xuống|hiện ra/i, 'hero_entrance', 'who'],
   [/bàn|quầy|ngồi đối diện|chén|bát mì/i, 'table_dialogue', 'speaker'],
+  [/bước tới|đi tới|chạy tới|tiến lại/i, 'enter', 'who'],
 ];
 export function suggestRecipes(storyScene) {
   return (storyScene?.beats ?? []).map((b, i) => {
     const q = String(b.quote ?? '');
     const hit = SUGGEST.find(([re]) => re.test(q));
-    const recipe = hit ? hit[1] : i === 0 ? 'establishing' : quotedLines(q).length ? 'two_shot_talk' : 'comic_beat';
+    const recipe = hit ? hit[1] : i === 0 ? 'establishing' : quotedLines(q).length ? 'dialogue_two_shot' : 'comic_beat';
     return { ref: b.id, recipe, roles: SHOT_RECIPES[recipe].roles, why: hit ? `lời kể khớp "${q.match(hit[0])[0]}"` : i === 0 ? 'beat mở cảnh' : quotedLines(q).length ? 'có lời thoại' : 'lời dẫn ngắn' };
   });
 }

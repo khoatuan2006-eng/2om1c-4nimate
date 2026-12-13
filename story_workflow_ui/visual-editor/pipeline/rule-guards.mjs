@@ -543,6 +543,32 @@ export function actionPlanChecks(plan, flat, actions = {}) {
 }
 
 /**
+ * [C16] Nobody walks, dashes or is knocked through someone standing on the same depth plane: an entrance, an exit, a
+ * lunge or a knockback whose path crosses a still body reads as two sprites sliding through each other. Moving past on
+ * another plane (depth near/mid/far) is fine.
+ */
+export function bodyPathChecks(plan, flat) {
+  const out = [];
+  walkStage(plan, flat, ({ cut, label, present }) => {
+    const still = [...present.values()].filter(p => !p.moving);
+    for (const m of present.values()) {
+      if (!m.moving) continue;
+      const spec = typeof m.actor?.motion === 'string' ? { type: m.actor.motion } : (Array.isArray(m.actor?.motion) ? null : m.actor?.motion);
+      // walk-in-<side> without toX slides in from that side over `distance` and ends on the mark
+      const entering = spec && /^walk-in-(left|right)$/.test(spec.type) && !Number.isFinite(spec.toX);
+      const from = entering ? m.startX + (spec.type === 'walk-in-left' ? -1 : 1) * (spec.distance ?? 340) : m.startX;
+      const to = entering ? m.startX : m.endX;
+      const lo = Math.min(from, to), hi = Math.max(from, to);
+      for (const p of still) {
+        if (p.who === m.who || (p.depth ?? 'near') !== (m.depth ?? 'near')) continue;
+        if (p.startX > lo + 20 && p.startX < hi - 20) out.push(`${label}: [C16] ${m.who} ${entering ? 'đi vào' : 'di chuyển'} từ x=${Math.round(from)} tới x=${Math.round(to)} xuyên qua ${p.who} đứng yên ở x=${Math.round(p.startX)} — đổi lối (bên kia khung), dừng trước ${p.who}, hoặc đưa một người ra lớp sâu khác`);
+      }
+    }
+  });
+  return out;
+}
+
+/**
  * [C15] What a beat's narration names (a prop or effect of the casting lock), or what its storyboard lists in `shows`,
  * is seen in that beat: placed in one of its cuts, held (prop.attach), or already standing on the same set
  * (persistStage). An effect counts as seen when any effect of its family is in the beat (A5 checks techniques strictly).
