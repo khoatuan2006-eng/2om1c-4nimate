@@ -21,7 +21,7 @@ import { TRUST_POLICY_FILE, initLabels, main as labelsMain, validateLabels } fro
 import { probeApplied } from '../pipeline/layout-probe.mjs';
 import { recordHumanDefects } from '../memory/lessons.mjs';
 import { humanApproval } from '../memory/knowledge-rag.mjs';
-import { main as resourceGateMain, sceneResourceGate } from '../pipeline/resource-gate.mjs';
+import { gateInputsMissing, main as resourceGateMain, sceneResourceGate } from '../pipeline/resource-gate.mjs';
 import { openPsdArchive } from '../pipeline/resource-resolver.mjs';
 
 const quiet = () => {};
@@ -82,7 +82,7 @@ export async function sceneResourceGateStatus({ series, episode, sceneId, root, 
   const paths = episodePaths({ series, episode, root });
   if (archive === undefined) archive = await defaultArchive();
   const gate = sceneResourceGate({ paths, series, episode, sceneId, archive, studio: studioBase });
-  if (!gate) return { scene: sceneId, open: false, items: [], note: archive ? 'chưa có casting-lock hoặc cảnh' : 'máy này không có chỉ mục kho PSD — cổng bỏ qua' };
+  if (!gate) return { scene: sceneId, open: false, items: [], note: archive ? gateInputsMissing(paths, series, episode, sceneId) : 'máy này không có chỉ mục kho PSD — cổng bỏ qua' };
   return { scene: sceneId, open: gate.open, blocking: gate.blocking, declined: gate.declined.map(i => ({ id: i.id, note: i.decision?.note ?? '' })),
     next: gate.open ? 'psd_archive_thumb từng ứng viên, đưa ảnh cho người duyệt; chỉ khi họ đồng ý mới scene_resource_decide approve (tách + khóa casting-lock); họ không muốn → decline kèm cách thay thế' : 'cổng mở — scene_next_step' };
 }

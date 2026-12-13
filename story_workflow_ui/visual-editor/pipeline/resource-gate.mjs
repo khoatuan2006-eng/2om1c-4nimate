@@ -101,6 +101,14 @@ export function renderGateMarkdown({ series, episode, sceneId, gate, studio = DE
   return L.join('\n');
 }
 
+/** Why a scene has no gate yet, in words for the human (null when the inputs are there). */
+export function gateInputsMissing(paths, series, episode, sceneId) {
+  const scene = readJson(paths.storyBeats, null)?.scenes?.find(s => s.id === sceneId);
+  if (!scene) return `Không có cảnh ${sceneId} trong ${paths.storyBeats}.`;
+  if (!readJson(sceneInputs(paths, sceneId).castingLock, null)) return `${sceneId} chưa có casting-lock riêng (scenes/${sceneId}/casting-lock.json) — cổng chạy sau Chặng 2. Khóa trước:\n  node visual-editor/pipeline/stage2-casting.mjs --series=${series} --episode=${episode} --scene=${sceneId}   (rồi --lock)`;
+  return null;
+}
+
 /** Compute (and by default write) the gate of one scene. Returns null without an archive or a casting lock. */
 export function sceneResourceGate({ paths, series, episode, sceneId, archive, studio, write = true }) {
   const castingLock = readJson(sceneInputs(paths, sceneId).castingLock, null);
@@ -149,14 +157,14 @@ export async function main({ flags }, { client, archive, stage2, log = console.l
   };
 
   if (flags.decline) {
-    const gate = gateNow() ?? fail('Chưa có casting-lock hoặc cảnh trong story-beats');
+    const gate = gateNow() ?? fail(gateInputsMissing(paths, series, episode, sceneId) ?? 'Chưa lập được cổng');
     const items = pickItems(gate, String(flags.decline));
     const beats = beatsFlag ?? [...new Set(items.flatMap(i => i.beats))];
     recordDecision(paths, sceneId, { need: String(flags.decline), beats, decision: 'decline', note: flags.note ? String(flags.note) : '' });
     log(`✓ ${sceneId} ${flags.decline} (${beats.join(',')}): không tách${flags.note ? ` — ${flags.note}` : ''}`);
   } else if (flags.approve) {
     const need = String(flags.approve);
-    const gate = gateNow() ?? fail('Chưa có casting-lock hoặc cảnh trong story-beats');
+    const gate = gateNow() ?? fail(gateInputsMissing(paths, series, episode, sceneId) ?? 'Chưa lập được cổng');
     const items = pickItems(gate, need);
     const candidate = String(flags.candidate ?? '');
     const hit = items.flatMap(i => i.candidates).find(c => c.id === candidate);
@@ -186,7 +194,7 @@ export async function main({ flags }, { client, archive, stage2, log = console.l
   }
   const gate = gateNow();
   const f = gateFiles(paths, sceneId);
-  if (!gate) { log('Chưa có casting-lock hoặc cảnh trong story-beats — chưa lập được cổng.'); return { open: false, items: [], blocking: [], declined: [] }; }
+  if (!gate) { const why = gateInputsMissing(paths, series, episode, sceneId) ?? 'Chưa lập được cổng.'; log(why); return { open: false, items: [], blocking: [], declined: [], missing: why }; }
   log(gate.open
     ? `⏸ ${sceneId}: ${gate.blocking.length} mục chờ duyệt tài nguyên → ${f.md}\n${gate.blocking.map(i => `  - ${i.id}: ${i.label}${i.waiting === 'lock' ? ' (đã duyệt, chờ khóa casting-lock)' : ''} · ${i.candidates.slice(0, 3).map(c => `「${c.name.slice(0, 24)}」`).join(', ')}`).join('\n')}`
     : `✓ ${sceneId}: cổng duyệt tài nguyên mở${gate.declined.length ? ` (${gate.declined.length} mục chọn không tách)` : ''} — chạy lại agent.`);

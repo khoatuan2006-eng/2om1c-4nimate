@@ -42,8 +42,9 @@ test('a prop the story names is "use now"; same element but not named is only a 
   assert.deepEqual([ball.status, ball.lock], ['lock', ['fireball']]);
   assert.ok(ball.near.includes('fireBreath'), 'same family listed as alternatives');
   const prison = need(run('Thủy Độn: Thủy Lao Chi Thuật!'), 'water');
-  assert.deepEqual(prison.lock, []);
-  assert.ok(prison.near.includes('waterShark'));
+  assert.deepEqual([prison.lock, prison.near, prison.status], [[], [], 'archive'], 'the shark is its own need, not a stand-in for every water technique');
+  const shark = need(run('con cá mập nước lao tới'), 'shark');
+  assert.deepEqual([shark.status, shark.lock], ['lock', ['waterShark']], 'named, it is used');
   assert.deepEqual(prison.archive.map(h => h.name), ['水之呼吸'], 'scenery (bridge, 30 layers) is dropped');
 });
 

@@ -39,10 +39,13 @@ export const RESOURCE_NEEDS = [
   { key: 'chakra', label: 'luồng chakra', re: W(String.raw`luồng\s+chakra|ngưng\s+tụ\s+(?:một\s+)?luồng\s+chakra`), archive: [], builtin: ['aura', 'particles sparks'] },
 ];
 
+const matchesLock = (re, alias, prop) => Boolean(re && (re.test(alias) || re.test(String(prop?.assetName ?? ''))));
+/** A prop of the family whose shape is another need (waterShark is the shark need): never a stand-in for the generic
+ *  element (a shark is not a water prison, a water ball or a water wall). */
+const shapedElsewhere = (alias, prop, need) => RESOURCE_NEEDS.some(o => o !== need && !o.family && o.lock && matchesLock(o.lock, alias, prop));
 const lockKind = (alias, prop, need) => {
   if (need.family && fxFamily(alias) === need.family) return true;
-  if (need.lock && (need.lock.test(alias) || need.lock.test(String(prop?.assetName ?? '')))) return true;
-  return false;
+  return matchesLock(need.lock, alias, prop);
 };
 
 /** Archive rows for one need: object kinds drop character templates (PSDs with pose/face layers — a man called "Quạ"
@@ -98,7 +101,7 @@ export function resolveSceneResources({ beats = [], castingLock, seriesBible = {
       const specific = kind.filter(([k]) => named.has(k)).map(([k]) => k);
       // same element but not named by the story = a stand-in (a shark is not a water prison), never "use this"
       const lock = specific.slice();
-      const near = [...kind.map(([k]) => k).filter(k => !lock.includes(k)), ...(!lock.length && need.near ? Object.keys(props).filter(k => need.near.test(k)) : [])];
+      const near = [...kind.filter(([k, p]) => !lock.includes(k) && (matchesLock(need.lock, k, p) || !shapedElsewhere(k, p, need))).map(([k]) => k), ...(!lock.length && need.near ? Object.keys(props).filter(k => need.near.test(k)) : [])];
       const found = lock.length ? [] : archiveFor(need, archive, cache);
       const inLock = found.filter(h => h.catalogId && byAsset.has(h.catalogId));
       for (const h of inLock) if (!near.includes(byAsset.get(h.catalogId))) near.push(byAsset.get(h.catalogId)); // found by kind, not named: a stand-in

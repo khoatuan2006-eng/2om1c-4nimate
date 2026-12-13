@@ -31,6 +31,13 @@ test('only needs with no lock prop and no stand-in block; a kunai stand-in lets 
   assert.equal(evaluateResourceGate({ rows: rowsOf(withKunai), castingLock: withKunai }).open, false);
 });
 
+test('EP09 S05: a water shark in the lock does not hide a water prison / water wall from the gate', () => {
+  const lock = { props: { waterShark: { asset: 'a/shark', assetName: 'cá mập nước (Thủy Độn)' } } };
+  const rows = resolveSceneResources({ beats: [{ id: 'b20', quote: 'Thủy Độn: Thủy Lao Chi Thuật!' }, { id: 'b23', quote: 'một bức tường nước dựng lên chặn kunai' }], castingLock: lock, seriesBible: { propKeywords: { waterShark: ['ca map'] } }, archive });
+  const gate = evaluateResourceGate({ rows, castingLock: lock });
+  assert.deepEqual(gate.blocking.map(i => [i.id, i.alias, i.candidates[0].id]), [['water@b20+b23', 'waterFx', WATER]]);
+});
+
 test('decisions: decline opens the gate, approve waits for the lock, a lock prop of the right kind clears the item', () => {
   const rows = rowsOf(lockNoKunai);
   const declined = evaluateResourceGate({ rows, castingLock: lockNoKunai, decisions: [{ need: 'shuriken', beats: ['b30', 'b31', 'b32'], decision: 'decline', note: 'ném bằng motion' }] });
@@ -128,5 +135,18 @@ test('orchestrator pauses at awaiting-resource-approval before any prepare/model
     assert.equal((await sceneNextStep({ series: 'nr', episode: 'ep09', sceneId: 'S07', root, archive })).next, 'scene_prepare');
     const skipped = await runAgentEpisode({ ...opts, resourceGate: false }, { client: {}, log: () => {}, prepareAudio: async () => { throw Object.assign(Error('stop-at-prepare'), { code: 'STOP' }); } }).catch(e => e);
     assert.notEqual(skipped?.state, 'awaiting-resource-approval');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('CLI: a scene without its own casting lock says so and how to lock it, instead of a vague message', async () => {
+  const { root, lockFile } = fixture();
+  try {
+    rmSync(lockFile);
+    const logs = [];
+    const res = await gateMain({ flags: { series: 'nr', episode: 'ep09', scene: 'S07', root } }, { archive, log: m => logs.push(m) });
+    assert.match(res.missing, /S07 chưa có casting-lock riêng/);
+    assert.match(logs.join('\n'), /stage2-casting\.mjs --series=nr --episode=ep09 --scene=S07/);
+    const other = await gateMain({ flags: { series: 'nr', episode: 'ep09', scene: 'S99', root } }, { archive, log: () => {} });
+    assert.match(other.missing, /Không có cảnh S99/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
