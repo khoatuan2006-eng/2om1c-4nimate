@@ -1,5 +1,6 @@
 """On-demand single-PSD thumbnail preview and lazy extraction into Studio imports/.
-Reuses D:/Doyin/asset_browser/psd_bridge.py so extraction layout and bboxes stay 100% consistent.
+Reuses asset_browser/psd_bridge.py (ASSET_ROOT, <workspace>/asset_browser or D:/Doyin/asset_browser) for --extract so layout and bboxes stay
+consistent with the asset browser; --thumb only needs psd_tools + Pillow.
 
 Usage:
   python extract-one-psd.py --thumb <psd_path> --out <thumb.png> [--max-size=640]
@@ -11,11 +12,36 @@ canvas to hang from a pose anchor): the scene compiler places a prop by its imag
 off-centre and scaled up when `height`/`attach` assume the frame. The visible content box is kept as `contentBBox`.
 """
 from pathlib import Path
-import sys, json, hashlib, argparse
+import os, sys, json, hashlib, argparse
 
-sys.path.insert(0, 'D:/Doyin/asset_browser')
-import psd_bridge as bridge
 from PIL import Image
+
+# psd_bridge lives in the (gitignored) asset_browser workspace folder. Import it lazily so --thumb and the pure helpers
+# still work on a machine without it (a cloud checkout); --extract needs it and says so.
+_BRIDGE_DIRS = [os.environ.get('ASSET_ROOT', ''), str(Path(__file__).resolve().parents[3] / 'asset_browser'), 'D:/Doyin/asset_browser']
+_bridge = None
+
+
+def load_bridge():
+    global _bridge
+    if _bridge is None:
+        for d in _BRIDGE_DIRS:
+            if d and d not in sys.path:
+                sys.path.insert(0, d)
+        try:
+            import psd_bridge
+        except ModuleNotFoundError as e:
+            raise SystemExit('psd_bridge.py not found (looked in ASSET_ROOT, <workspace>/asset_browser, D:/Doyin/asset_browser): ' + str(e))
+        _bridge = psd_bridge
+    return _bridge
+
+
+def open_psd(psd_path: Path):
+    try:
+        return load_bridge().PSDImage.open(psd_path)
+    except SystemExit:
+        from psd_tools import PSDImage
+        return PSDImage.open(psd_path)
 
 
 def atomic_json(path: Path, value):
@@ -25,7 +51,7 @@ def atomic_json(path: Path, value):
 
 
 def make_thumb(psd_path: Path, out_path: Path, max_size: int = 640):
-    psd = bridge.PSDImage.open(psd_path)
+    psd = open_psd(psd_path)
     im = psd.composite()
     if im is None:
         raise RuntimeError('PSD has no composite image')
@@ -57,6 +83,7 @@ def place_layer(im, origin, canvas, keep_canvas=False):
 def extract_one(psd_path: Path, out_root: Path, asset_id: str, asset_type: str, label: str, keep_canvas: bool = False):
     if asset_type not in ('characters', 'backgrounds', 'props', 'effects'):
         raise ValueError('Invalid asset type: ' + asset_type)
+    bridge = load_bridge()
     rel_dir = Path('assets') / asset_id / 'v1'
     folder = out_root / rel_dir
     folder.mkdir(parents=True, exist_ok=True)

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('./scripts/extract-one-psd.py', import.meta.url));
@@ -55,4 +57,20 @@ test('extract-one-psd exposes --keep-canvas on the CLI and the PSD archive API f
   assert.match(archive, /keepCanvas\?\['--keep-canvas'\]:\[\]/);
   const server = readFileSync(new URL('./library-server.mjs', import.meta.url), 'utf8');
   assert.match(server, /keepCanvas: keepCanvas === true/);
+});
+
+test('extract-one-psd --thumb works with psd_tools alone (no asset_browser/psd_bridge on this machine)', t => {
+  const exe = python();
+  if (!exe) return t.skip('python with Pillow + psd_tools not available');
+  const dir = mkdtempSync(join(tmpdir(), 'psd-thumb-'));
+  try {
+    const psd = join(dir, 'tiny.psd'), out = join(dir, 'thumb.png');
+    const mk = spawnSync(exe, ['-c', "import sys\nfrom PIL import Image\nfrom psd_tools import PSDImage\nPSDImage.frompil(Image.new('RGBA',(320,180),(10,120,200,255))).save(sys.argv[1])", psd], { encoding: 'utf8' });
+    assert.equal(mk.status, 0, mk.stderr);
+    const r = spawnSync(exe, [SCRIPT, '--thumb', psd, '--out', out, '--max-size=64'], { encoding: 'utf8', env: { ...process.env, ASSET_ROOT: dir } });
+    assert.equal(r.status, 0, r.stderr);
+    const res = JSON.parse(r.stdout.trim().split(/\r?\n/).at(-1));
+    assert.deepEqual([res.ok, res.width, res.height, res.canvas], [true, 64, 36, [320, 180]]);
+    assert.ok(existsSync(out));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
