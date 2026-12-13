@@ -12,6 +12,15 @@ export function applyLeaves(state, cut) {
   return leaveSet;
 }
 
+/** An actor listed in the cut who does something there (moves, enters, leaves, changes pose or face) stays in a close shot. */
+export function actsInCut({ actor, carried }, state) {
+  if (carried) return false;
+  if (actor.motion || actor.enter || actor.exit || actor.path || actor.emote || actor.faceSteps?.length) return true;
+  if (actor.at !== undefined && actor.at !== 'keep') return true;
+  const saved = state.stageActors.get(actor.who)?.actor;
+  return !saved || (actor.pose !== undefined && actor.pose !== saved.pose) || (actor.face !== undefined && actor.face !== saved.face);
+}
+
 /** Cast of the cut: explicit actors + actors carried on the persistent stage, trimmed for reverse/ots angles. */
 export function castCut(ctx, b, c) {
   const { resolved, persistStage, planWarnings, stage: state } = ctx, { beat, bi } = b;
@@ -38,6 +47,27 @@ export function castCut(ctx, b, c) {
       if (!explicitWho.has(w) && !leaveSet.has(w)) {
         planWarnings.push(`beat ${beat.id}${beat.cuts ? `[${ci}]` : ''}: nhân vật "${w}" biến mất đột ngột trên cùng nền "${seg.name}" (nên bật persistStage: true, giữ nhân vật trong cut, hoặc đánh dấu leave/solo)`);
       }
+    }
+  }
+
+  // A close shot is a single (or the pair named in focus). On a locked stage the camera can neither zoom past neighbours a
+  // few hundred px away (Studio caps the scale at 2) nor pan past the background edge, so a close-up of one face used to
+  // show the whole row. The close keeps its subject, anyone who acts in the cut, and the person the subject looks at (C2:
+  // the face is read against who it looks at); bystanders who only stand there are out of shot and keep their stage place.
+  if (locked && cut.shot === 'close' && cutAngle === 'standard') {
+    const subjects = focusSet ?? (speechWho ? new Set([speechWho]) : null);
+    if (subjects?.size) {
+      const full = effectiveActors;
+      // who each actor looks at in the full cast, as acting decides it: the speaker, else the first neighbour
+      const gaze = who => (primaryWho && primaryWho !== who ? primaryWho : full.find(o => o.actor.who !== who)?.actor.who);
+      const keep = new Set(full.filter(e => subjects.has(e.actor.who) || actsInCut(e, ctx.stage)).map(e => e.actor.who));
+      if (subjects.size === 1) for (const w of subjects) { const g = gaze(w); if (g) keep.add(g); }
+      effectiveActors = full.filter(e => keep.has(e.actor.who)).map(e => {
+        const a = e.actor;
+        if (typeof a.flip === 'boolean' || a.look || a.faceTo || a.motion || a.path) return e;
+        const peer = gaze(a.who);
+        return peer ? { ...e, actor: { ...a, faceTo: peer } } : e;
+      });
     }
   }
 

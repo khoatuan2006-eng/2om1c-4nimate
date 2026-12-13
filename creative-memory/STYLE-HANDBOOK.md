@@ -33,7 +33,7 @@ Cột **Kiểm** cho biết luật được máy giữ hay phải nhìn: `Guard`
 | Mã | Luật | Kiểm |
 |---|---|---|
 | C1 | Cùng một bối cảnh: mọi nhân vật/vật thể giữ vị trí cố định và có mặt suốt cảnh (`persistStage: true`); không lúc hiện lúc ẩn. Nhấn mạnh bằng `focus`/`focusProp` (máy quay đẩy vào), không xóa và **không làm mờ, làm tối hay làm trong suốt** người phụ (người dùng chê "như bóng ma", 2026-12-04). `solo` chỉ cho hồi ức/bối cảnh khác. | Guard |
-| C2 | Giữ vị trí ≠ một khung hình: đổi cỡ cảnh như máy quay thật (toàn – trung – cận, `angle: reverse/ots/hero-low`). Cận mặt vẫn thấy người/vật đối diện phía sau đúng hướng nhìn. | Guard |
+| C2 | Giữ vị trí ≠ một khung hình: đổi cỡ cảnh như máy quay thật (toàn – trung – cận, `angle: reverse/ots/hero-low`). Cận mặt vẫn thấy người/vật đối diện phía sau đúng hướng nhìn. Trên sân khấu khóa (`lockedStage`), cận một người chỉ giữ người đó, người họ đang nhìn và ai đang diễn trong cut (đổi tư thế/biểu cảm, di chuyển); người phụ chỉ đứng yên nằm ngoài khung nhưng vẫn giữ chỗ cho cut sau (trước đây máy không zoom đủ nên cận một người vẫn hiện cả hàng, 2026-12-13). | Guard |
 | C3 | Không đổi kích thước riêng một vật **hay một nhân vật** giữa các cut cùng bối cảnh; toàn/trung/cận là máy quay zoom cả khung (`"lockedStage": true`, bản nháp Chặng 4 tự bật). | Guard |
 | C4 | Đạo cụ cầm tay/trên mặt (Rasengan, ví, Sharingan…) và vết máu/vết thương gắn bằng `prop.attach {who, point}` (layer con của nhân vật, đi theo mọi chuyển động); tư thế chưa có điểm tay thì hiệu chỉnh bằng `pose-anchor-cli.mjs`. Không để đạo cụ lơ lửng cạnh người. | Guard |
 | C5 | Vật/sinh vật lớn (cóc khổng lồ, lồng phong ấn…) đứng yên, không `float/spin`. | Guard |
