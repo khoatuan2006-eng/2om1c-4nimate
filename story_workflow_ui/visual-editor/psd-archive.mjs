@@ -28,7 +28,7 @@ const POSE_GROUP=/^(动作|姿势|姿态|poses?)$/i;
 const FACE_GROUP=/表情|脸|面部|face/i;
 const EFFECT_NAME=/特效|烟雾|火焰|雷电|闪电|爆炸|爆发|冲击|斩击|劈山|光效|血溅|刀气|剑气|气场|光圈|水花|波纹|能量|法阵/;
 /** Bumped when the classifier or the layer reader changes: rows indexed by an older version are read again. */
-export const STRUCT_VERSION=2;
+export const STRUCT_VERSION=3; // 3: file-name translations in the search body
 const FULL_FRAME=0.97;
 // The Flash exports' stage: a pixel layer 背景 filling the canvas with one flat colour (white), under the real content.
 const isStage=e=>e.kind==='pixel'&&e.cov>=FULL_FRAME&&(e.flat===true||(e.flat==null&&/^背景$/.test(String(e.name).trim())));
@@ -83,6 +83,8 @@ const KEYWORD_MAP=[
   [/房间|卧室|街道|城镇|港口|码头|甲板|船|森林|山|天空|大厅|教室|办公室|医院|酒店|酒馆|背景|场景/,'bối cảnh nền phòng phố cảng tàu rừng núi trời quán rượu background room street port ship'],
   [/书|卷轴|箱|桌|椅|床|车|手机|电脑|钱|宝箱|酒瓶|灯|门|窗/,'đạo cụ sách cuộn giấy thùng bàn ghế xe tiền rương chai đèn prop book scroll box table car'],
   [/龙|虎|狼|狗|猫|鸟|蛇|蛙|兽|怪|尾|妖|魔/,'quái thú rồng hổ sói chó mèo thú monster dragon beast animal'],
+  [/(?<!涂)鸦/,'quạ chim crow raven bird'],
+  [/之呼吸|水球|水龙卷|水波|海浪|巨浪|水柱|水花|漩涡特效/,'nước thủy water'],
   [/男|女|老|孩|学生|医生|警察|保镖|上班族|路人|修仙|皇帝|将军|士兵|忍者|鸣人|佐助/,'nhân vật người nam nữ lão trẻ học sinh lính ninja character person'],
 ];
 
@@ -99,8 +101,19 @@ export function guessPsdType(cleanName){
   return 'characters';
 }
 
+/** The author's name translated (asset-name-translations.txt): the whole name and each item of a sheet, a trailing copy
+ *  number dropped (水之呼吸2 → 水之呼吸), so "nước" finds 水之呼吸 and "phi tiêu" the sheet that lists 飞镖. */
+function nameTerms(cleanName){
+  const tr=loadTranslations(),out=[];
+  for(const it of new Set([cleanName,...cleanName.split(/[，,、]/)].map(x=>x.trim()).filter(Boolean))){
+    const t=tr.get(it)??tr.get(it.replace(/\s*[(（]?\d+[)）]?$/,''));
+    if(t)out.push(...t.vi,...t.en);
+  }
+  return out;
+}
+
 function buildSearchBody(cleanName,relPath,guessedType,struct=null){
-  const extras=[];
+  const extras=[...nameTerms(cleanName)];
   for(const [re,tags] of KEYWORD_MAP){if(re.test(cleanName))extras.push(tags);}
   if(struct){
     if(struct.struct_type&&struct.struct_type!==guessedType)extras.push(struct.struct_type);

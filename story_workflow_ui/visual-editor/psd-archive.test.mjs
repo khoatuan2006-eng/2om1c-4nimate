@@ -153,3 +153,24 @@ doc(root + '/water_1760000000003.psd', [('layer 1', water, 0, 0)])
     rmSync(dir,{recursive:true,force:true});
   }
 });
+
+test('search finds files by their translated author name: "nước" → water effects, "quạ" → crows (not graffiti), "thủy lao" → the water shield',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'psd-names-test-'));
+  let idx;
+  try{
+    const root=join(dir,'oss','20251020');
+    mkdirSync(root,{recursive:true});
+    for(const n of ['水之呼吸2','水球防护罩','红眼黑鸦','乌鸦','涂鸦长廊','飞镖，回旋镖，简易短剑，手里剑'])writeFileSync(join(root,n+'_1760970000000.psd'),'x');
+    idx=new PsdArchiveIndex(join(dir,'a.sqlite'),{rootDir:join(dir,'oss')});
+    idx.scan();
+    const names=q=>idx.search(q).items.map(i=>i.name).sort();
+    assert.deepEqual(names('nước'),['水之呼吸2','水球防护罩'],'trailing copy number dropped before the lookup');
+    assert.deepEqual(names('quạ'),['乌鸦','红眼黑鸦']);
+    assert.deepEqual(names('crow'),['乌鸦','红眼黑鸦']);
+    assert.deepEqual(names('thủy lao'),['水球防护罩']);
+    assert.deepEqual(names('phi tiêu'),['飞镖，回旋镖，简易短剑，手里剑'],'a sheet item is translated too');
+  }finally{
+    if(idx)idx.close();
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
