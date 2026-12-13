@@ -67,7 +67,8 @@ export class AssetIndex{
         if(!item?.id||seen.has(item.id))continue;seen.add(item.id);
         upsert.run(item.id,asset.id,clean(asset.name),asset.type,asset.collection,kind,clean(item.name),item.width??null,item.height??null,asset.review?.status??null,item.style??null,stamp);
       }
-      const gone=this.db.prepare('SELECT id FROM items WHERE seen_at<>?').all(stamp).map(r=>r.id);
+      // by id, not by stamp: two syncs within the same millisecond share a stamp and would keep vanished items
+      const gone=this.db.prepare('SELECT id FROM items').all().map(r=>r.id).filter(id=>!seen.has(id));
       removed=gone.length;
       for(const id of gone){const rid=this.db.prepare('SELECT rowid AS r FROM items WHERE id=?').get(id)?.r;this.db.prepare('DELETE FROM descriptions WHERE item_id=?').run(id);if(rid)this.db.prepare('DELETE FROM search WHERE rowid=?').run(rid);this.db.prepare('DELETE FROM items WHERE id=?').run(id);}
       for(const row of this.db.prepare('SELECT id FROM items').all())this.reindex(row.id);
