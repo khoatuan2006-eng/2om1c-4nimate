@@ -4,6 +4,7 @@ import { ruleSeverity } from '../ontology/index.mjs';
 import { DEFAULT_STAGE, FRONT_PROP_Z } from '../scene-compiler/constants.mjs';
 import { CAMERA_DRIFT_SAME_SHOT_PX, CAMERA_JUMP_PX, lockedFraming } from '../scene-compiler/camera.mjs';
 import { extractQuotedDialogueSegments } from '../fx-presets.mjs';
+import { motionEndX } from '../scene-compiler/motions.mjs';
 import { fxBudgetChecks } from './fx-budget.mjs';
 import { cameraGrammarChecks } from './camera-grammar.mjs';
 const CJK = /[㐀-鿿]/;
@@ -283,12 +284,113 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible, locationNam
   }
   const extra = ontologyRuleChecks(plan, flat);
   errors.push(...extra.errors); warnings.push(...extra.warnings);
+  for (const msg of projectileChecks(plan, flat, groundY)) (ruleSeverity('C13') === 'error' ? errors : warnings).push(msg);
   { const fb = fxBudgetChecks(plan, flat, undefined, { locationNameOf }); errors.push(...fb.errors); warnings.push(...fb.warnings); }
   warnings.push(...cameraGrammarChecks(plan, flat));
   return { errors, warnings };
 }
 
 export { CAMERA_JUMP_PX, CAMERA_DRIFT_SAME_SHOT_PX };
+
+/** Half the body width of a standing figure, from its height (a 750px figure is ~240px wide at the shoulders). */
+export const PROJECTILE_BODY_HALF_RATIO = 0.16;
+/** How far the impact point may land from the target's centre and still read as a hit. */
+export const PROJECTILE_LAND_TOLERANCE_PX = 220;
+const DEFAULT_ACTOR_H = 750;
+const THROWN = new Set(['throw-right', 'throw-left', 'arc']);
+const bodyHalf = h => Math.round(PROJECTILE_BODY_HALF_RATIO * (Number.isFinite(h) ? h : DEFAULT_ACTOR_H));
+
+/**
+ * Flight of a free prop in a cut, as the compiler draws it (motions.mjs applyPropMotion): start x, impact x, direction.
+ * Only thrown motions (throw-right/throw-left/arc) and paths that travel sideways count; attached props never fly.
+ */
+export function projectileFlight(p) {
+  if (!p || p.attach) return null;
+  if (Array.isArray(p.path) && p.path.length >= 2) {
+    const x0 = p.path[0]?.x, x1 = p.path.at(-1)?.x;
+    if (!Number.isFinite(x0) || !Number.isFinite(x1) || Math.abs(x1 - x0) < 200) return null;
+    return { startX: x0, impactX: x1, dir: Math.sign(x1 - x0), y: p.path[0]?.y };
+  }
+  const spec = typeof p.motion === 'string' ? { type: p.motion } : p.motion;
+  if (!spec || !THROWN.has(spec.type)) return null;
+  const startX = xOf(p.at);
+  if (!Number.isFinite(startX)) return null;
+  const dir = spec.type === 'throw-left' ? -1 : spec.type === 'throw-right' ? 1 : ((spec.toX ?? startX + 600) >= startX ? 1 : -1);
+  const dx = spec.toX !== undefined ? spec.toX - startX : dir * (spec.distance ?? 720);
+  if (!dx) return null;
+  return { startX, impactX: startX + dx, dir: Math.sign(dx), y: p.y };
+}
+
+/**
+ * [C13] a thrown object (shuriken, kunai, fireball, water blast…) must read as thrown AT someone:
+ *  - it starts in front of the thrower, not on top of anyone's body (it looks glued to the person, then pops off);
+ *  - when someone stands in its path, the impact point lands on that person, not short of them or far through them;
+ *  - when the cut has a second person but nobody stands in the flight direction, it is flying away from the opponent.
+ * Positions follow the stage like stagingChecks: slots, "keep", persistStage cast, and actor moves (end x for the target).
+ */
+export function projectileChecks(plan, flat, groundY = DEFAULT_STAGE.groundY, { landTolerance = PROJECTILE_LAND_TOLERANCE_PX } = {}) {
+  const out = [], slots = DEFAULT_STAGE.slots, stages = new Map();
+  for (const { beat, cut, label } of flat) {
+    const loc = locOf(cut, beat, plan);
+    if (!stages.has(loc)) stages.set(loc, new Map());
+    const stage = stages.get(loc);
+    const present = new Map();
+    if (plan.persistStage && !cut.solo) for (const [who, e] of stage) present.set(who, { ...e, startX: e.x, endX: e.x, moving: false });
+    for (const a of cut.actors ?? []) {
+      const prev = stage.get(a.who);
+      const pathed = Array.isArray(a.path) && a.path.length >= 2;
+      const startX = pathed && Number.isFinite(a.path[0]?.x) ? a.path[0].x
+        : typeof a.at === 'number' ? a.at : slots[a.at] ?? prev?.x;
+      if (!Number.isFinite(startX)) continue;
+      const endX = pathed && Number.isFinite(a.path.at(-1)?.x) ? a.path.at(-1).x
+        : motionEndX(startX, a.motion, a.flip ?? a.look === 'left', cut.frames ?? 60);
+      const h = a.height ?? prev?.h;
+      present.set(a.who, { who: a.who, h, startX, endX, moving: pathed || movesIn(a) || endX !== startX });
+      stage.set(a.who, { who: a.who, x: endX, h });
+    }
+    for (const w of [].concat(cut.leave ?? [])) stage.delete(w);
+    if (cut.solo) for (const w of [...stage.keys()]) if (!(cut.actors ?? []).some(a => a.who === w)) stage.delete(w);
+    const cast = [...present.values()];
+    if (!cast.length) continue;
+    for (const p of cut.props ?? []) {
+      const fl = projectileFlight(p);
+      if (!fl) continue;
+      const name = p.id ?? p.prop;
+      // 1. the start must not sit on anyone's body (ignored when it starts above the heads, e.g. falling from the sky)
+      for (const a of cast) {
+        if (a.moving) continue;
+        const half = bodyHalf(a.h);
+        const above = Number.isFinite(fl.y) && fl.y < groundY - (a.h ?? DEFAULT_ACTOR_H);
+        if (!above && Math.abs(fl.startX - a.startX) < half) {
+          const fixX = Math.round(a.startX + fl.dir * (half + 40));
+          out.push(`${label}: [C13] vật bay "${name}" xuất phát ở x=${Math.round(fl.startX)} đè lên người ${a.who} (x=${Math.round(a.startX)}) — đặt "at" ra trước người ném theo hướng bay (≈ ${fixX}) để vật rời tay chứ không mọc từ thân`);
+          break;
+        }
+      }
+      // 2. thrower = nearest person behind the start (or overlapping it); everyone else is a possible target
+      const behind = cast.filter(a => (fl.startX - a.startX) * fl.dir >= -bodyHalf(a.h))
+        .sort((a, b) => Math.abs(fl.startX - a.startX) - Math.abs(fl.startX - b.startX));
+      const thrower = behind[0] ?? null;
+      const others = cast.filter(a => a !== thrower);
+      if (!others.length) continue;
+      const ahead = others.filter(a => (a.endX - fl.startX) * fl.dir > 0)
+        .sort((a, b) => Math.abs(a.endX - fl.startX) - Math.abs(b.endX - fl.startX));
+      if (!ahead.length) {
+        if (thrower) out.push(`${label}: [C13] vật bay "${name}" của ${thrower.who} bay về phía ${fl.dir > 0 ? 'phải' : 'trái'} nhưng không ai đứng ở hướng đó (${others.map(a => `${a.who} x=${Math.round(a.endX)}`).join(', ')}) — đổi hướng ném về phía đối thủ hoặc đổi chỗ đứng`);
+        continue;
+      }
+      const target = ahead[0];
+      const miss = Math.round((fl.impactX - target.endX) * fl.dir);
+      if (Math.abs(miss) > landTolerance) {
+        const dist = Math.round(Math.abs(target.endX - fl.startX));
+        const how = miss < 0 ? `rơi hụt trước ${target.who} ~${-miss}px` : `bay xuyên qua ${target.who} thêm ~${miss}px`;
+        out.push(`${label}: [C13] vật bay "${name}" ${how} (điểm chạm x=${Math.round(fl.impactX)}, ${target.who} ở x=${Math.round(target.endX)}) — đặt "distance": ${dist} hoặc "toX": ${Math.round(target.endX)} để trúng đối thủ; nếu truyện là né/ném trượt thì bỏ qua`);
+      }
+    }
+  }
+  return out;
+}
+
 export const MIN_ACTOR_GAP_PX = 160;
 
 /**

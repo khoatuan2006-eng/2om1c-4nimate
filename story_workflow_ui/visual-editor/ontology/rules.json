@@ -38,6 +38,7 @@
     { "code": "C10", "title": "Đạo cụ cố định của bối cảnh liền mạch theo thời gian; đổi phải khai _setChange", "measurability": "plan", "severity": "error", "checks": ["stage4-guard"] },
     { "code": "C11", "title": "Không đứng quá sát; người cạnh nhau cùng độ sâu", "measurability": "plan", "severity": "warning", "checks": ["rule-guards"] },
     { "code": "C12", "title": "Đối thoại: người nói và người nghe quay mặt vào nhau", "measurability": "plan", "severity": "error", "checks": ["rule-guards"] },
+    { "code": "C13", "title": "Vật bay xuất phát trước người ném, không đè lên thân; điểm chạm rơi vào đối thủ", "measurability": "plan", "severity": "warning", "checks": ["rule-guards"] },
     { "code": "D1", "title": "Không đứng im một trạng thái quá 3 giây", "measurability": "plan", "severity": "warning", "checks": ["stage4-guard", "pixel-checks"] },
     { "code": "D2", "title": "Không zoom lặp", "measurability": "plan", "severity": "warning", "checks": ["rule-guards", "stage5-qa"] },
     { "code": "D3", "title": "persistStage bật flatCamera", "measurability": "plan", "severity": "warning", "checks": ["stage4-guard", "stage5-qa"] },

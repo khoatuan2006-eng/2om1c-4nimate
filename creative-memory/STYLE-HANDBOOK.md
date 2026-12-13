@@ -44,6 +44,7 @@ Cột **Kiểm** cho biết luật được máy giữ hay phải nhìn: `Guard`
 | C10 | Đạo cụ cố định của một bối cảnh liền mạch theo thời gian: cảnh mới bắt đầu từ bố trí cuối cùng của bối cảnh (kể cả tập trước). Được dời khi truyện cần, khai `"_setChange": {"<id>": "lý do"}` ở cut xảy ra; từ đó các cảnh sau giữ bố trí mới. | Guard |
 | C11 | Không đứng quá sát (< 160px khi đứng yên) vì ở khung trung hai người sẽ đè nhau; người đứng cạnh nhau trên cùng mặt phẳng phải cùng `depth` để cùng cỡ. | Guard |
 | C12 | Khi đối thoại, người nói quay mặt về người nghe và người nghe quay về người nói; dùng `faceTo` thay `look` cố định để hướng tự đổi khi có người đi sang phía bên kia. | Guard |
+| C13 | Vật bay (phi tiêu, kunai, cầu lửa, luồng nước…) phải đọc được là ném **vào** ai đó: xuất phát trước người ném theo hướng bay, không đè lên thân ai (trông như mọc từ người); khi có người đứng trên đường bay thì điểm chạm (`distance`/`toX`) rơi vào người đó, không hụt trước hay bay xuyên qua. Né/ném trượt là ngoại lệ có chủ ý. | Guard |
 
 ## D. Camera và nhịp
 
