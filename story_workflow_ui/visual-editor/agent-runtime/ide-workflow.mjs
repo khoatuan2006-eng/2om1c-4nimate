@@ -9,6 +9,7 @@
 //   sceneLabel        → the human's verdict in chat → scenes/<S>.labels.json → frozen into the regression benchmark
 // Nothing here renders, exports or writes Studio SQLite; Studio is reached only through its HTTP API.
 import { sceneInputs, timingReady } from '../pipeline/scene-scope.mjs';
+import { draftAwaitsApproval } from '../pipeline/stage2-casting.mjs';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as stage4 from '../pipeline/stage4-direct.mjs';
@@ -146,6 +147,9 @@ async function nextStepFromFiles({ paths, series, episode, sceneId, root, allowU
   if (!scene) return step('story_beats', 'không tìm thấy cảnh trong story-beats.json');
   if (!existsSync(inputs.castingLock)) {
     const draft = existsSync(inputs.castingDraft);
+    if (existsSync(join(paths.episodeDir, 'casting-lock.json')) && !draftAwaitsApproval(readJson(inputs.castingDraft, null)))
+      return step('scene_casting', 'chạy stage 2 cho ' + sceneId + ': tự cắt casting-lock từ lock của tập nếu đủ nhân vật/bối cảnh/đạo cụ, thiếu thì lập bảng duyệt',
+        { command: 'node visual-editor/pipeline/stage2-casting.mjs --series=' + series + ' --episode=' + episode + ' --scene=' + sceneId });
     return step(draft ? 'scene_casting_approval' : 'scene_casting',
       draft ? 'duyệt tài nguyên ' + inputs.boardMd + ' rồi khóa casting' : 'lập bảng casting riêng cho ' + sceneId,
       { command: 'node visual-editor/pipeline/stage2-casting.mjs --series=' + series + ' --episode=' + episode + ' --scene=' + sceneId + (draft ? ' --lock' : '') });

@@ -24,7 +24,8 @@ export function scenePaths(paths, sceneId) {
   return scoped;
 }
 
-// Old applied scenes keep their original inputs. An episode lock never unlocks a new scene.
+// Old applied scenes keep their original inputs. A new scene gets its own lock: stage 2 cuts it from the episode lock
+// when that covers everything the scene needs (derivedFrom:'episode-lock'), otherwise it drafts one for approval.
 export function sceneInputs(paths, sceneId) {
   const scoped = scenePaths(paths, sceneId);
   if (!existsSync(scoped.castingDraft) && !existsSync(scoped.castingLock)

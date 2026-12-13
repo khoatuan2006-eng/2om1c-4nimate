@@ -5,9 +5,13 @@
 //   node ... --set-character=alias=assetId[:faceStyle] | --set-location=key=assetId | --set-prop=key=assetId   (user's pick)
 //        [--omit-face=zetsu,obito] [--keep-face=alias] [--regen-palette]   (lock writes posePalette/facePalette/omitFace per character)
 //   node ... --lock                                                                             → casting-lock.json + series-casting.json
+//   node ... --no-episode-lock                                                                 build a draft even when the episode lock covers the scene
+// A scene with no lock and no draft of its own is cut from the episode's casting-lock.json (already approved for this
+// episode) when every character, location and prop the scene needs is in it: the scene lock is written at once
+// (derivedFrom:'episode-lock'). Anything the episode lock lacks (a new speaker, an unknown place) leaves a normal draft.
 // Characters/locations/props that an earlier episode already locked are inherited from
 // preproduction/<series>/series-casting.json; only NEW or still-unlocked ones need a decision.
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {basename,join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {PIPELINE_VERSION,StudioClient,episodePaths,loadSeriesBible,fail,nowIso,readJson,rel,resolveFrom,runCli,sha256,writeBytes,writeJson,writeText} from './common.mjs';
@@ -151,6 +155,35 @@ export function buildCastingDraft({series,episode,storyBeats,seriesCasting,previ
     }
   }
   return draft;
+}
+
+/** True when a casting draft holds a human pick (a chosen or imported asset), not only inherited/new rows. */
+export const draftHasPicks=draft=>Object.values(draft?.entities??{}).some(es=>Object.values(es).some(e=>['chosen','imported'].includes(e.status)));
+/** A draft with a pick, or one that records why the episode lock could not cover the scene, waits for approval. */
+export const draftAwaitsApproval=draft=>Boolean(draft?.episodeLockGaps)||draftHasPicks(draft);
+
+/** The episode lock in series-casting shape, so the usual inheritance can pick what one scene needs from it. */
+export function episodeLockAsMemory(seriesMemory,episodeLock){
+  const out=structuredClone(seriesMemory??{});
+  for(const [category,source] of [['characters','cast'],['locations','locations'],['props','props']]){
+    out[category]={...(out[category]??{})};
+    for(const [key,entry] of Object.entries(episodeLock?.[source]??{}))out[category][key]=structuredClone(entry);
+  }
+  return out;
+}
+
+/** Why a scene draft cannot be locked straight from the episode lock ([] = it can). */
+export function episodeLockGaps(draft,episodeLock){
+  const source={characters:'cast',locations:'locations',props:'props'};
+  const gaps=[];
+  for(const [category,entities] of Object.entries(draft.entities))for(const [key,e] of Object.entries(entities)){
+    const approved=episodeLock?.[source[category]]?.[key];
+    if(!e.asset)gaps.push(`${category}.${key}: chưa có trong casting-lock của tập`);
+    else if(!approved||approved.asset!==e.asset||(approved.faceStyle??null)!==(e.faceStyle??null))gaps.push(`${category}.${key}: không lấy từ casting-lock của tập`);
+  }
+  if(!Object.keys(draft.entities.characters).length)gaps.push('cảnh không có nhân vật nào khớp casting-lock của tập');
+  if(!Object.keys(draft.entities.locations).length)gaps.push('chưa xác định được bối cảnh từ casting-lock của tập');
+  return gaps;
 }
 
 /** Validate a draft against the live catalog. Returns {errors[], lock?}. */
@@ -319,7 +352,14 @@ export async function main({flags,getAll},{client=new StudioClient({base:flags.s
   const scene=selectScene(base,story,flags.scene);
   const paths=scenePaths(base,scene.id);
   const storyBeats={...story,scenes:[scene]};
-  const seriesMemory=readJson(paths.seriesCasting,emptySeriesCasting(flags.series));
+  const seriesStored=readJson(paths.seriesCasting,emptySeriesCasting(flags.series));
+  const episodeLockFile=join(paths.episodeDir,'casting-lock.json');
+  const manual=['add-character','add-location','add-prop','set-character','set-location','set-prop','omit-face','keep-face'].some(k=>getAll(k).length)||flags['import-legacy']||flags.inventory;
+  // A draft that only holds inherited/new rows (an earlier scan that stopped for approval) carries no human pick.
+  const oldDraft=readJson(paths.castingDraft,null);
+  const untouched=!draftHasPicks(oldDraft);
+  const episodeLock=!manual&&!flags['no-episode-lock']&&!flags.lock&&!existsSync(paths.castingLock)&&untouched?readJson(episodeLockFile,null):null;
+  const seriesMemory=episodeLock?episodeLockAsMemory(seriesStored,episodeLock):seriesStored;
   const text=scene.beats.map(b=>b.quote).join('\n');
   const before=story.scenes[story.scenes.indexOf(scene)-1];
   const prev=before && readJson(join(paths.scenesDir,before.id+'.json'),null);
@@ -331,6 +371,9 @@ export async function main({flags,getAll},{client=new StudioClient({base:flags.s
   const locations=Object.entries(seriesMemory.locations??{}).filter(([key,e])=>
     countMentions(text,[key,e.name,e.assetName,...(e.names??[]),...(e.keywords??[])].filter(Boolean)));
   if(!locations.length && priorLocation && seriesMemory.locations?.[priorLocation]) locations.push([priorLocation,seriesMemory.locations[priorLocation]]);
+  // The episode lock has one place only: that is where this scene happens unless the text says otherwise.
+  const lockedPlaces=Object.entries(episodeLock?.locations??{});
+  if(!locations.length && lockedPlaces.length===1) locations.push([lockedPlaces[0][0],seriesMemory.locations[lockedPlaces[0][0]]]);
   const continuing=priorLocation && locations.some(([key])=>key===priorLocation);
   const props=scenePropsFor({text,castingLock:seriesMemory,seriesBible:loadSeriesBible(paths),direction:continuing?prev:null});
   const seriesCasting={...seriesMemory,locations:Object.fromEntries(locations),props:Object.fromEntries(props)};
@@ -356,12 +399,28 @@ export async function main({flags,getAll},{client=new StudioClient({base:flags.s
       }
     }
   }
-  const draft=buildCastingDraft({series:flags.series,episode:flags.episode,storyBeats,seriesCasting,previousDraft:readJson(paths.castingDraft,undefined),legacy,
+  const draft=buildCastingDraft({series:flags.series,episode:flags.episode,storyBeats,seriesCasting,previousDraft:episodeLock?undefined:readJson(paths.castingDraft,undefined),legacy,
     additions:{characters:getAll('add-character'),locations:getAll('add-location'),props:getAll('add-prop')},continuingCast:continuing?(prev.cast??[]):[],catalog});
   draft.scene=scene.id;
   applySets(draft,flags,getAll);applyOmitFace(draft,getAll);
   for(const entities of Object.values(draft.entities))for(const e of Object.values(entities))if(e.asset&&!e.assetName)e.assetName=catalog.find(a=>a.id===e.asset)?.name;
 
+  if(episodeLock){
+    const gaps=episodeLockGaps(draft,episodeLock);
+    if(!gaps.length){
+      const {errors,lock}=lockCasting({draft,catalog,series:flags.series,episode:flags.episode,storyBeatsDigest:storyBeats.review?.approvedDigest});
+      if(!errors.length){
+        Object.assign(lock,{scene:scene.id,derivedFrom:'episode-lock'});
+        writeJson(paths.castingLock,lock);
+        draft.status='locked';draft.derivedFrom='episode-lock';writeJson(paths.castingDraft,draft);
+        log(`✓ ${scene.id}: casting-lock tự cắt từ casting-lock của tập (${Object.keys(lock.cast).join(', ')} · ${Object.keys(lock.locations).join(', ')}${Object.keys(lock.props).length?` · ${Object.keys(lock.props).join(', ')}`:''})\n  → ${paths.castingLock}`);
+        return {lock,derived:true};
+      }
+      gaps.push(...errors);
+    }
+    log(`◐ ${scene.id}: chưa tự khóa từ casting-lock của tập — ${gaps.slice(0,6).join('; ')}${gaps.length>6?'…':''}`);
+    draft.episodeLockGaps=gaps;
+  }
   if(flags.lock){
     const {errors,lock}=lockCasting({draft,catalog,series:flags.series,episode:flags.episode,storyBeatsDigest:storyBeats.review?.approvedDigest,regenPalette:Boolean(flags['regen-palette'])});
     if(errors.length)fail('Chưa khóa được casting:\n  - '+errors.join('\n  - '),{code:'GATE_OPEN'});

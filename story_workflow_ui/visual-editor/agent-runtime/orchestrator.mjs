@@ -256,9 +256,15 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
   const sceneFlags = extra => makeFlags({ scene: id, ...extra });
   client ??= new StudioClient({ base: studio });
   if (!existsSync(inputs.castingLock)) {
-    if (!existsSync(inputs.castingDraft)) {
+    if (!existsSync(inputs.castingDraft) || (existsSync(join(paths.episodeDir, 'casting-lock.json')) && !stage2.draftAwaitsApproval(readJson(inputs.castingDraft, null)))) {
       await stage2.main({ flags: sceneFlags(noImages ? { 'no-images': true } : {}), getAll: () => [] }, { client, log });
     }
+  }
+  if (existsSync(inputs.castingLock) && readJson(inputs.castingLock, null)?.derivedFrom === 'episode-lock' && !state.scenes[id]?.castingDerived) {
+    state.scenes[id] = { ...state.scenes[id], castingDerived: true };
+    appendAgentEvent(paths, { type: 'casting-derived', scene: id, from: 'episode-lock' });
+  }
+  if (!existsSync(inputs.castingLock)) {
     const nextCommand = `node visual-editor/pipeline/stage2-casting.mjs --series=${series} --episode=${episode} --scene=${id} --lock`;
     const paused = saveState({ state: 'awaiting-asset-approval', awaitingScene: id, nextCommand });
     log(`Duyệt tài nguyên ${id} tại ${inputs.boardMd}\n  ${nextCommand}`);
