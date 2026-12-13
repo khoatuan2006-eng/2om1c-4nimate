@@ -1,9 +1,12 @@
 import { openPsdArchive } from '../pipeline/resource-resolver.mjs';
+import { sceneResourceGate } from '../pipeline/resource-gate.mjs';
 import { agentEventsPath, appendAgentEvent, directionSha } from './events.mjs';
 import { mineDetach } from '../pipeline/detach-mining.mjs';
 // Thin Agent Core Runtime wrapping the 5-stage Studio 3022 pipeline:
 //   Episode analysis -> one scene (casting, assets, timing, direction, review, repair) -> human review.
-//   node visual-editor/agent-runtime/orchestrator.mjs --series=<s> --episode=<e> [--source=<txt>] [--provider=mock|gemini|openai] [--model=...] [--concurrency=1] [--max-rounds=2] [--max-cost=5] [--max-calls=60] [--scene=S01] [--retry-failed] [--no-structured] [--fallback-models=a,b] [--status [--json]]
+//   node visual-editor/agent-runtime/orchestrator.mjs --series=<s> --episode=<e> [--source=<txt>] [--provider=mock|gemini|openai] [--model=...] [--concurrency=1] [--max-rounds=2] [--max-cost=5] [--max-calls=60] [--scene=S01] [--retry-failed] [--no-structured] [--fallback-models=a,b] [--no-resource-gate] [--status [--json]]
+//   Gate 2.5 (resource approval, pipeline/resource-gate.mjs) pauses a scene before prepare when the story names a thing
+//   only the library/PSD archive has; --no-resource-gate skips it (direction then gets only the brief proposal).
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -125,6 +128,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
     batch = false,
     allowUnapprovedPrevious = false,
     pauseOnAssetGaps = false,
+    resourceGate = true,
     archive = null,
     maxRepairRounds,
     maxGuardRetries,
@@ -232,6 +236,19 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
       log(`Kiểm tra tài nguyên scenes/${id}.resources.md trước khi tạo giọng đọc.`);
       return { ...saveState({ state: 'awaiting-asset-approval', awaitingScene: id, nextCommand: check }), paused: true };
     }
+  }
+  // Gate 2.5: the story names a thing the lock cannot show (not even by a stand-in) but the library/PSD archive has a
+  // candidate → the human approves an extraction or declines it before any voice, timing or model work.
+  if (resourceGate && archive) {
+    const gate = sceneResourceGate({ paths, series, episode, sceneId: id, archive, studio });
+    if (gate?.items.length) appendAgentEvent(paths, { type: 'resource-gate', scene: id, open: gate.blocking.length, declined: gate.declined.length, items: gate.items.map(i => ({ id: i.id, decision: i.decision?.decision ?? null, candidates: i.candidates.slice(0, 3).map(c => c.id) })) });
+    if (gate?.open) {
+      const nextCommand = `node visual-editor/pipeline/resource-gate.mjs --series=${series} --episode=${episode} --scene=${id}`;
+      state.scenes[id] = { ...state.scenes[id], status: 'needs-human-attention', resourceGate: gate.blocking.map(i => ({ id: i.id, label: i.label, waiting: i.waiting, candidates: i.candidates.slice(0, 3).map(c => ({ id: c.id, name: c.name })) })) };
+      log(`⏸ Cổng duyệt tài nguyên ${id}: ${gate.blocking.length} mục lời kể nhắc mà casting-lock chưa có (${gate.blocking.map(i => i.id).join(', ')}).\n  Xem scenes/${id}.resource-gate.md, duyệt (--approve) hoặc không tách (--decline):\n  ${nextCommand}`);
+      return { ...saveState({ state: 'awaiting-resource-approval', awaitingScene: id, nextCommand }), paused: true };
+    }
+    if (state.scenes[id]?.resourceGate) { const { resourceGate: _done, ...rest } = state.scenes[id]; state.scenes[id] = rest; }
   }
   if (!timingReady(inputs, scene) || !loadEpisodeConfig(paths).projectId || !existsSync(join(paths.scenesDir, id + '.json'))) {
     await stage4.main({ flags: sceneFlags({ prepare: true, ...(title ? { title } : {}), ...(speed ? { speed: String(speed) } : {}) }) }, { client, prepareAudio, log });
@@ -567,6 +584,7 @@ export async function main({ flags }, deps = {}) {
     batch: Boolean(flags.batch || flags['all-scenes']),
     allowUnapprovedPrevious: Boolean(flags['allow-unapproved-prev']),
     pauseOnAssetGaps: Boolean(flags['pause-on-gaps']),
+    resourceGate: !flags['no-resource-gate'],
     archive: flags['no-archive'] ? null : await openPsdArchive(),
     // caps left undefined fall back to the saved run, then to defaults (CLI always wins when given)
     maxRepairRounds: num('max-rounds'),

@@ -10,9 +10,9 @@
 // Nothing here renders, exports or writes Studio SQLite; Studio is reached only through its HTTP API.
 import { sceneInputs, timingReady } from '../pipeline/scene-scope.mjs';
 import { existsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import * as stage4 from '../pipeline/stage4-direct.mjs';
-import { StudioClient, episodePaths, loadEpisodeConfig, readJson, writeJson } from '../pipeline/common.mjs';
+import { PREPRODUCTION_ROOT, StudioClient, episodePaths, loadEpisodeConfig, readJson, writeJson } from '../pipeline/common.mjs';
 import { mineDetach } from '../pipeline/detach-mining.mjs';
 import { reviewerOutputSchema, validateAgainstSchema } from './output-schemas.mjs';
 import { routeDefects } from './defect-routing.mjs';
@@ -21,6 +21,8 @@ import { TRUST_POLICY_FILE, initLabels, main as labelsMain, validateLabels } fro
 import { probeApplied } from '../pipeline/layout-probe.mjs';
 import { recordHumanDefects } from '../memory/lessons.mjs';
 import { humanApproval } from '../memory/knowledge-rag.mjs';
+import { main as resourceGateMain, sceneResourceGate } from '../pipeline/resource-gate.mjs';
+import { openPsdArchive } from '../pipeline/resource-resolver.mjs';
 
 const quiet = () => {};
 const file = (paths, sceneId, ext) => join(paths.scenesDir, `${sceneId}${ext}`);
@@ -69,6 +71,34 @@ export async function sceneResources({ series, episode, sceneId, root, archive }
     next: 'Đưa bảng tài nguyên cho người duyệt cùng shot list; chỉ psd_archive_extract khi người duyệt đồng ý; rồi viết direction.' };
 }
 
+let archivePromise;
+const defaultArchive = () => (archivePromise ??= openPsdArchive());
+/** The machine's PSD archive belongs to the real preproduction tree only (a temp/test root gets no archive gate). */
+const archiveForRoot = root => (!root || resolve(root) === PREPRODUCTION_ROOT ? defaultArchive() : null);
+
+/** Gate 2.5 for IDE agents: what the story names that only the library/PSD archive has, with candidates (show each one
+ *  to the human with psd_archive_thumb). Writes scenes/<S>.resource-gate.md. Approves and extracts nothing. */
+export async function sceneResourceGateStatus({ series, episode, sceneId, root, archive, studioBase }) {
+  const paths = episodePaths({ series, episode, root });
+  if (archive === undefined) archive = await defaultArchive();
+  const gate = sceneResourceGate({ paths, series, episode, sceneId, archive, studio: studioBase });
+  if (!gate) return { scene: sceneId, open: false, items: [], note: archive ? 'chưa có casting-lock hoặc cảnh' : 'máy này không có chỉ mục kho PSD — cổng bỏ qua' };
+  return { scene: sceneId, open: gate.open, blocking: gate.blocking, declined: gate.declined.map(i => ({ id: i.id, note: i.decision?.note ?? '' })),
+    next: gate.open ? 'psd_archive_thumb từng ứng viên, đưa ảnh cho người duyệt; chỉ khi họ đồng ý mới scene_resource_decide approve (tách + khóa casting-lock); họ không muốn → decline kèm cách thay thế' : 'cổng mở — scene_next_step' };
+}
+
+/** Record the HUMAN's answer for one gate item. approve extracts the chosen PSD through Studio and locks it under an
+ *  alias of the right kind; decline only remembers it (the brief then tells the director not to wait for it). */
+export async function sceneResourceDecide({ series, episode, sceneId, root, need, decision, candidate, alias, beats, type, note, archive, client, studioBase, sessionCookie, fetchImpl, log = quiet }) {
+  if (archive === undefined) archive = await defaultArchive();
+  client ??= new StudioClient({ base: studioBase, cookie: sessionCookie, ...(fetchImpl ? { fetchImpl } : {}) });
+  const flags = { series, episode, scene: sceneId, ...(root ? { root } : {}), ...(studioBase ? { studio: studioBase } : {}), ...(beats?.length ? { beats: beats.join(',') } : {}), ...(note ? { note } : {}),
+    ...(decision === 'approve' ? { approve: need, candidate, ...(alias ? { as: alias } : {}), ...(type ? { type } : {}) } : { decline: need }) };
+  const gate = await resourceGateMain({ flags }, { archive, client, log });
+  appendAgentEvent(episodePaths({ series, episode, root }), { type: 'resource-decision', scene: sceneId, source: 'ide', need, decision, ...(candidate ? { candidate } : {}) });
+  return { scene: sceneId, open: gate.open, blocking: gate.blocking.map(i => ({ id: i.id, waiting: i.waiting })), next: gate.open ? 'còn mục chờ duyệt — scene_resource_gate' : 'scene_next_step' };
+}
+
 /**
  * Sequential scene lock: returns the earliest scene strictly before `sceneId` in story-beats.json
  * whose current Studio revision has NOT been approved by the human (`humanApproval(...)`), or null when
@@ -94,15 +124,15 @@ export function activeEpisodeScene(paths) {
   return null;
 }
 
-export async function sceneNextStep({ series, episode, sceneId, root, studioBase, sessionCookie, fetchImpl, allowUnapprovedPrevious = false }) {
+export async function sceneNextStep({ series, episode, sceneId, root, studioBase, sessionCookie, fetchImpl, allowUnapprovedPrevious = false, archive }) {
   const paths = episodePaths({ series, episode, root });
-  const result = await nextStepFromFiles({ paths, series, episode, sceneId, root, allowUnapprovedPrevious });
+  const result = await nextStepFromFiles({ paths, series, episode, sceneId, root, allowUnapprovedPrevious, archive });
   const projectId = (() => { try { return loadEpisodeConfig(paths).projectId; } catch { return null; } })();
   const gate = await studioGate({ projectId, studioBase, sessionCookie, fetchImpl });
   return gate ? { ...result, studioGate: gate } : result;
 }
 
-async function nextStepFromFiles({ paths, series, episode, sceneId, root, allowUnapprovedPrevious = false }) {
+async function nextStepFromFiles({ paths, series, episode, sceneId, root, allowUnapprovedPrevious = false, archive }) {
   const direction = readJson(file(paths, sceneId, '.json'), null);
   const step = (next, why, extra = {}) => ({ scene: sceneId, next, why, ...extra });
   if (!allowUnapprovedPrevious) {
@@ -123,6 +153,10 @@ async function nextStepFromFiles({ paths, series, episode, sceneId, root, allowU
   const scouted = existsSync(file(paths, sceneId, '.resources.json'));
   const appliedOnce = existsSync(file(paths, sceneId, '.applied-doc.json'));
   if (!scouted && !appliedOnce) return step('scene_resources', 'chưa tra tài nguyên theo từng động tác truyện — làm trước khi lên shot list');
+  if (!appliedOnce && !directed) {
+    const gate = sceneResourceGate({ paths, series, episode, sceneId, archive: archive === undefined ? await archiveForRoot(root) : archive });
+    if (gate?.open) return step('scene_resource_gate', `${gate.blocking.length} thứ lời kể nhắc mà casting-lock chưa có, chỉ kho có — người duyệt chọn tách hay không trước khi tạo giọng đọc`, { items: gate.blocking.map(i => ({ id: i.id, label: i.label, waiting: i.waiting, candidates: i.candidates.slice(0, 3).map(c => ({ id: c.id, name: c.name, template: Boolean(c.template) })) })) });
+  }
   if (!timingReady(inputs, scene) || !loadEpisodeConfig(paths).projectId || !direction)
     return step('scene_prepare', 'tạo giọng đọc, timing và nháp riêng cho ' + sceneId,
       { command: 'node visual-editor/pipeline/stage4-direct.mjs --series=' + series + ' --episode=' + episode + ' --scene=' + sceneId + ' --prepare' });

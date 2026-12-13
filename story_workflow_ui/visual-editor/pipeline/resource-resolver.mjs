@@ -131,14 +131,16 @@ export function resourceProposals(rows) {
 }
 
 /** Brief section: what to use per beat, and what NOT to fake. */
-export function renderResourceBrief(rows) {
+export function renderResourceBrief(rows, { declined = new Map() } = {}) {
   const L = [];
   for (const r of rows) for (const n of r.needs.filter(x => !x.quiet)) {
+    const no = declined.get(`${n.key}|${r.beat}`);
     const parts = [];
     if (n.lock.length) parts.push(`dùng ${n.lock.map(a => `\`${a}\``).join(' / ')}`);
     if (n.near.length) parts.push(n.lock.length ? `cùng hệ: ${n.near.map(a => `\`${a}\``).join(' / ')}` : `tạm dùng ${n.near.map(a => `\`${a}\``).join(' / ')} (gần nghĩa)`);
     const cand = [...n.library, ...n.archive];
-    if (!n.lock.length && cand.length) parts.push(`kho có ${cand.map(h => `「${h.name}」${authorGloss(h.name).length ? ` (${authorGloss(h.name).slice(0, 3).join(', ')})` : ''}${h.extracted ? '' : ' chưa tách'}${h.template ? ' (dạng nhân vật)' : ''}`).join(', ')} → đã ghi đề xuất, chưa đưa lên hình được`);
+    if (!n.lock.length && cand.length && no) parts.push(`người duyệt chọn không tách (${no}) → không chờ ảnh kho, giữ hành động bằng chuyển động/pose`);
+    else if (!n.lock.length && cand.length) parts.push(`kho có ${cand.map(h => `「${h.name}」${authorGloss(h.name).length ? ` (${authorGloss(h.name).slice(0, 3).join(', ')})` : ''}${h.extracted ? '' : ' chưa tách'}${h.template ? ' (dạng nhân vật)' : ''}`).join(', ')} → đã ghi đề xuất, chưa đưa lên hình được`);
     if (!n.lock.length && n.builtin.length) parts.push(`hiệu ứng dựng sẵn: ${n.builtin.join(', ')}`);
     L.push(`- **${r.beat} · ${n.label}** — ${STATUS_VI[n.status]}: ${parts.join('; ') || 'không có gì'}`);
   }

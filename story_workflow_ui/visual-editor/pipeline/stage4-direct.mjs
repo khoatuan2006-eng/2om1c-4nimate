@@ -13,6 +13,7 @@
 // story-beats.json, casting-lock.json and timing-lock.json, so a visual edit never touches text, casting or TTS.
 import { authorLabel, authorNameOf } from './author-names.mjs';
 import { renderResourceBrief, resolveSceneResources, resourceProposals, withArchiveMeta } from './resource-resolver.mjs';
+import { declinedKeys, readDecisions } from './resource-gate.mjs';
 import { directionSha } from '../agent-runtime/events.mjs';
 import { expandRecipes, renderRecipeMenu } from './shot-recipes.mjs';
 import { expandStagedDirection, isDslStage, validateStageFlags } from './direction-dsl.mjs';
@@ -720,7 +721,7 @@ export function renderHardLimits({ locations = [], castingLock, registry, series
   return L;
 }
 
-export function renderBrief({ sceneId, episode, series, storyBeats, castingLock, timingLock, registry, direction, seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState = null, setLayout = [], lessons = [], previousLocation = null, previousCast = [], previousProps = [], previousExample = null, fps = 30, omitGuide = false, includeRecipes = false, resources = null }) {
+export function renderBrief({ sceneId, episode, series, storyBeats, castingLock, timingLock, registry, direction, seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState = null, setLayout = [], lessons = [], previousLocation = null, previousCast = [], previousProps = [], previousExample = null, fps = 30, omitGuide = false, includeRecipes = false, resources = null, resourceDecisions = [] }) {
   const scene = storyBeats.scenes.find(s => s.id === sceneId);
   if (!scene) fail(`Không có cảnh "${sceneId}" trong story-beats.json (có: ${storyBeats.scenes.map(s => s.id).join(', ')})`);
   const text = scene.beats.map(b => b.quote).join('\n');
@@ -800,7 +801,7 @@ export function renderBrief({ sceneId, episode, series, storyBeats, castingLock,
     const author = authorLabel(p.asset);
     return `- \`${k}\` ${p.assetName ?? p.asset}${author && !String(p.assetName ?? '').includes(authorNameOf(p.asset)) ? ` · tên tác giả: ${author}` : ''}${pm ? ` · mặc định height ${pm.defaultHeight}, y ${pm.defaultY}${pm.note ? ` — ${pm.note}` : ''}` : ''}`;
   }));
-  if (resources?.length) L.push(...renderResourceBrief(resources));
+  if (resources?.length) L.push(...renderResourceBrief(resources, { declined: declinedKeys(resourceDecisions ?? []) }));
   const bindings = Object.entries(castingLock.speakerBindings ?? {});
   if (bindings.length) L.push('', '### Nhân vật ngoài cast (speakerBindings)', '', ...bindings.map(([who, b]) => `- **${who}**: dùng \`speech: {"prop":"${b.prop}","title":"${who}","color":"#dc2626","text":"…"}\` trong \`${b.location ?? 'cảnh liên quan'}\``));
   const sceneProps = matchSceneProps(text, castingLock, seriesBible);
@@ -1039,9 +1040,9 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
     const setLocs = [...new Set((direction?.beats ?? []).flatMap(b => [b.location ?? direction.location, ...(b.cuts ?? []).map(c => c.location ?? b.location ?? direction.location)]).filter(l => l && !String(l).startsWith('<')).map(l => typeof l === 'string' ? l : JSON.stringify(l)))];
     if (!setLocs.length) { const prevLoc = previousSceneLocation(paths, sceneId); if (prevLoc) setLocs.push(prevLoc); }
     const setLayout = renderSetLayoutSection(setTimelineBefore(paths.seriesDir, flags.episode, sceneId), setLocs);
-    const md = renderBrief({ sceneId, episode: flags.episode, series: flags.series, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, timingLock: ctx.timingLock, registry: loadSemanticRegistry(), direction, seriesBible: ctx.seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState, setLayout, lessons: readLessons(paths), previousLocation: previousSceneLocation(paths, sceneId), previousCast: previousSceneResources(paths, sceneId).cast, previousProps: previousSceneResources(paths, sceneId).props, previousExample: previousSceneResources(paths, sceneId).example, fps: ctx.timingLock.fps ?? 30, includeRecipes, resources });
+    const md = renderBrief({ sceneId, episode: flags.episode, series: flags.series, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, timingLock: ctx.timingLock, registry: loadSemanticRegistry(), direction, seriesBible: ctx.seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState, setLayout, lessons: readLessons(paths), previousLocation: previousSceneLocation(paths, sceneId), previousCast: previousSceneResources(paths, sceneId).cast, previousProps: previousSceneResources(paths, sceneId).props, previousExample: previousSceneResources(paths, sceneId).example, fps: ctx.timingLock.fps ?? 30, includeRecipes, resources, resourceDecisions: readDecisions(paths, sceneId) });
     writeText(file, md);
-    const dynamic = budgetBrief(renderBrief({ sceneId, episode: flags.episode, series: flags.series, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, timingLock: ctx.timingLock, registry: loadSemanticRegistry(), direction, seriesBible: ctx.seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState, setLayout, lessons: readLessons(paths), previousLocation: previousSceneLocation(paths, sceneId), previousCast: previousSceneResources(paths, sceneId).cast, previousProps: previousSceneResources(paths, sceneId).props, previousExample: previousSceneResources(paths, sceneId).example, fps: ctx.timingLock.fps ?? 30, omitGuide: true, includeRecipes, resources }), { maxTokens: Number(flags['brief-tokens'] ?? 10000) });
+    const dynamic = budgetBrief(renderBrief({ sceneId, episode: flags.episode, series: flags.series, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, timingLock: ctx.timingLock, registry: loadSemanticRegistry(), direction, seriesBible: ctx.seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState, setLayout, lessons: readLessons(paths), previousLocation: previousSceneLocation(paths, sceneId), previousCast: previousSceneResources(paths, sceneId).cast, previousProps: previousSceneResources(paths, sceneId).props, previousExample: previousSceneResources(paths, sceneId).example, fps: ctx.timingLock.fps ?? 30, omitGuide: true, includeRecipes, resources, resourceDecisions: readDecisions(paths, sceneId) }), { maxTokens: Number(flags['brief-tokens'] ?? 10000) });
     const systemGuide = renderDirectorGuide({ includeRecipes }).join('\n');
     appendMetric(paths, { event: 'stage4_brief', series: flags.series, episode: flags.episode, scene: sceneId, briefTokens: dynamic.stats.tokens, guideTokens: estimateTokens(systemGuide), trimmed: dynamic.stats.trimmed, sections: Object.fromEntries(Object.entries(dynamic.stats.sections).map(([k, v]) => [k, v.tokens])) });
     log(`✓ Hồ sơ đạo diễn ${sceneId}: ${md.split('\n').length} dòng → ${file} (phần động ~${dynamic.stats.tokens} token${dynamic.stats.trimmed.length ? `, đã lược: ${dynamic.stats.trimmed.join(', ')}` : ''})`);

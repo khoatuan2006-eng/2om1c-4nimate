@@ -15,6 +15,7 @@ preproduction/<series>/
     audio-hints.json
     scenes/<sceneId>/casting-draft.json  casting-lock.json  02-asset-approval-board.md  Chặng 2
     scenes/<sceneId>.resources.json  scenes/<sceneId>.resources.md
+    scenes/<sceneId>.resource-gate.md  .resource-gate.json  .resource-decisions.json   Chặng 2.5
     scenes/<sceneId>/timing-lock.json  03-timing-report.md    Chặng 3
     scenes/<sceneId>.storyboard.json                           Chặng 3.5 (Silent Storyboard)
     scenes/<sceneId>.json  scenes/_composed/*.plan.json  scenes/<sceneId>/04-direction-report.md  boards/<scene>-tier1.jpg   Chặng 4
@@ -49,6 +50,21 @@ node visual-editor/pipeline/stage2-casting.mjs --series=naruto-hac-hoa --episode
 - `--import-legacy=visual-editor/scratch-build-<…>.mjs` nhập bảng `ASSETS`/`cast` từ script cũ làm điểm xuất phát (trạng thái `imported`, vẫn phải `--lock`).
 - `--lock` còn ghi cho **mỗi nhân vật** `posePalette` (≤ 12 pose, đã loại `poseBlacklist`) và `facePalette` (≤ 14 biểu cảm theo `faceStyle`) dạng `{ "站立": "đứng", … }` (nhãn từ `asset-name-translations.txt`; mục có bản dịch được ưu tiên), cộng `omitFace: true` cho nhân vật không nên gán `face` (`--omit-face=zetsu,obito`, bỏ bằng `--keep-face=alias`). Thực đơn đã chỉnh tay trong `series-casting.json` được **giữ nguyên** khi kế thừa sang tập sau (cùng asset); `--regen-palette` tạo lại từ catalog.
 - `poseBlacklist` trong `semantic-registry.json` (ví dụ `"猿飞日斩": ["指责"]`) chặn pose lỗi cứng ở compiler **và** ở Auto-Guard.
+
+## Chặng 2.5 — Cổng duyệt tài nguyên theo truyện (`pipeline/resource-gate.mjs`)
+
+Sau khi khóa casting, trước giọng đọc/timing: lời kể nhắc một thứ (phi tiêu, luồng nước, quạ…) mà casting-lock **không có, kể cả đồ gần nghĩa**, nhưng thư viện hoặc kho PSD có ứng viên → orchestrator dừng ở `awaiting-resource-approval` (IDE: `scene_next_step` trả `scene_resource_gate`). Không có kho PSD trên máy thì cổng bỏ qua.
+
+```powershell
+node visual-editor/pipeline/resource-gate.mjs --series=naruto-hac-hoa --episode=ep09 --scene=S07                       # liệt kê → scenes/S07.resource-gate.md (kèm link ảnh xem trước)
+node ... --approve=shuriken --beats=b30,b31 --candidate=psd_<id> [--as=shuriken] [--type=effects|props] [--no-lock]   # tách qua Studio + stage2 --add-prop/--set-prop/--lock
+node ... --decline=shuriken --beats=b30,b31 --note="giữ kunai, ném bằng motion"                                         # không tách; brief báo đạo diễn không chờ ảnh kho
+```
+
+- Alias mới phải đúng loại để guard [A5] và bộ phân giải nhận ra (`waterFx`, `shuriken`, `kuramaChakraHead`…); alias sai loại hoặc trùng bị từ chối kèm gợi ý.
+- Mục đã duyệt tự rời cổng khi casting-lock có đạo cụ; mục từ chối được nhớ theo nhu cầu + beat trong `.resource-decisions.json`.
+- Ứng viên "dạng nhân vật" (PSD có pose/mặt, ví dụ 乌鸦) luôn phải xem ảnh trước.
+- MCP: `scene_resource_gate` (danh sách + id PSD để `psd_archive_thumb`), `scene_resource_decide` (chỉ theo lời người duyệt). Bỏ cổng: `orchestrator.mjs --no-resource-gate`.
 
 ## Chặng 3 — Audio & Timing Lock
 
