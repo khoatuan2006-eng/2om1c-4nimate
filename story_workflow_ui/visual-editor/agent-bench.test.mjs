@@ -76,7 +76,7 @@ test('bench cases are well formed', () => {
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkPaidRun, runBenchCase, verifyResult, runFingerprint } from './evals/agent-bench.mjs';
+import { checkPaidRun, runBenchCase, verifyResult, runFingerprint, ruleFindings } from './evals/agent-bench.mjs';
 import { BudgetTracker } from './agent-runtime/budget.mjs';
 import { PREPRODUCTION_ROOT, readJson } from './pipeline/common.mjs';
 
@@ -92,6 +92,14 @@ test('paid runs: one scene, explicit model, explicit https gateway, key present,
   assert.equal(checkPaidRun({ providerName: 'anthropic', flags: { model: 'm' }, cases: one, env: { ...env, ANTHROPIC_BASE_URL: 'http://gw.example' } }).ok, false);
   assert.equal(checkPaidRun({ providerName: 'anthropic', flags: { model: 'm', 'max-cost': '5' }, cases: one, env }).ok, false);
   assert.equal(checkPaidRun({ providerName: 'anthropic', flags: { model: 'm' }, cases: one, env: { ANTHROPIC_BASE_URL: env.ANTHROPIC_BASE_URL } }).ok, false, 'missing key');
+});
+
+test('--show picks the guard findings of the named rule codes, errors first', () => {
+  const guard = { errors: ['b1[1]: [C12] quay mặt', 'b2[1]: [E8] thiếu chữ'], warnings: ['b3[1]: [C13] vật bay "fx1" rơi hụt', 'b4[1]: [C11] đứng sát', 'b5[1]: [C130] khác mã'] };
+  assert.deepEqual(ruleFindings(guard, ['C13']), ['⚠ b3[1]: [C13] vật bay "fx1" rơi hụt']);
+  assert.deepEqual(ruleFindings(guard, ['[C12]', ' C11 ']), ['✗ b1[1]: [C12] quay mặt', '⚠ b4[1]: [C11] đứng sát']);
+  assert.deepEqual(ruleFindings(guard, []), []);
+  assert.deepEqual(ruleFindings({ errors: undefined, warnings: undefined }, ['C13']), [], 'a failed case has no guard');
 });
 
 test('fingerprint carries the code hash and gateway host only', () => {

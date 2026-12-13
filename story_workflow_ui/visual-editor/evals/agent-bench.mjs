@@ -363,7 +363,7 @@ export async function runBenchCase(benchCase, { provider, budget, maxAttempts = 
     return {
       id: benchCase.id, kind: benchCase.kind, gold: benchCase.gold, ...scores,
       resourceRecall: resourceScores.resourceRecall, offStoryProps: offStoryProps({ direction: expanded, resources }), resourceProposals: resourceProposals(resources ?? []),
-      attempts: steps.length, firstGuardErrors: firstErrors, finalGuardErrors: guard.errors.length, guardErrors: guard.errors.slice(0, 12), steps,
+      attempts: steps.length, firstGuardErrors: firstErrors, finalGuardErrors: guard.errors.length, guardErrors: guard.errors.slice(0, 12), guardWarnings: guard.warnings, steps,
       tokens: { input: calls.reduce((s, c) => s + c.inputTokens, 0), output: calls.reduce((s, c) => s + c.outputTokens, 0) },
       costUsd: +calls.reduce((s, c) => s + c.costUsd, 0).toFixed(6), durationMs: Date.now() - t0,
       inputsHash, direction: readJson(dirFile, null), trace,
@@ -427,9 +427,18 @@ export function checkPaidRun({ providerName, flags, cases, env = process.env }) 
   return { ok: problems.length === 0, problems, baseUrl, host, keyVar, maxCost };
 }
 
+/** `--show=C13,C11`: the guard findings that carry one of these rule codes, marked ✗ (error) / ⚠ (warning). */
+export function ruleFindings({ errors = [], warnings = [] } = {}, codes = []) {
+  const tags = codes.map(c => `[${String(c).trim().replace(/^\[|\]$/g, '')}]`).filter(t => t !== '[]');
+  if (!tags.length) return [];
+  const hit = m => tags.some(t => String(m).includes(t));
+  return [...errors.filter(hit).map(m => `✗ ${m}`), ...warnings.filter(hit).map(m => `⚠ ${m}`)];
+}
+const showCodes = flags => String(flags.show ?? '').split(',').map(x => x.trim()).filter(Boolean);
+
 /** Re-check a result file sent back by another IDE: same code, and the recorded final direction re-guards and
- *  re-scores to the same numbers here (no model call). */
-export async function verifyResult(file, { sourceRoot, log = console.log } = {}) {
+ *  re-scores to the same numbers here (no model call). `show` prints today's guard findings for those rule codes. */
+export async function verifyResult(file, { sourceRoot, log = console.log, show = [] } = {}) {
   const report = readJson(file);
   const issues = [];
   if (report?.mode !== 'agent-bench') fail(`${file} không phải kết quả agent-bench`);
@@ -453,6 +462,10 @@ export async function verifyResult(file, { sourceRoot, log = console.log } = {})
       if (v !== r[k]) issues.push(`${r.id}: ${k} ghi ${r[k]} nhưng chấm lại ra ${v}`);
     }
     log(`- ${r.id}: chấm lại guard ${again.finalGuardErrors} lỗi · hành động ${pct(again.actionCoverage)} · thoại ${pct(again.speechCoverage)}`);
+    if (show.length) {
+      const lines = ruleFindings({ errors: again.guardErrors, warnings: again.guardWarnings }, show);
+      log(lines.length ? lines.map(l => `    ${l}`).join('\n') : `    (không có ${show.join(', ')})`);
+    }
   }
   log(issues.length ? `✗ ${issues.length} điểm không khớp:\n${issues.map(i => '  - ' + i).join('\n')}` : '✓ Kết quả khớp: cùng mã bộ đo, chấm lại ra đúng số đã ghi.');
   if (issues.length) process.exitCode = 1;
@@ -472,7 +485,8 @@ Gọi API (một cảnh mỗi lần, trần mặc định ${PAID_DEFAULT_MAX_COS
   node visual-editor/evals/agent-bench.mjs --cases=ep09-S06 --provider=anthropic --model=<id> --real-api [--max-cost=0.2]
 
 Kiểm lại kết quả nhận được:
-  node visual-editor/evals/agent-bench.mjs --verify=<file .json>
+  node visual-editor/evals/agent-bench.mjs --verify=<file .json> [--show=C13]
+  --show=C13,C11                                                   in thêm phát hiện của guard hôm nay mang các mã luật này
 
 Quy tắc cho agent chạy hộ:
   1. Chạy --preflight trước. Không đạt thì dừng và báo nguyên văn, không tự sửa cấu hình.
@@ -556,7 +570,7 @@ export { openPsdArchive as openArchive } from '../pipeline/resource-resolver.mjs
 
 export async function main({ flags }, { log = console.log, provider = null } = {}) {
   if (flags.help || flags.h) { log(HELP); return { help: true }; }
-  if (flags.verify) return verifyResult(resolve(String(flags.verify)), { log });
+  if (flags.verify) return verifyResult(resolve(String(flags.verify)), { log, show: showCodes(flags) });
   const archive = flags['no-archive'] ? null : await openPsdArchive();
   const providerName = String(flags.provider ?? 'replay').toLowerCase();
   const wantedCases = flags.cases ? String(flags.cases).split(',').map(x => x.trim()) : null;
@@ -609,6 +623,10 @@ export async function main({ flags }, { log = console.log, provider = null } = {
   const comparison = compareBench(report, baseline);
   const out = flags.out ? resolve(String(flags.out)) : join(BENCH_OUT_DIR, `${report.generatedAt.replace(/[:.]/g, '-')}-${String(report.model ?? report.provider).replace(/[^a-z0-9.-]+/gi, '_')}${wantedCases ? '-' + cases.map(c => c.id).join('_') : ''}.json`);
   writeJson(out, { ...report, comparison });
+  if (showCodes(flags).length) for (const r of report.results) {
+    const lines = ruleFindings({ errors: r.guardErrors, warnings: r.guardWarnings }, showCodes(flags));
+    log(`${r.id} · ${showCodes(flags).join(', ')}:${lines.length ? '\n' + lines.map(l => `  ${l}`).join('\n') : ' không có'}`);
+  }
   const md = formatBench(report, comparison);
   writeText(out.replace(/\.json$/, '.md'), md);
   if (providerName === 'files') for (const r of report.results) {
