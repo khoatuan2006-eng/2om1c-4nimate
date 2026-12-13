@@ -5,7 +5,7 @@
 //   • Reviewer: a small, fully closed schema (every key required) that OpenAI can enforce in strict mode.
 // A schema is a decoding aid, not a replacement for validatePlanAll / Auto-Guard / visual QA: those still run.
 import { rules, terms } from '../ontology/index.mjs';
-import { RECIPE_NAMES, EMOTIONS } from '../pipeline/shot-recipes.mjs';
+import { RECIPE_NAMES, EMOTIONS, THROW_RESULTS } from '../pipeline/shot-recipes.mjs';
 import { ACT_FIELDS } from '../pipeline/direction-dsl.mjs';
 import { ANCHOR_POINTS } from '../pose-anchors.mjs';
 import { ATTACH_KEYS, ATTACH_PIVOTS, PROP_ANCHOR_POINTS } from '../scene-compiler/attachment.mjs';
@@ -169,7 +169,7 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) 
   }, ['_intent']);
   const beatKeys = ['ref', '_intent', '_quote', '_durationSec', '_speechNote', 'recipe', 'with', 'poses', 'ratios', 'cutAtWords', ...BEAT_KEYS.filter(k => !FORBIDDEN_BEAT_KEYS.has(k))];
   const aliasStr = aliases.length ? str(aliases) : { type: 'string' };
-  const recipeWith = { type: 'object', properties: { speaker: aliasStr, listener: aliasStr, reactor: aliasStr, who: aliasStr, caster: aliasStr, victim: aliasStr, attacker: aliasStr, target: aliasStr, exit: side, emotion: str(EMOTIONS), staging: str(['depth']), others: { type: 'array', items: aliasStr }, table: { type: 'string' }, speech: { type: 'boolean' }, lines: { type: 'array', items: aliasStr } } };
+  const recipeWith = { type: 'object', properties: { speaker: aliasStr, listener: aliasStr, reactor: aliasStr, who: aliasStr, caster: aliasStr, victim: aliasStr, attacker: aliasStr, target: aliasStr, thrower: aliasStr, defender: aliasStr, prop: { type: 'string' }, propB: { type: 'string' }, result: str(THROW_RESULTS), size: { type: 'number' }, exit: side, emotion: str(EMOTIONS), staging: str(['depth']), others: { type: 'array', items: aliasStr }, table: { type: 'string' }, speech: { type: 'boolean' }, lines: { type: 'array', items: aliasStr } } };
   const beat = closed(beatKeys, { ...visual, ref: str(beatIds), cuts: { type: 'array', minItems: 1, items: cut }, recipe: str(RECIPE_NAMES), with: recipeWith, poses: OBJ, ratios: { type: 'array', items: { type: 'number' } }, cutAtWords: { type: 'array', items: { type: 'string' } } }, ['ref']);
 
   return {

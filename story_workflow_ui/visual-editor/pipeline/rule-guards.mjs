@@ -148,7 +148,7 @@ export function ontologyRuleChecks(plan, flat) {
   return { errors, warnings };
 }
 
-export function ruleChecks(plan, flat, groundY = 960, { seriesBible, locationNameOf, stageIR = null } = {}) {
+export function ruleChecks(plan, flat, groundY = 960, { seriesBible, locationNameOf, stageIR = null, actions = null } = {}) {
   const errors = [], warnings = [];
   const forbiddenSfx = new Set((seriesBible?.forbiddenSfx ?? []).map(s => String(s).trim()).filter(Boolean));
   const forbiddenNotes = seriesBible?.forbiddenSfxNotes ?? {};
@@ -284,7 +284,8 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible, locationNam
   }
   const extra = ontologyRuleChecks(plan, flat);
   errors.push(...extra.errors); warnings.push(...extra.warnings);
-  for (const msg of projectileChecks(plan, flat, groundY)) (ruleSeverity('C13') === 'error' ? errors : warnings).push(msg);
+  for (const msg of projectileChecks(plan, flat, groundY, { intentOf: id => actions?.[id] ?? null })) (ruleSeverity('C13') === 'error' ? errors : warnings).push(msg);
+  for (const msg of actionPlanChecks(plan, flat, actions ?? {})) (ruleSeverity('C14') === 'error' ? errors : warnings).push(msg);
   { const fb = fxBudgetChecks(plan, flat, undefined, { locationNameOf }); errors.push(...fb.errors); warnings.push(...fb.warnings); }
   warnings.push(...cameraGrammarChecks(plan, flat));
   return { errors, warnings };
@@ -296,6 +297,8 @@ export { CAMERA_JUMP_PX, CAMERA_DRIFT_SAME_SHOT_PX };
 export const PROJECTILE_BODY_HALF_RATIO = 0.16;
 /** How far the impact point may land from the target's centre and still read as a hit. */
 export const PROJECTILE_LAND_TOLERANCE_PX = 220;
+/** With a planned hit (storyboard action), the impact may stop at most this far in front of the target's body edge. */
+export const PROJECTILE_SHORT_SLACK_PX = 20;
 /** Impact points this far inside the frame edge count as on screen (beyond it the target may be off screen). */
 const FRAME_MARGIN_PX = 60;
 const THROWN = new Set(['throw-right', 'throw-left', 'arc']);
@@ -352,9 +355,14 @@ export function projectileFlight(p) {
  * projectile's depth plane count (a far-off bystander is not in the line of fire). Positions follow the stage like
  * the compiler: slots, "keep", persistStage cast, figure height per shot and depth, actor moves.
  */
-export function projectileChecks(plan, flat, groundY = DEFAULT_STAGE.groundY, { landTolerance = PROJECTILE_LAND_TOLERANCE_PX } = {}) {
-  const out = [], slots = DEFAULT_STAGE.slots, stages = new Map();
-  for (const { beat, cut, label } of flat) {
+/**
+ * Walk the cuts with the stage as the compiler sees it: for each cut, who is present (listed, or carried by
+ * persistStage), where they start and end (slots, "keep", numbers, paths, actor motions) and their figure height.
+ */
+export function walkStage(plan, flat, visit) {
+  const slots = DEFAULT_STAGE.slots, stages = new Map();
+  for (const item of flat) {
+    const { beat, cut } = item;
     const loc = locOf(cut, beat, plan);
     if (!stages.has(loc)) stages.set(loc, new Map());
     const stage = stages.get(loc);
@@ -373,7 +381,19 @@ export function projectileChecks(plan, flat, groundY = DEFAULT_STAGE.groundY, { 
       if (!cut.solo) stage.set(a.who, { who: a.who, actor: a, depth: a.depth ?? 'near', x: endX });
     }
     for (const w of [].concat(cut.leave ?? [])) stage.delete(w);
-    if (!present.size) continue;
+    visit({ ...item, present });
+  }
+}
+
+export function projectileChecks(plan, flat, groundY = DEFAULT_STAGE.groundY, { landTolerance = PROJECTILE_LAND_TOLERANCE_PX, intentOf = () => null } = {}) {
+  const out = [];
+  walkStage(plan, flat, ({ beat, cut, label, present }) => {
+    if (!present.size) return;
+    const intent = intentOf(beat.id);
+    // the story says it misses (dodge, deflect, thrown short): the landing is not judged against the target
+    const plannedMiss = intent && ['miss', 'blocked'].includes(intent.result ?? (intent.kind === 'dodge' ? 'miss' : null));
+    // the story says it hits: landing in front of the target's body reads as a miss, so falling short is judged tightly
+    const plannedHit = intent && ['projectile', 'jutsu'].includes(intent.kind) && (intent.result ?? 'hit') === 'hit';
     const flights = (cut.props ?? []).map(p => ({ p, fl: projectileFlight(p) })).filter(f => f.fl);
     // a head-on clash: two projectiles flying at each other whose impact points meet or cross
     const clash = new Set();
@@ -381,6 +401,12 @@ export function projectileChecks(plan, flat, groundY = DEFAULT_STAGE.groundY, { 
       if (f === g || f.fl.dir === g.fl.dir) continue;
       const [r, l] = f.fl.dir > 0 ? [f.fl, g.fl] : [g.fl, f.fl];
       if (r.startX < l.startX && r.impactX >= l.impactX - landTolerance) { clash.add(f); clash.add(g); }
+    }
+    const pair = flights.filter(f => clash.has(f));
+    if (pair.length === 2) {
+      const [r, l] = pair[0].fl.dir > 0 ? pair : [pair[1], pair[0]];
+      const room = l.fl.startX - r.fl.startX, need = ((r.p.height ?? 0) + (l.p.height ?? 0)) / 2;
+      if (room < need) out.push(`${label}: [C13] hai chiêu đối nhau rời tay đã chạm nhau (hai điểm xuất phát cách ${Math.round(room)}px, hai vật cỡ ~${Math.round(need)}px) — đặt hai người xa nhau hơn để hai luồng kịp bay`);
     }
     for (const f of flights) {
       const { p, fl } = f;
@@ -408,29 +434,108 @@ export function projectileChecks(plan, flat, groundY = DEFAULT_STAGE.groundY, { 
         const facing = fa.look === 'left' ? -1 : fa.look === 'right' ? 1 : mark ? Math.sign(mark.startX - thrower.startX) : 0;
         if (facing && facing !== fl.dir) out.push(`${label}: [C13] ${thrower.who} ném "${name}" về phía ${fl.dir > 0 ? 'phải' : 'trái'} nhưng đang quay mặt sang ${facing > 0 ? 'phải' : 'trái'}${fa.faceTo ? ` (faceTo ${fa.faceTo})` : ''} — cho người ném quay về hướng bay (look/faceTo theo đối thủ)`);
       }
-      if (clash.has(f)) continue;
+      // 3. what the story lets fly past (a miss, a blocked or dodged throw, a clash) must still not cut through a body:
+      //    a standing body between the hand and where the object ends, the object below its head top, reads as a hit
+      if (clash.has(f) || plannedMiss) {
+        const along = x => (x - fl.startX) * fl.dir, endAt = along(fl.impactX);
+        const meet = clash.has(f) ? Math.round((fl.startX + (flights.find(g => g !== f && clash.has(g))?.fl.startX ?? fl.impactX)) / 2) : null;
+        const stopAt = meet !== null ? along(meet) : endAt;
+        const exempt = new Set([thrower?.who, ...(clash.has(f) ? [] : intent?.kind === 'dodge' ? [intent.by] : intent?.result === 'blocked' ? [intent.target] : [])]);
+        for (const a of cast) {
+          if (exempt.has(a.who) || a.moving) continue;
+          const half = bodyHalf(a.h), d = along(a.startX);
+          if (d + half <= 0 || d - half >= stopAt) continue;
+          const y = fl.yAt?.(Math.min(Math.max(a.startX, Math.min(fl.startX, fl.impactX)), Math.max(fl.startX, fl.impactX)));
+          if (Number.isFinite(y) && y < groundY - a.h) continue; // prop y is its bottom edge: clear when the bottom passes above the head
+          out.push(clash.has(f)
+            ? `${label}: [C13] hai chiêu đối nhau nổ ngay trên người ${a.who} (x=${Math.round(a.startX)}, điểm gặp ≈ ${meet}) — dời ${a.who} ra khỏi giữa hai người, hoặc ra lớp sâu khác`
+            : `${label}: [C13] vật bay "${name}" xuyên qua người ${a.who} (x=${Math.round(a.startX)}) dù truyện là ${intent?.kind === 'dodge' ? 'né' : intent?.result === 'blocked' ? 'đỡ' : 'trượt'} — cho vật vòng qua đầu (arcHeight), dời ${a.who} ra, hoặc đổi lớp sâu`);
+          break;
+        }
+        continue;
+      }
       const others = cast.filter(a => a !== thrower);
-      if (!others.length) continue;
+      // the storyboard names who should be hit: judge against that person (on any depth plane), and flag a body in between
+      const want = plannedHit && intent.target && intent.target !== thrower?.who ? present.get(intent.target) : null;
+      if (!others.length && !want) continue;
       const along = x => (x - fl.startX) * fl.dir;
-      const passesOver = a => { const y = fl.yAt?.(a.startX); return Number.isFinite(y) && y < groundY - a.h && Math.abs(fl.impactX - a.startX) > landTolerance; };
+      const passesOver = a => { const y = fl.yAt?.(a.startX); return Number.isFinite(y) && y < groundY - a.h && Math.abs(fl.impactX - a.startX) > (want ? bodyHalf(a.h) : landTolerance); };
       const ahead = others.filter(a => (along(a.startX) > 0 || along(a.endX) > 0) && !passesOver(a))
         .sort((a, b) => Math.min(...[a.startX, a.endX].map(along).filter(v => v > 0)) - Math.min(...[b.startX, b.endX].map(along).filter(v => v > 0)));
-      if (!ahead.length) {
+      if (want && ahead[0] && ahead[0] !== want && ahead[0].depth === want.depth && along(ahead[0].endX) < along(want.endX)) {
+        out.push(`${label}: [C13] vật bay "${name}" trúng nhầm ${ahead[0].who} (x=${Math.round(ahead[0].endX)}) đứng chắn trước ${want.who} (x=${Math.round(want.endX)}) — cho vật vòng qua đầu (arcHeight), dời người chắn ra, hoặc đổi lớp sâu`);
+        continue;
+      }
+      if (!ahead.length && !want) {
         const onScreen = fl.impactX > FRAME_MARGIN_PX && fl.impactX < 1920 - FRAME_MARGIN_PX;
         if (thrower && onScreen) out.push(`${label}: [C13] vật bay "${name}" của ${thrower.who} rơi vào khoảng trống ở x=${Math.round(fl.impactX)} trong khung, còn ${others.map(a => `${a.who} x=${Math.round(a.endX)}`).join(', ')} ở phía sau lưng người ném — đổi hướng ném về phía đối thủ, hoặc cho vật bay ra khỏi khung nếu đích ở ngoài hình`);
         continue;
       }
-      const target = ahead[0];
+      const target = want ?? ahead[0];
       const spots = target.moving ? [target.startX, target.endX] : [target.endX];
       const miss = spots.map(x => Math.round(along(fl.impactX) - along(x))).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
       const aimX = Math.round(spots.at(-1));
-      if (Math.abs(miss) > landTolerance) {
+      if (Math.abs(miss) > landTolerance || (plannedHit && miss < -(bodyHalf(target.h) + PROJECTILE_SHORT_SLACK_PX))) {
         const dist = Math.round(Math.abs(aimX - fl.startX));
         const how = miss < 0 ? `rơi hụt trước ${target.who} ~${-miss}px` : `bay xuyên qua ${target.who} thêm ~${miss}px`;
         out.push(`${label}: [C13] vật bay "${name}" ${how} (điểm chạm x=${Math.round(fl.impactX)}, ${target.who} ở x=${spots.map(Math.round).join('→')}) — đặt "distance": ${dist} hoặc "toX": ${aimX} để trúng đối thủ; nếu truyện là né/ném trượt thì bỏ qua`);
       } else if (Number.isFinite(fl.impactY) && fl.impactY < groundY - target.h - 20) {
         out.push(`${label}: [C13] vật bay "${name}" bay qua đầu ${target.who} (điểm chạm y=${Math.round(fl.impactY)}, đỉnh đầu ~${groundY - target.h}) — hạ "toY"/"y" xuống ngang thân (≈ ${Math.round(groundY - target.h * 0.45)}) nếu muốn trúng`);
       }
+    }
+  });
+  return out;
+}
+
+const EFFECT_KEYS = ['signatureFx', 'clips', 'lottieFx', 'slashWave', 'lightning', 'impact', 'impactFrame', 'portalGlow', 'swarm'];
+const CONSEQUENCE_KEYS = ['impact', 'impactFrame', 'cameraShake', 'hitstop', 'shake', 'popText', 'sfxText'];
+const isRecoil = a => { const t = typeof a?.motion === 'string' ? a.motion : a?.motion?.type; return t === 'recoil' || t === 'tremble' || t === 'jump-shock' || ['shock', 'anger'].includes(a?.emote); };
+
+/**
+ * [C14] An action beat of the storyboard's action plan ({kind, by, target, against, result}) is staged as planned:
+ * the one who acts and the one acted on are on screen, a projectile flies from the thrower toward the target, a jutsu
+ * shows an effect, a clash shows two attacks meeting with both sides on screen, a dodge moves the one dodging, a melee
+ * closes the distance, and a hit shows its consequence (impact, flash, shake or a recoil).
+ */
+export function actionPlanChecks(plan, flat, actions = {}) {
+  const out = [];
+  if (!actions || !Object.keys(actions).length) return out;
+  const byBeat = new Map();
+  walkStage(plan, flat, item => { if (actions[item.beat.id]) (byBeat.get(item.beat.id) ?? byBeat.set(item.beat.id, []).get(item.beat.id)).push(item); });
+  for (const [ref, a] of Object.entries(actions)) {
+    const items = byBeat.get(ref);
+    if (!items?.length || !a?.kind) continue;
+    const where = `beat ${ref}: [C14] kế hoạch "${a.kind}" (${a.by}${a.target ? ` → ${a.target}` : ''}${a.against ? ` ⚔ ${a.against}` : ''})`;
+    const seen = who => items.some(it => it.present.has(who));
+    const result = a.result ?? (a.kind === 'clash' ? 'clash' : a.kind === 'dodge' ? 'miss' : 'hit');
+    const missing = [a.by, a.target, a.against].filter(w => w && !seen(w));
+    if (missing.length) { out.push(`${where}: ${missing.join(', ')} không có mặt trong cut nào của beat — đưa vào actors (hoặc giữ trên sân khấu bằng persistStage) để khán giả thấy ai đánh ai`); continue; }
+    const flightsOf = it => (it.cut.props ?? []).map(p => projectileFlight(p)).filter(Boolean);
+    const posOf = (it, who) => it.present.get(who)?.startX;
+    if (a.kind === 'projectile' || a.kind === 'dodge' || (a.kind === 'jutsu' && a.target)) {
+      const [thrower, target] = a.kind === 'dodge' ? [a.target, a.by] : [a.by, a.target];
+      const flying = items.filter(it => flightsOf(it).length);
+      if (!flying.length && a.kind !== 'jutsu') out.push(`${where}: không có vật bay nào (props có motion throw-*/arc hoặc path) — dùng recipe projectile_throw hoặc thêm vật bay từ ${thrower} tới ${target}`);
+      for (const it of flying) {
+        const xt = posOf(it, thrower), xg = posOf(it, target);
+        if (!Number.isFinite(xt) || !Number.isFinite(xg) || xt === xg) continue;
+        if (flightsOf(it).every(fl => fl.dir !== Math.sign(xg - xt))) out.push(`${it.label}: [C14] vật bay đi ngược hướng: ${thrower} (x=${Math.round(xt)}) nhắm ${target} (x=${Math.round(xg)}) nhưng vật bay về phía ${Math.sign(xg - xt) > 0 ? 'trái' : 'phải'}`);
+      }
+      if (a.kind === 'dodge' && !items.some(it => it.present.get(a.by)?.moving)) out.push(`${where}: ${a.by} đứng yên suốt beat — né phải có di chuyển (dash-*/leap-out-*/path), vd recipe projectile_throw với result "dodge"`);
+    }
+    if (a.kind === 'jutsu' && !items.some(it => (it.cut.props ?? []).length || EFFECT_KEYS.some(k => it.cut[k]))) out.push(`${where}: không có hiệu ứng chiêu nào (props hiệu ứng, signatureFx, clips, lottieFx, slashWave, lightning, impact) — dùng recipe jutsu_cast`);
+    if (a.kind === 'clash') {
+      const together = items.filter(it => it.present.has(a.by) && it.present.has(a.against));
+      const meet = together.some(it => { const f = flightsOf(it); return f.some(x => f.some(y => x.dir !== y.dir)) || ((it.present.get(a.by).moving || it.present.get(a.against).moving) && CONSEQUENCE_KEYS.some(k => it.cut[k])); });
+      if (!together.length) out.push(`${where}: ${a.by} và ${a.against} không cùng khung trong cut nào — hai bên đối chiêu phải cùng thấy được (recipe jutsu_clash)`);
+      else if (!meet) out.push(`${where}: không thấy hai đòn gặp nhau (hai vật bay ngược chiều, hoặc lao vào nhau kèm impact) — dùng recipe jutsu_clash`);
+    }
+    if (a.kind === 'melee') {
+      const closes = items.some(it => { const b = it.present.get(a.by), t = it.present.get(a.target); return b && t && b.moving && Math.abs(b.endX - t.startX) < Math.abs(b.startX - t.startX); });
+      if (!closes && !items.some(it => CONSEQUENCE_KEYS.some(k => it.cut[k]))) out.push(`${where}: ${a.by} không lao vào ${a.target} và không có va chạm — thêm motion dash-*/run-* về phía mục tiêu kèm impact`);
+    }
+    if (result === 'hit' && a.target && a.kind !== 'dodge' && !items.some(it => CONSEQUENCE_KEYS.some(k => it.cut[k]) || isRecoil((it.cut.actors ?? []).find(x => x.who === a.target)))) {
+      out.push(`${where}: kế hoạch là trúng nhưng beat không có hậu quả (impact/impactFrame/cameraShake hoặc ${a.target} bật lùi/giật mình) — khán giả tắt tiếng phải thấy đòn trúng`);
     }
   }
   return out;

@@ -9,13 +9,60 @@
 //   - a bubble only when the story beat is quoted speech (E4); loud FX only in action recipes (E2)
 //   - every name used is an ontology term (camera, angle, sfx, signatureFx, emote, mood…), checked in tests.
 
-import { walkExitX } from '../scene-compiler/motions.mjs';
-import { Z } from '../scene-compiler/constants.mjs';
+import { walkExitX, motionEndX } from '../scene-compiler/motions.mjs';
+import { Z, DEFAULT_STAGE } from '../scene-compiler/constants.mjs';
 
 const QUOTE_RE = /["“”「」『』]/;
 /** Quoted sentences of a story quote, in order. */
 export const quotedLines = quote => [...String(quote ?? '').matchAll(/["“「『]([^"”」』]+)["”」』]/g)].map(m => m[1].trim()).filter(Boolean);
 export const RECIPE_KEYS = Object.freeze(['recipe', 'with', 'poses', 'ratios', 'set']);
+export const THROW_RESULTS = Object.freeze(['hit', 'miss', 'dodge', 'blocked']);
+
+// ── action geometry (C13/C14 by construction) ───────────────────────────────────────────────────────────────────
+const GROUND = DEFAULT_STAGE.groundY;
+/** Figure height the compiler gives a recipe actor: focus recipes lock the stage (750/1.15), times depth. */
+export const lockedHeight = depth => Math.round(Math.round(DEFAULT_STAGE.shots.medium / 1.15) * (DEFAULT_STAGE.depth[depth ?? 'near'] ?? 1));
+const half = h => Math.round(0.16 * h);
+const off = dir => (dir > 0 ? 2120 : -200);
+/** Shortest flight that still reads as a throw (hand to impact). */
+export const MIN_FLIGHT_PX = 80;
+/** Lowest a flying object may rise: its top stays this far inside the top edge of the frame. */
+export const SKY_MARGIN_PX = 40;
+/** Space a thrower needs to the next body in the throw direction (release point clear of both bodies). */
+export const throwGap = (hFrom, hTo) => half(hFrom) + 60 + half(hTo) + 20;
+/**
+ * One flying object from `from` (thrower/caster) at `to` (target), as a cut prop with a thrown motion (the compiler's
+ * parabola, which fits any cut length): it leaves the hand in front of the body and ends per result — hit: on the
+ * chest; blocked: on the guard in front of the chest; dodge: in the ground where the target stood (the target leaps
+ * back in the same cut); miss: over the head and out of frame (a big blast, which cannot clear a head inside the
+ * frame, falls short and bursts on the ground in front instead). Anyone of the same depth standing in between is lobbed
+ * over: the arc is raised just enough to clear their heads. Returns { prop } or { error } when no clean throw exists.
+ */
+export function throwProp({ prop, id, from, to, result = 'hit', size = 110, between = [] }) {
+  const dir = to.x >= from.x ? 1 : -1;
+  const startX = Math.round(from.x + dir * (half(from.h) + 60));
+  const y0 = Math.round(GROUND - 0.62 * from.h);
+  // a big blast cannot sail over a head inside the frame: its miss falls short and bursts on the ground in front
+  const shortMiss = result === 'miss' && size > 150;
+  const end = shortMiss ? { x: Math.round(to.x - dir * (half(to.h) + 90)), y: GROUND - 30 }
+    : result === 'miss' ? { x: off(dir), y: y0 }
+    : result === 'dodge' ? { x: Math.round(to.x), y: GROUND - 30 }
+      : { x: Math.round(to.x - dir * (result === 'blocked' ? half(to.h) + 20 : Math.round(half(to.h) / 2))), y: Math.round(GROUND - 0.5 * to.h) };
+  const dx = end.x - startX, dy = end.y - y0;
+  if (dx * dir < MIN_FLIGHT_PX) return { error: `đứng quá gần để ném: vật chỉ bay được ${Math.max(0, Math.round(dx * dir))}px (cần ≥ ${MIN_FLIGHT_PX}px)` };
+  const over = [...between, ...(result === 'miss' && !shortMiss ? [to] : [])].filter(q => (q.x - startX) * dir > 0 && (end.x - q.x) * dir > 0);
+  let arc = result === 'dodge' ? 60 : 40;
+  for (const q of over) {
+    const t = (q.x - startX) / dx;
+    arc = Math.max(arc, Math.ceil((y0 + dy * t - (GROUND - q.h - 30)) / (4 * t * (1 - t))));
+  }
+  // highest point of the parabola y0 + dy·t − 4·arc·t(1−t)
+  const tTop = Math.min(1, Math.max(0, (4 * arc - dy) / (8 * arc)));
+  const top = y0 + dy * tTop - 4 * arc * tTop * (1 - tTop) - size;
+  if (top < SKY_MARGIN_PX || arc > 500) return { error: 'đường bay phải vòng qua đầu cao quá khung', over: over.map(q => q.who).filter(Boolean) };
+  return { prop: { id: id ?? `${prop}-fly`, prop, at: startX, y: y0, height: size, enter: 'pop-in', motion: { type: dir > 0 ? 'throw-right' : 'throw-left', toX: end.x, toY: end.y, arcHeight: arc, frames: 12 } } };
+}
+
 
 const EMOTION = Object.freeze({
   calm: { camera: 'drift', mood: undefined, sfx: undefined, emote: undefined },
@@ -119,13 +166,114 @@ export const SHOT_RECIPES = Object.freeze({
     roles: ['who'], purpose: 'nhịp hài: máy đứng yên, biểu cảm toát mồ hôi, không hiệu ứng nổ',
     build: ({ all, r, speech }) => [{ shot: 'medium', camera: 'off', focus: r.who, actors: all({ [r.who]: { emote: 'sweat', motion: 'sigh' } }), speech: speech(r.who) }],
   },
+  projectile_throw: {
+    roles: ['thrower', 'target'], purpose: 'ném vật (kunai/phi tiêu/cầu lửa): người ném lấy đà quay về đối thủ, vật rời tay bay tới, cận hậu quả (trúng/đỡ/né/trượt)',
+    build: ctx => throwCuts(ctx, { from: ctx.r.thrower, sfx: ['kunai-draw', 'kunai-throw', 'kunai-hit'] }),
+    ratios: [0.3, 0.3, 0.4],
+  },
+  jutsu_cast: {
+    roles: ['caster'], purpose: 'thi triển chiêu: cận kết ấn, chiêu bùng ra (bay tới mục tiêu nếu có), cận hậu quả',
+    build: ctx => throwCuts(ctx, { from: ctx.r.caster, sfx: ['jutsu-seal', 'jutsu-cast', 'jutsu-impact'], jutsu: true }),
+    ratios: [0.35, 0.3, 0.35],
+  },
+  jutsu_clash: {
+    roles: ['attacker', 'defender'], purpose: 'hai chiêu đối đầu: hai người tung chiêu, hai luồng gặp nhau giữa khung, nổ, cả hai bật lùi',
+    build: ({ all, r, x, h, speech, cast, depth }) => {
+      const xa = x(r.attacker), xd = x(r.defender), dir = xd >= xa ? 1 : -1, sa = dir > 0 ? 'right' : 'left', sd = dir > 0 ? 'left' : 'right';
+      const mid = Math.round((xa + xd) / 2), hit = Math.round(GROUND - 0.55 * Math.min(h(r.attacker), h(r.defender)));
+      const clashGap = half(h(r.attacker)) + half(h(r.defender)) + 120 + (r.size ?? 260);
+      if (Math.abs(xd - xa) < clashGap) throw new RecipeRefusal(`${r.attacker} và ${r.defender} đứng quá gần để hai chiêu bay vào nhau (cách ${Math.round(Math.abs(xd - xa))}px, cần ≥ ${clashGap}px) — đặt hai người xa nhau hơn hoặc dùng đòn cận chiến`);
+      const plane = depth?.(r.attacker) ?? 'near';
+      const lo = Math.min(xa, xd) + half(h(dir > 0 ? r.attacker : r.defender)) + 40, hi = Math.max(xa, xd) - half(h(dir > 0 ? r.defender : r.attacker)) - 40;
+      const inWay = cast.filter(w => w !== r.attacker && w !== r.defender && (depth?.(w) ?? 'near') === plane && x(w) + half(h(w)) > lo && x(w) - half(h(w)) < hi);
+      if (inWay.length) throw new RecipeRefusal(`${inWay.join(', ')} đứng giữa ${r.attacker} và ${r.defender}, hai chiêu sẽ nổ trúng người đó — dời ${inWay.join(', ')} ra ngoài hoặc ra lớp sâu khác (staging depth)`);
+      const ta = throwProp({ prop: r.prop, id: `${r.prop}-a`, from: { x: xa, h: h(r.attacker) }, to: { x: mid + dir * 30, h: h(r.attacker) }, size: r.size ?? 260 });
+      const td = throwProp({ prop: r.propB, id: `${r.propB}-d`, from: { x: xd, h: h(r.defender) }, to: { x: mid - dir * 30, h: h(r.defender) }, size: r.size ?? 260 });
+      if (ta.error || td.error) throw new RecipeRefusal(`${r.attacker} và ${r.defender} đứng quá gần để hai chiêu bay vào nhau (${ta.error ?? td.error}) — đặt hai người xa nhau hơn hoặc dùng đòn cận chiến`);
+      const a = ta.prop, d = td.prop;
+      return [
+        { shot: 'medium', camera: 'push-in', mood: 'danger', actors: all({ [r.attacker]: { look: sa }, [r.defender]: { look: sd } }), speech: speech(r.attacker), sfx: 'jutsu-seal' },
+        { shot: 'wide', camera: 'handheld', lines: 'speed', actors: all({ [r.attacker]: { look: sa }, [r.defender]: { look: sd } }), props: [a, d], impact: { at: 12, x: mid, y: hit, color: 'white' }, impactFrame: { at: 12, frames: 2, style: 'invert' }, cameraShake: { at: 12, frames: 14, intensity: 10 }, sfx: 'weapon-clash' },
+        { shot: 'wide', camera: 'pull-out', actors: all({ [r.attacker]: { look: sa, motion: knockback(xa, -dir) }, [r.defender]: { look: sd, motion: knockback(xd, dir) } }), particles: 'smoke', sfx: 'jutsu-impact' },
+      ];
+    },
+    ratios: [0.3, 0.4, 0.3],
+  },
 });
 export const RECIPE_NAMES = Object.freeze(Object.keys(SHOT_RECIPES));
+
+/** A recipe that cannot be staged cleanly says why (it becomes an expansion error the director can act on). */
+class RecipeRefusal extends Error {}
+/** Knocked back AWAY from the blow (the compiler's "recoil" always moves away from frame centre): a short slide,
+ *  or a tremble when the edge of the frame is too close. */
+const knockback = (x, away) => {
+  const room = away > 0 ? 1800 - x : x - 120;
+  if (room < 60) return 'tremble';
+  if (Math.sign(motionEndX(x, 'recoil', false, 30) - x) === away) return 'recoil';
+  return { type: away > 0 ? 'dash-right' : 'dash-left', distance: Math.min(110, Math.round(room)), frames: 8 };
+};
+
+/** Wind-up, flight, consequence: shared by projectile_throw and jutsu_cast (a cast with no target bursts in place). */
+function throwCuts({ all, r, x, h, speech, cast, depth }, { from, sfx: [sfxUp, sfxFly, sfxHit], jutsu = false }) {
+  const target = r.target, result = r.result ?? 'hit';
+  const xf0 = x(from), hf = h(from);
+  if (!target) {
+    const side = xf0 <= 960 ? 'right' : 'left', dir = side === 'right' ? 1 : -1;
+    const burst = r.prop ? [{ id: `${r.prop}-burst`, prop: r.prop, at: Math.round(xf0 + dir * (half(hf) + 60 + (r.size ?? 260) / 2)), y: GROUND - 40, height: r.size ?? 260, enter: 'pop-in' }] : undefined;
+    return [
+      { shot: 'close', camera: 'push-snap', mood: 'danger', focus: from, actors: all({ [from]: { look: side } }), speech: speech(from), sfx: sfxUp },
+      { shot: 'medium', camera: 'zoom-punch', focus: from, actors: all({ [from]: { look: side } }), props: burst, impactFrame: { at: 3, frames: 2, style: 'crimson' }, cameraShake: { at: 3, frames: 12, intensity: 8 }, sfx: sfxFly },
+    ];
+  }
+  const xt0 = x(target), dir = xt0 >= xf0 ? 1 : -1, side = dir > 0 ? 'right' : 'left', back = dir > 0 ? 'left' : 'right';
+  // wind-up: a step toward the target only when that is toward the middle of the frame (step-in walks to centre)
+  const step = Math.sign(960 - xf0) === dir && Math.abs(xt0 - xf0) > 520;
+  const xf = step ? motionEndX(xf0, 'step-in', side === 'left', 30) : xf0;
+  const plane = depth?.(from) ?? 'near';
+  const others = cast.filter(w => w !== from && w !== target && (depth?.(w) ?? 'near') === plane).map(w => ({ who: w, x: x(w), h: h(w) }));
+  const ht = h(target);
+  if (Math.abs(xt0 - xf) < throwGap(hf, ht)) throw new RecipeRefusal(`${from} và ${target} đứng quá gần để ném (cách ${Math.round(Math.abs(xt0 - xf))}px, cần ≥ ${throwGap(hf, ht)}px) — lùi một người ra, hoặc dùng đòn cận chiến (action_substitute)`);
+  const startX = xf + dir * (half(hf) + 60);
+  const blocker = others.find(o => Math.abs(o.x - startX) < half(o.h) + 20);
+  if (blocker) throw new RecipeRefusal(`${blocker.who} đứng sát trước ${from} (x=${Math.round(blocker.x)}), che chỗ vật rời tay — dời ${blocker.who} ra hoặc cho ${from} ném từ chỗ khác`);
+  const thrown = throwProp({ prop: r.prop, from: { x: xf, h: hf }, to: { x: xt0, h: ht, who: target }, result, size: r.size ?? (jutsu ? 240 : 110), between: others });
+  if (thrown.error && !thrown.over) throw new RecipeRefusal(`${from} và ${target} ${thrown.error} — lùi một người ra, hoặc dùng đòn cận chiến (action_substitute)`);
+  if (thrown.error) throw new RecipeRefusal(`${r.prop}: ${thrown.error} (${thrown.over.join(', ') || target} chắn đường) — đổi chỗ đứng, dùng staging depth, hoặc result "dodge"`);
+  const flying = thrown.prop;
+  const lookAt = { [from]: { look: side }, [target]: { look: back } };
+  // a dodge leaps back away from the throw, as far as the frame allows (else forward, past the throw)
+  const room = dir > 0 ? 1800 - xt0 : xt0 - 120;
+  const dodgeDir = room >= 120 ? dir : -dir, dodgeDist = room >= 120 ? Math.min(240, Math.round(room)) : 240;
+  const dodgeMove = result === 'dodge' ? { motion: { type: dodgeDir > 0 ? 'dash-right' : 'dash-left', distance: dodgeDist, at: 4 } } : {};
+  const xt = result === 'dodge' ? xt0 + dodgeDir * dodgeDist : xt0;
+  const after = {
+    hit: { actors: all({ ...lookAt, [target]: { look: back, motion: knockback(xt0, dir), emote: 'shock' } }), impact: { at: 2, x: Math.round(xt), y: Math.round(GROUND - 0.5 * ht), color: 'white' }, impactFrame: { at: 2, frames: 2, style: 'invert' }, cameraShake: { at: 2, frames: 12, intensity: 8 }, sfx: sfxHit },
+    blocked: { actors: all(lookAt), impact: { at: 2, x: Math.round(xt - dir * half(ht)), y: Math.round(GROUND - 0.55 * ht), color: 'white' }, sfx: 'weapon-clash' },
+    dodge: { actors: all({ ...lookAt, [target]: { look: back, emote: 'sweat' } }), props: [{ id: `${r.prop}-stuck`, prop: r.prop, at: Math.round(xt0), y: GROUND - 10, height: r.size ?? (jutsu ? 240 : 110) }], sfx: 'body-thud' },
+    miss: flying.motion.toY >= GROUND - 30
+      ? { actors: all({ ...lookAt, [target]: { look: back, emote: 'shock' } }), impact: { at: 2, x: flying.motion.toX, y: GROUND - 30, color: 'white' }, particles: 'smoke', sfx: 'jutsu-impact' }
+      : { actors: all({ ...lookAt, [target]: { look: back, emote: 'sweat' } }), sfx: 'whoosh' },
+  }[result];
+  return [
+    { shot: jutsu ? 'close' : 'medium', camera: 'push-in', mood: jutsu ? 'danger' : 'tension', focus: from, actors: all({ ...lookAt, ...(step ? { [from]: { look: side, motion: 'step-in' } } : {}) }), speech: speech(from), sfx: sfxUp },
+    { shot: 'wide', camera: side === 'right' ? 'whip-right' : 'whip-left', lines: 'speed', actors: all({ ...lookAt, [target]: { look: back, ...dodgeMove } }), props: [flying], sfx: sfxFly },
+    { shot: 'close', camera: result === 'hit' ? 'zoom-punch' : 'off', focus: target, ...after },
+  ];
+}
 
 const SLOTS = ['left', 'right', 'center', 'far-left', 'far-right', 'center-left', 'center-right'];
 
 /** Expand every `recipe` beat of a direction into plain cuts. Returns { direction, expanded, errors }. */
-export function expandRecipes(direction, { castingLock = null, storyBeats = null, prevState = null, staged = false } = {}) {
+export function expandRecipes(direction, options = {}) {
+  // throw geometry is laid out for the figure height the compiler will draw: the locked-stage height when the plan is
+  // (or the expansion makes it) lockedStage, else the wide-shot height of the flight cut. A plan that only becomes
+  // locked during expansion (a recipe used focus) is laid out again with the locked height.
+  const assumed = direction?.lockedStage === true;
+  const first = expandOnce(direction, options, assumed);
+  return !assumed && first.direction?.lockedStage === true ? expandOnce(direction, options, true) : first;
+}
+
+function expandOnce(direction, { castingLock = null, storyBeats = null, prevState = null, staged = false } = {}, locked = false) {
   if (!(direction?.beats ?? []).some(b => b?.recipe)) return { direction, expanded: [], errors: [] };
   const doc = structuredClone(direction), errors = [], expanded = [];
   const story = (storyBeats?.scenes ?? []).find(s => s.id === doc.scene);
@@ -136,10 +284,16 @@ export function expandRecipes(direction, { castingLock = null, storyBeats = null
     const c = castingLock?.cast?.[who];
     return { pose: firstName(c?.posePalette), ...(c?.omitFace ? {} : { face: firstName(c?.facePalette) }) };
   };
+  const slotX = DEFAULT_STAGE.slots, xNow = new Map();
+  if (staged) for (const [who, mark] of Object.entries(doc.stage?.blocking ?? {})) { const at = typeof mark === 'object' ? mark?.at : mark; const x = typeof at === 'number' ? at : slotX[at]; if (Number.isFinite(x)) xNow.set(who, x); }
   const remember = actors => (actors ?? []).forEach(a => {
     if (!a?.who) return;
     placed.add(a.who);
     if (typeof a.at === 'string' && a.at !== 'keep') takenSlots.add(a.at);
+    const x0 = typeof a.at === 'number' ? a.at : (a.at === undefined || a.at === 'keep') ? xNow.get(a.who) ?? slotX.center : slotX[a.at];
+    if (!Number.isFinite(x0)) return;
+    const path = Array.isArray(a.path) && a.path.length >= 2 && Number.isFinite(a.path.at(-1)?.x) ? a.path.at(-1).x : null;
+    xNow.set(a.who, path ?? motionEndX(x0, a.motion, a.flip ?? a.look === 'left', 60));
   });
 
   for (const beat of doc.beats ?? []) {
@@ -155,6 +309,12 @@ export function expandRecipes(direction, { castingLock = null, storyBeats = null
     if (name === 'walk_out' && r.exit !== undefined && !['left', 'right'].includes(r.exit)) { errors.push(`${where}: walk_out cần with.exit là left hoặc right`); continue; }
     if (r.staging !== undefined && r.staging !== 'depth') { errors.push(`${where}: with.staging chỉ nhận "depth"`); continue; }
     if (staged && r.table && !Object.hasOwn(doc.stage.props ?? {}, r.table)) { errors.push(`${where}: with.table "${r.table}" chưa có trong stage.props`); continue; }
+    if ((name === 'projectile_throw' || (name === 'jutsu_cast' && r.target)) && !r.prop) { errors.push(`${where}: ${name} cần with.prop (alias vật bay/hiệu ứng trong casting)`); continue; }
+    if (name === 'jutsu_clash' && (!r.prop || !r.propB)) { errors.push(`${where}: jutsu_clash cần with.prop và with.propB (hai chiêu đối đầu)`); continue; }
+    if (r.result !== undefined && !THROW_RESULTS.includes(r.result)) { errors.push(`${where}: with.result phải là ${THROW_RESULTS.join('|')}`); continue; }
+    if (castingLock?.props && [r.prop, r.propB].some(p => p && !Object.hasOwn(castingLock.props, p))) { errors.push(`${where}: with.prop "${[r.prop, r.propB].find(p => p && !Object.hasOwn(castingLock.props, p))}" chưa có trong casting-lock props`); continue; }
+    const actorRoles = [...new Set([...recipe.roles, ...(name === 'jutsu_clash' ? [] : ['target'])])].filter(k => r[k]);
+    if (new Set(actorRoles.map(k => r[k])).size < actorRoles.length && ['projectile_throw', 'jutsu_cast', 'jutsu_clash'].includes(name)) { errors.push(`${where}: ${name} cần hai người khác nhau (${actorRoles.map(k => `${k}=${r[k]}`).join(', ')})`); continue; }
     const emo = EMOTION[r.emotion ?? 'calm'];
     if (!emo) { errors.push(`${where}: emotion "${r.emotion}" không có (có: ${EMOTIONS.join(', ')})`); continue; }
     const cast = [...new Set([...recipe.roles.map(role => r[role]), ...(r.others ?? []), ...(doc.cast ?? []).filter(w => staged || placed.has(w))])];
@@ -163,7 +323,7 @@ export function expandRecipes(direction, { castingLock = null, storyBeats = null
     let depthOf = null;
     if (r.staging === 'depth') {
       doc.stage = { ...(doc.stage ?? {}), placement: 'depth' };
-      const primary = r.speaker ?? r.who ?? r.attacker ?? r.caster ?? cast[0];
+      const primary = r.speaker ?? r.who ?? r.attacker ?? r.caster ?? r.thrower ?? cast[0];
       const secondary = r.listener ?? r.reactor ?? r.defender ?? r.target ?? r.victim ?? cast.find(w => w !== primary);
       depthOf = who => {
         if (who === primary) return 'near';
@@ -193,7 +353,13 @@ export function expandRecipes(direction, { castingLock = null, storyBeats = null
     const quoted = QUOTE_RE.test(String(quoteOf(beat.ref) ?? ''));
     const speech = (who, variant) => (quoted && r.speech !== false ? clean({ who, fromQuote: true, variant }) : undefined);
     const table = () => (r.table && !staged ? [{ prop: r.table, id: r.table, at: 'center', z: Z.FRONT_PROP_MIN }] : undefined);
-    const cuts = recipe.build({ all, r, emo, speech, table, cast }).map(clean);
+    // where each actor stands before this beat (slot/number, "keep" = where the last move left them)
+    const xOf = who => { const at = atOf[who]; return typeof at === 'number' ? at : (at === undefined || at === 'keep') ? xNow.get(who) ?? slotX.center : slotX[at] ?? xNow.get(who) ?? slotX.center; };
+    const hOf = who => (locked ? lockedHeight(depthOf?.(who)) : Math.round(DEFAULT_STAGE.shots.wide * (DEFAULT_STAGE.depth[depthOf?.(who) ?? 'near'] ?? 1)));
+    let built;
+    try { built = recipe.build({ all, r, emo, speech, table, cast, x: xOf, h: hOf, depth: depthOf }); }
+    catch (err) { if (err instanceof RecipeRefusal) { errors.push(`${where}: ${name} — ${err.message}`); continue; } throw err; }
+    const cuts = built.map(c => clean({ ...c, props: c.props?.length ? c.props : undefined }));
     // beats with >= 2 quoted sentences: one bubble per sentence, in order, spread over the recipe's cuts
     const lines = quotedLines(quoteOf(beat.ref));
     if (lines.length >= 2 && r.speech !== false && name !== 'walk_out') {
@@ -226,11 +392,15 @@ export function renderRecipeMenu() {
     'SHOT RECIPES (khuyên dùng: chỉ chọn recipe + vai + cảm xúc, code tự bung cut/camera/FX/SFX; viết "cuts" tay khi cần thủ pháp riêng):',
     ...RECIPE_NAMES.map(n => `- ${n}(${SHOT_RECIPES[n].roles.join(', ') || '—'}): ${SHOT_RECIPES[n].purpose}`),
     `  cách viết: {"ref":"b3","recipe":"table_dialogue","with":{"speaker":"<alias>","listener":"<alias>","emotion":"${EMOTIONS.join('|')}","others"?:[...],"table"?:"<prop alias>","staging"?:"depth"},"poses"?:{"<alias>":{"pose":"…","face":"…"}},"ratios"?:[…],"_intent":"…"}`,
+    `  đòn đánh: projectile_throw {"thrower","target","prop":"<alias vật bay>","result":"${THROW_RESULTS.join('|')}"} · jutsu_cast {"caster","target"?,"prop"?} · jutsu_clash {"attacker","defender","prop","propB"} — code tự đặt điểm rời tay trước thân, điểm chạm đúng đối thủ, ném vòng qua đầu người đứng giữa (C13/C14).`,
   ].join('\n');
 }
 
 // Cheap planner: suggest a recipe per story beat from its wording (the director is free to ignore it).
 const SUGGEST = [
+  [/va\s+(?:chạm|vào\s+nhau)|đụng\s+nhau|triệt\s+tiêu|đối\s+chọi|hai\s+(?:chiêu|luồng)/i, 'jutsu_clash', 'attacker'],
+  [/(?<!\p{L})(?:ném|phóng|phi|quăng|liệng)(?!\p{L})|kunai|shuriken|phi\s+tiêu/iu, 'projectile_throw', 'thrower'],
+  [/(?<!\p{L})(?:độn|kết\s+ấn|rasengan|chidori|hỏa\s+cầu|cầu\s+lửa|thủy\s+long)(?!\p{L})/iu, 'jutsu_cast', 'caster'],
   [/sharingan|mangekyou|mắt đỏ|写轮眼/i, 'sharingan_reveal', 'who'],
   [/ảo thuật|genjutsu|幻术/i, 'genjutsu_trap', 'caster'],
   [/thế thân|khúc gỗ|替身/i, 'action_substitute', 'attacker'],

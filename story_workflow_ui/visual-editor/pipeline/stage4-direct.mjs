@@ -37,7 +37,7 @@ import { probeDocument, DEFAULT_MEDIA } from './layout-probe.mjs';
 import { readLessons, recordGuardRound, renderLessonsSection } from '../memory/lessons.mjs';
 import { sceneInputs, selectScene, timingReady } from './scene-scope.mjs';
 import { appendMetric, extractRuleCodes } from './metrics.mjs';
-import { storyboardPath, scaffoldStoryboard, validateStoryboard, renderStoryboardBriefSection } from './storyboard.mjs';
+import { storyboardPath, scaffoldStoryboard, validateStoryboard, renderStoryboardBriefSection, storyboardActions } from './storyboard.mjs';
 import { arcEntryFor, renderArcBriefSection, scaffoldEpisodeArc, validateEpisodeArc } from './episode-arc.mjs';
 import { expandRagQuery, retrieveSceneContext } from '../memory/knowledge-rag.mjs';
 import { resolveEmbedder } from '../memory/embedder.mjs';
@@ -446,7 +446,7 @@ export function episodeContinuity(paths, { storyBeats, castingLock, series, epis
   return { transitions: r.transitions, totalErrors: r.totalErrors, totalWarnings: r.totalWarnings };
 }
 
-export function guardScene({ plan, timingLock, castingLock, seriesBible, registry = loadSemanticRegistry(), rawMarks, compiled, stageIR, document, criticOptions }) {
+export function guardScene({ plan, timingLock, castingLock, seriesBible, registry = loadSemanticRegistry(), rawMarks, compiled, stageIR, document, criticOptions, storyboard = null }) {
   const errors = [], warnings = [];
   // Auto-loop keys are reported first and by name: the schema would also reject them, but only as "unknown field".
   for (const beat of plan.beats ?? []) for (const [ci, cut] of (beat.cuts ?? [beat]).entries()) if (containsLoopKey(cut)) errors.push(`beat ${beat.id}${beat.cuts ? `[${ci}]` : ''}: cấm repeats/loop tự lặp cut; hãy đạo diễn từng cut khác nhau`);
@@ -533,7 +533,7 @@ export function guardScene({ plan, timingLock, castingLock, seriesBible, registr
   }
   const ir = stageIR ?? compiled?.stageIR;
   const doc = document ?? compiled?.document;
-  { const locationNameOf = asset => (castingLock ? assetNameOf(Object.keys(castingLock.locations ?? {}).find(k => castingLock.locations[k]?.asset === asset) ?? asset, castingLock) : asset); const r = ruleChecks(plan, flat, DEFAULT_STAGE.groundY, { seriesBible, locationNameOf, stageIR: ir }); errors.push(...r.errors); warnings.push(...r.warnings); }
+  { const locationNameOf = asset => (castingLock ? assetNameOf(Object.keys(castingLock.locations ?? {}).find(k => castingLock.locations[k]?.asset === asset) ?? asset, castingLock) : asset); const r = ruleChecks(plan, flat, DEFAULT_STAGE.groundY, { seriesBible, locationNameOf, stageIR: ir, actions: storyboardActions(storyboard) }); errors.push(...r.errors); warnings.push(...r.warnings); }
   if (castingLock) errors.push(...beatFxGaps({ plan, castingLock, seriesBible }));
   { const d = dialogueChecks(flat, { fps: timingLock.fps ?? 30 }); warnings.push(...d.warnings); }
   warnings.push(...propOverFeetWarnings({ plan, flat, castingLock, registry }));
@@ -1060,12 +1060,12 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
     const direction = readDirection(paths, sceneKey, { castingLock: ctx.castingLock, storyBeats: ctx.storyBeats, prevState });
     const recipeErrors = direction?._recipes?.errors ?? [];
     const { plan, errors: composeErrors, warnings: composeWarnings = [], rawMarks, sceneStory } = composePlan({ direction, ...ctx, paths });
-    const guard = plan ? guardScene({ plan, timingLock: ctx.timingLock, castingLock: ctx.castingLock, seriesBible: ctx.seriesBible, rawMarks }) : { errors: [], warnings: [], stats: {} };
-    const sbErrors = [], sbWarnings = [];
     const sbFile = storyboardPath(paths, direction.scene);
+    const sb = existsSync(sbFile) ? readJson(sbFile, null) : null;
+    const guard = plan ? guardScene({ plan, timingLock: ctx.timingLock, castingLock: ctx.castingLock, seriesBible: ctx.seriesBible, rawMarks, storyboard: sb }) : { errors: [], warnings: [], stats: {} };
+    const sbErrors = [], sbWarnings = [];
     if (existsSync(sbFile)) {
-      const sb = readJson(sbFile);
-      const sbRes = validateStoryboard(sb, sceneStory ?? ctx.storyBeats.scenes.find(s => s.id === direction.scene));
+      const sbRes = validateStoryboard(sb, sceneStory ?? ctx.storyBeats.scenes.find(s => s.id === direction.scene), { cast: Array.isArray(direction.cast) && direction.cast.length ? direction.cast : null });
       sbErrors.push(...sbRes.errors);
       sbWarnings.push(...sbRes.warnings);
     } else if (flags['require-storyboard']) {

@@ -81,16 +81,38 @@ export function createSerialQueue() {
   };
 }
 
+/**
+ * Which cut images the vision reviewer gets when there are more than `max`: one per cut first (the frame that shows
+ * the cut's line when its middle frame has no bubble), cuts thinned evenly; then the extra frames, lines before
+ * effects, while room is left. Returned in time order.
+ */
+export function pickReviewImages(cutImages, max = 12) {
+  const base = c => String(c.cutId ?? '').split('·')[0];
+  const groups = new Map();
+  cutImages.forEach((c, i) => { const k = base(c); (groups.get(k) ?? groups.set(k, []).get(k)).push({ ...c, _i: i }); });
+  const primaries = [], extras = [];
+  for (const list of groups.values()) {
+    const mid = list.find(c => !String(c.cutId).includes('·')) ?? list[0];
+    const line = list.find(c => String(c.cutId).includes('·thoại'));
+    const first = !mid.speech?.length && line ? line : mid;
+    primaries.push(first);
+    extras.push(...list.filter(c => c !== first));
+  }
+  // thinned evenly with both ends kept (the opening and the payoff cut)
+  const picked = primaries.length > max ? [...new Set(Array.from({ length: max }, (_, i) => Math.round(i * (primaries.length - 1) / Math.max(1, max - 1))))].map(i => primaries[i]) : [...primaries];
+  extras.sort((a, b) => (String(b.cutId).includes('·thoại') - String(a.cutId).includes('·thoại')) || a._i - b._i);
+  for (const c of extras) if (picked.length < max) picked.push(c);
+  return picked.sort((a, b) => (a.frame ?? a._i) - (b.frame ?? b._i) || a._i - b._i).map(({ _i, ...c }) => c);
+}
+
 /** Vision images: one small image per cut when Stage 5 ran --every-cut (labelled with cutId), else the board sheet. */
 export async function loadBoardImages(paths, packet, { maxWidth = 1440, quality = 78, maxCuts = 12, cutWidth = 640 } = {}) {
   const cutImages = (packet?.boards?.cutImages ?? []).filter(c => c?.file && existsSync(join(paths.episodeDir, c.file)));
   if (cutImages.length) {
-    const step = Math.max(1, Math.ceil(cutImages.length / maxCuts));
-    const picked = cutImages.filter((_, i) => i % step === 0).slice(0, maxCuts);
     const out = [];
-    for (const c of picked) {
+    for (const c of pickReviewImages(cutImages, maxCuts)) {
       const buf = await sharp(join(paths.episodeDir, c.file)).resize({ width: cutWidth, withoutEnlargement: true }).jpeg({ quality }).toBuffer();
-      out.push({ label: c.file, cutId: c.cutId, mimeType: 'image/jpeg', base64: buf.toString('base64') });
+      out.push({ label: c.file, cutId: c.cutId, ...(c.speech?.length ? { speech: c.speech } : {}), mimeType: 'image/jpeg', base64: buf.toString('base64') });
     }
     return out;
   }

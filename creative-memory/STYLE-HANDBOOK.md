@@ -45,6 +45,7 @@ Cột **Kiểm** cho biết luật được máy giữ hay phải nhìn: `Guard`
 | C11 | Không đứng quá sát (< 160px khi đứng yên) vì ở khung trung hai người sẽ đè nhau; người đứng cạnh nhau trên cùng mặt phẳng phải cùng `depth` để cùng cỡ. | Guard |
 | C12 | Khi đối thoại, người nói quay mặt về người nghe và người nghe quay về người nói; dùng `faceTo` thay `look` cố định để hướng tự đổi khi có người đi sang phía bên kia. | Guard |
 | C13 | Vật bay (phi tiêu, kunai, cầu lửa, luồng nước…) phải đọc được là ném **vào** ai đó: xuất phát trước người ném theo hướng bay, không đè lên thân ai (trông như mọc từ người); người ném không quay lưng với hướng ném; khi có người đứng trên đường bay thì điểm chạm (`distance`/`toX`, `toY`) rơi vào người đó, không hụt trước, không bay xuyên qua, không vượt qua đầu; không rơi vào khoảng trống trong khung khi đối thủ ở sau lưng. Né/ném trượt có chủ ý và hai chiêu va nhau giữa sân là ngoại lệ. | Guard |
+| C14 | Beat hành động diễn đúng **kế hoạch hành động** của storyboard (`action: {kind, by, target, against, result}`): người ra đòn và người bị nhắm cùng có mặt; vật bay đi từ người ném về phía mục tiêu; chiêu thức có hiệu ứng trên hình; hai chiêu đối đầu thì cả hai bên cùng khung và hai đòn gặp nhau; né thì người né phải di chuyển; đòn cận chiến phải rút ngắn khoảng cách; đòn trúng phải có hậu quả nhìn thấy được (impact, chớp, rung, bật lùi). Kế hoạch ghi trượt/đỡ thì guard không bắt lỗi rơi hụt (C13). | Guard |
 
 ## D. Camera và nhịp
 

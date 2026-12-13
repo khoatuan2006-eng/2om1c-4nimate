@@ -15,6 +15,7 @@ import { appendMetric } from './metrics.mjs';
 import { valueAt } from '../model.mjs';
 import { declaredMotion, motionFindings, pixelFindings } from './pixel-checks.mjs';
 import { expandRecipes } from './shot-recipes.mjs';
+import { describeAction } from './storyboard.mjs';
 import { rules as ontologyRules } from '../ontology/index.mjs';
 import sharp from 'sharp';
 
@@ -63,6 +64,38 @@ export async function withLegacyShim(task, { root = STUDIO_ROOT, enabled = true 
   } finally {
     if (!existed && existsSync(shim)) try { unlinkSync(shim); } catch { }
   }
+}
+
+/** Frames a speech bubble needs to pop in and settle before it reads (the board must not catch it mid-animation). */
+export const SPEECH_SETTLE_FRAMES = 6;
+const speechPanels = scene => (scene.panels ?? []).filter(p => p?.style === 'speech' && Number.isFinite(p.from) && Number.isFinite(p.to) && p.to > p.from);
+/** Readable window [lo, hi] of one bubble inside its cut. */
+const readableWindow = (p, shot) => {
+  const from = Math.max(p.from, shot?.from ?? p.from), to = Math.min(p.to, shot?.to ?? p.to);
+  const lo = Math.min(to - 1, from + SPEECH_SETTLE_FRAMES);
+  return [lo, Math.max(lo, to - 2)];
+};
+/** The lines fully on screen at `frame` ({who, text}), in panel order. */
+export function speechAt(scene, frame) {
+  return speechPanels(scene).filter(p => { const [lo] = readableWindow(p); return frame >= lo && frame < p.to; }).map(p => ({ who: p.title ?? null, text: String(p.text ?? '').replace(/\s*\n\s*/g, ' ') }));
+}
+/**
+ * The reviewer must see every line while its bubble is on screen: a cut's middle frame can fall before the bubble
+ * pops in, between two turns, or after it is gone. For each speech bubble with no captured frame in its readable
+ * window, one frame is added there (a third of the way in, past the pop-in), labelled "<cut>·thoại".
+ */
+export function dialogueFrames(scene, taken = []) {
+  const frames = [...taken], out = [];
+  for (const p of speechPanels(scene)) {
+    const shot = (scene.shots ?? []).find(s => p.from >= s.from && p.from < s.to) ?? (scene.shots ?? []).find(s => p.from < s.to && p.to > s.from);
+    const [lo, hi] = readableWindow(p, shot);
+    if (frames.some(f => f >= lo && f <= hi)) continue;
+    const frame = Math.min(hi, Math.max(lo, (shot ? Math.max(p.from, shot.from) : p.from) + Math.min(12, Math.max(SPEECH_SETTLE_FRAMES, Math.floor((p.to - p.from) / 3)))));
+    const label = shot?.label ?? `f${p.from}`;
+    out.push({ frame, label: `${label}·thoại`, fxOf: label, speech: [{ who: p.title ?? null, text: String(p.text ?? '').replace(/\s*\n\s*/g, ' ') }] });
+    frames.push(frame);
+  }
+  return out;
 }
 
 /** Up to `max` distinct frames: the middle of the cuts, evenly thinned when there are more cuts than frames. */
@@ -141,7 +174,7 @@ export function resolveSceneKey(sceneId, storyBeats) {
 }
 
 /** Build a structured review packet for an independent Vision Reviewer agent (Rule A4). */
-export function buildReviewPacket({ series, episode, projectId, scene, sceneKey, row, direction, storyBeats, storyboardFile, episodeDir, fps = 30 }) {
+export function buildReviewPacket({ series, episode, projectId, scene, sceneKey, row, direction, storyBeats, storyboardFile, storyboard = null, episodeDir, fps = 30 }) {
   const key = sceneKey ?? resolveSceneKey(scene.id, storyBeats);
   const storyScene = (storyBeats?.scenes ?? []).find(s => s.id === key);
   const quotesByBeat = new Map((storyScene?.beats ?? []).map(b => [b.id, b.quote]));
@@ -154,11 +187,16 @@ export function buildReviewPacket({ series, episode, projectId, scene, sceneKey,
       flatDirCuts.set(b.ref, { beatRef: b.ref, _intent: b._intent ?? null, shot: b.shot ?? null, camera: b.camera ?? null });
     }
   }
+  const boardOf = new Map((storyboard?.beats ?? []).filter(b => b?.ref).map(b => [b.ref, b]));
   const cuts = (scene.shots ?? []).map((sh, idx) => {
     const label = sh.label ?? `cut-${idx + 1}`;
     const beatRef = label.split('.')[0];
     const dir = flatDirCuts.get(label) ?? flatDirCuts.get(beatRef) ?? {};
+    const sb = boardOf.get(dir.beatRef ?? beatRef);
+    const lines = speechPanels(scene).filter(p => p.from < sh.to && p.to > sh.from).map(p => ({ who: p.title ?? null, text: String(p.text ?? '').replace(/\s*\n\s*/g, ' '), from: p.from, to: p.to }));
     return {
+      ...(lines.length ? { lines } : {}),
+      ...(sb ? { silentRead: sb.silentRead ?? null, ...(sb.action ? { action: describeAction(sb.action) } : {}) } : {}),
       cutId: label,
       beatRef: dir.beatRef ?? beatRef,
       from: sh.from,
@@ -407,6 +445,8 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
             if ([...taken].some(f => Math.abs(f - frame) < 6)) continue;
             taken.add(frame); mids.push({ frame, label: `${sh.label}·${fx.kind}`, fxOf: sh.label });
           }
+          // dialogue: every speech bubble is seen while it is readable (the middle of a cut can miss it)
+          mids.push(...dialogueFrames(scene, mids.map(m => m.frame)));
           // motion: a cut that declares movement must change between its start and its (already captured) middle frame.
           // One extra frame per moving cut instead of two, and every frame of the scene goes in ONE capture request.
           let moving = [];
@@ -432,7 +472,7 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
           }
           row.captureStats = { frames: wanted.length, cutFrames: mids.length, motionFrames: moving.length, motionByKeys: row.motionByKeys?.length ?? 0, ms: Date.now() - captureStart };
           log(`  · chụp ${wanted.length} khung (${mids.length} cut/fx + ${moving.length} motion; ${row.motionByKeys?.length ?? 0} motion đã chứng minh bằng keyframe) trong ${(row.captureStats.ms / 1000).toFixed(0)}s`);
-          const cutShots = mids.filter(m => bufs.has(m.frame)).map(m => ({ buffer: bufs.get(m.frame), cutId: m.label ?? '?', fxOf: m.fxOf ?? null, frame: m.frame, label: `cut ${m.label ?? '?'} · f${m.frame}` }));
+          const cutShots = mids.filter(m => bufs.has(m.frame)).map(m => ({ buffer: bufs.get(m.frame), cutId: m.label ?? '?', fxOf: m.fxOf ?? null, frame: m.frame, speech: speechAt(scene, m.frame), label: `cut ${m.label ?? '?'} · f${m.frame}` }));
           cutShots.sort((a, b) => a.frame - b.frame);
           if (!shots.length) {
             const step = Math.max(1, Math.ceil(cutShots.length / MAX_QA_FRAMES));
@@ -450,7 +490,7 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
           for (const [ci, c] of cutShots.entries()) {
             const cutFile = join(paths.boardsDir, `${scene.id}-cut-${String(ci + 1).padStart(2, '0')}.jpg`);
             writeBytes(cutFile, await sharp(c.buffer).resize({ width: 640, withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer());
-            row.cutImages.push({ cutId: c.cutId, file: rel(paths.episodeDir, cutFile) });
+            row.cutImages.push({ cutId: c.cutId, file: rel(paths.episodeDir, cutFile), frame: c.frame, ...(c.speech?.length ? { speech: c.speech } : {}) });
           }
           if (row.pixelFindings.length) log(`  ⚠ pixel-check ${scene.id}: ${row.pixelFindings.map(f => `${f.cutId} ${f.check}`).join(', ')}`);
           const cutsFile = join(paths.boardsDir, `${scene.id}-cuts.jpg`);
@@ -466,7 +506,7 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
         const packetFile = join(paths.scenesDir, `${sceneKey}.review-packet.json`);
         const packet = buildReviewPacket({
           series: flags.series, episode: flags.episode, projectId, scene, sceneKey, row, direction, storyBeats,
-          storyboardFile: existsSync(sbCandidate) ? sbCandidate : null, episodeDir: paths.episodeDir, fps,
+          storyboardFile: existsSync(sbCandidate) ? sbCandidate : null, storyboard: existsSync(sbCandidate) ? readJson(sbCandidate, null) : null, episodeDir: paths.episodeDir, fps,
         });
         writeJson(packetFile, packet);
         row.reviewPacket = rel(paths.episodeDir, packetFile);

@@ -16,7 +16,7 @@ const storyBeats = { episode: 'ep01', scenes: [{ id: 'S01', beats: [
   { id: 'b2', quote: 'Naruto nói: "Bà già, về làng đi!"' },
   { id: 'b3', quote: 'Tsunade sững người.' },
 ] }] };
-const roleArgs = { speaker: 'naruto', listener: 'tsunade', reactor: 'tsunade', who: 'naruto', caster: 'naruto', victim: 'tsunade', attacker: 'naruto', target: 'tsunade' };
+const roleArgs = { speaker: 'naruto', listener: 'tsunade', reactor: 'tsunade', who: 'naruto', caster: 'naruto', victim: 'tsunade', attacker: 'naruto', target: 'tsunade', thrower: 'naruto', defender: 'tsunade', prop: 'kunai', propB: 'fireBall' };
 const dir = beats => ({ version: 1, scene: 'S01', location: 'tavern', persistStage: true, cast: ['naruto', 'tsunade', 'jiraiya'], beats });
 
 test('every recipe expands to valid ontology names, never solo/hidden, one cut slot per ratio', () => {

@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fail, fetchWithRetry } from '../pipeline/common.mjs';
 import { structureGuardMessages } from '../pipeline/structured-errors.mjs';
+import { compactStoryboard } from '../pipeline/storyboard.mjs';
 import { compactSchema, directorPatchSchema, geminiSchemaConfig, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema, SCHEMA_LEVELS } from './output-schemas.mjs';
 
 /** Pick the response schema for a director call: full-scene schema, or its PATCH variant on repair rounds. */
@@ -175,7 +176,7 @@ export function castPalettes(direction, castingLock) {
 
 export const PROP_PATCH_HINT = 'PROP_SYNTAX (lỗi [A5] thiếu hiệu ứng chiêu thức): set "props" của cut lúc chiêu xảy ra, gửi lại CẢ mảng props của cut đó, vd {"ref":"b24","cutIndex":1,"set":{"props":[{"id":"fx1","prop":"<alias trong lỗi>","at":1150,"height":300,"enter":"pop-in","motion":{"type":"throw-right","distance":500,"spin":0,"arcHeight":0,"frames":14}}]}}; alias phải đúng một trong danh sách của lỗi.';
 
-export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], reviewDefects = [], palettes = null, storyQuotes = null }) {
+export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], reviewDefects = [], palettes = null, storyQuotes = null, storyboard = null }) {
   const parts = [
     'CHẾ ĐỘ PATCH: chỉ sửa đúng phần lỗi bên dưới và trả JSON {"sceneSet"?:{...},"patches":[{"ref":"b1","cutIndex":0,"set":{...},"remove"?:[...]}]}.',
     REPAIR_RULES,
@@ -183,6 +184,8 @@ export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], 
     'ACTOR_POSITIONS (đường dẫn=at, theo thứ tự thời gian):' + JSON.stringify(actorPositionTrack(currentDirection)),
   ];
   if (storyQuotes && Object.keys(storyQuotes).length) parts.push('STORY_BEATS (nguyên văn & quan hệ nhân quả giữa các beat liền kề — bám sát diễn biến, không làm trái câu sau):' + JSON.stringify(storyQuotes));
+  const board = compactStoryboard(storyboard);
+  if (board && Object.keys(board).length) parts.push('STORYBOARD (Chặng 3.5 — giữ đúng ý hình khi tắt tiếng và kế hoạch hành động; sửa lỗi không được làm trái các dòng này):' + JSON.stringify(board));
   if (palettes && Object.keys(palettes).length) parts.push('POSE_FACE_PALETTE (CHỈ dùng tên có ở đây, hoặc trong danh sách "Có:" của lỗi Studio; KHÔNG tự đặt tên pose/face mới — nếu không có pose khớp lời kể thì chọn pose gần nhất):' + JSON.stringify(palettes));
   if (guardErrors.length) parts.push('GUARD_ERRORS:' + JSON.stringify(structureGuardMessages(guardErrors)));
   // the repair prompt carries no brief: a missing technique effect needs the prop syntax right here
@@ -201,7 +204,9 @@ export function buildReviewerPrompt({ packet, boardImages = [], validationErrors
   parts.push('NHÂN QUẢ GIỮA CÁC BEAT: đọc hết chuỗi cuts[].quote của cả cảnh trước khi kết luận đòn đánh trúng hay trượt (nếu beat ngay sau nói đỡ/chặn/né được thì beat trước mới đang lao tới/khóa mục tiêu, KHÔNG bắt lỗi "chưa đâm trúng"). Ảnh có nhãn dạng "b1.2·slashWave" là khung phụ bắt khoảnh khắc hiệu ứng ngắn của cut "b1.2" (khi ghi defects.cutId luôn ghi mã cut gốc "b1.2").');
   if (packet?.pixelFindings?.length) parts.push('PIXEL_FINDINGS (kiểm máy, cần xác nhận bằng mắt):' + JSON.stringify(packet.pixelFindings));
   const labelled = boardImages.filter(img => img.cutId);
-  if (labelled.length) parts.push('IMAGES (theo thứ tự đính kèm): ' + labelled.map((img, i) => `#${i + 1}=${img.cutId}`).join(', '));
+  if (labelled.length) parts.push('IMAGES (theo thứ tự đính kèm; "thoại" = câu đang hiện trong bong bóng ở khung đó): ' + labelled.map((img, i) => `#${i + 1}=${img.cutId}${img.speech?.length ? ` thoại ${img.speech.map(l => `${l.who ? l.who + ': ' : ''}"${String(l.text).slice(0, 80)}"`).join(' / ')}` : ''}`).join(', '));
+  if (labelled.some(img => img.speech?.length)) parts.push('THOẠI: với ảnh có "thoại", kiểm chữ trong bong bóng khớp câu ghi kèm, đuôi bong bóng chỉ đúng người nói, bong bóng không che mặt người nói/người nghe. Ảnh nhãn "b2.1·thoại" là khung phụ chụp đúng lúc câu thoại của cut "b2.1" hiện (defects.cutId ghi mã cut gốc).');
+  if ((packet?.cuts ?? []).some(c => c.silentRead || c.action)) parts.push('STORYBOARD: cuts[].silentRead là điều đạo diễn muốn khán giả hiểu khi tắt tiếng, cuts[].action là kế hoạch đòn (ai ra đòn → nhắm ai, kết quả). Nếu khung không đọc được đúng như vậy (sai người ra đòn, vật bay lệch mục tiêu, kết quả ngược kế hoạch) thì ghi defect với ruleId B8 hoặc C14.');
   if (validationErrors.length) parts.push('PREVIOUS_REVIEW_INVALID (sửa các lỗi này trong JSON mới):' + JSON.stringify(validationErrors));
   parts.push('REVIEW_PACKET:' + JSON.stringify(compactPacketForPrompt(packet)));
   return parts.join('\n\n');
