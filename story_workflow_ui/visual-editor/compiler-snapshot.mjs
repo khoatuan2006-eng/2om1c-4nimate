@@ -136,6 +136,11 @@ async function readTimedPlan(file, resolvePlanTiming) {
   return plan.timing ? resolvePlanTiming(plan, { prepareAudio: noTts }) : { plan, cues: [], timingMode: 'draft' };
 }
 
+function castingFileForScene(dir, scene) {
+  const file = join(dir, 'scenes', scene, 'casting-lock.json');
+  return existsSync(file) ? file : join(dir, 'casting-lock.json');
+}
+
 function freezeContinuity(fixture, earlier, castingLockFile) {
   delete fixture.continuity;
   if (fixture.plan.stage?.continuity !== 'episode' || !earlier.length) return;
@@ -161,7 +166,7 @@ export async function prepareSnapshotScene({ dir = SNAPSHOT_DIR, preproduction =
   const source = `${series}/${episode}/scenes/_composed/${scene}.plan.json`;
   const episodeDir = join(preproduction, series, episode);
   const composed = join(episodeDir, 'scenes', '_composed');
-  const castingLockFile = join(episodeDir, 'casting-lock.json');
+  const castingLockFile = castingFileForScene(episodeDir, scene);
   const { resolvePlanTiming } = await import('./timing-resolver.mjs');
   const timed = await readTimedPlan(join(preproduction, source), resolvePlanTiming);
   const fixture = { ...previous, source, planVersion: timed.plan.version, plan: timed.plan, cues: timed.cues, timingMode: timed.timingMode };
@@ -213,7 +218,7 @@ export async function captureSnapshot({ dir = SNAPSHOT_DIR, log = console.log, o
       for (const id of requiredAssets([fixture.plan], fullCatalog)) used.add(id);
       const episode = resolve(file, '..', '..', '..');
       const earlier = episodeInputs.get(episode) ?? [];
-      freezeContinuity(fixture, earlier, join(episode, 'casting-lock.json'));
+      freezeContinuity(fixture, earlier, castingFileForScene(episode, basename(file, '.plan.json')));
       earlier.push(timed);
       episodeInputs.set(episode, earlier);
       fixtures.push({ name, fixture });

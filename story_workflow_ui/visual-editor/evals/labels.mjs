@@ -9,6 +9,7 @@
 // Every human defect is routed to the cheapest place that can catch it next time:
 //   rule measurable from the plan + has a guard → guard (regression must flag it), plan-measurable without one → new-guard proposal,
 //   frames-only → reviewer rubric (agreement is measured), process → human checklist. owner "asset"/"story" never goes back to the director.
+import { sceneInputs } from '../pipeline/scene-scope.mjs';
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -155,7 +156,7 @@ export async function main({ flags }, { log = console.log } = {}) {
     process.exitCode = 0;
     const snap = snapshotScene({
       series: flags.series, episode: flags.episode, sceneId, labels, plan: res.plan,
-      castingLock: readJson(paths.castingLock), timingLock: readJson(paths.timingLock), seriesBible: readJson(join(paths.seriesDir, 'series-bible.json'), null),
+      castingLock: readJson(sceneInputs(paths, sceneId).castingLock), timingLock: readJson(sceneInputs(paths, sceneId).timingLock), seriesBible: readJson(join(paths.seriesDir, 'series-bible.json'), null),
       review: readJson(join(paths.scenesDir, `${sceneId}.review.json`), null), guard: res,
     });
     mkdirSync(dir, { recursive: true });

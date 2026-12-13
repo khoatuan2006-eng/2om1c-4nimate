@@ -260,13 +260,13 @@ export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, 
         annotations: { readOnlyHint: false, openWorldHint: false },
     }, args => localResult(() => sceneResources({ ...args, root })));
     rawTool('scene_next_step', {
-        description: 'Start here for any scene and after every step. Reads the scene files only and says the one next action: scene_brief, scene_guard_check, scene_apply, scene_review_packet, scene_review_submit, revise_direction, human_label or done. Survives chat restarts; never reconstruct the cursor from chat history.',
-        inputSchema: { series, episode, sceneId: sceneKey },
+        description: 'Start here for any scene and after every step. Enforces the single-scene sequential lock: returns blocked_previous_scene if an earlier scene has not yet received human approval (scene_label pass). Otherwise reads the scene files only and says the one next action: scene_casting, scene_casting_approval, scene_resources, scene_prepare, scene_brief, scene_guard_check, scene_understanding, scene_apply, scene_review_packet, scene_review_submit, revise_direction, human_label or done. Survives chat restarts; never reconstruct the cursor from chat history.',
+        inputSchema: { series, episode, sceneId: sceneKey, allowUnapprovedPrevious: z.boolean().optional() },
         annotations: { readOnlyHint: true, openWorldHint: false },
     }, args => localResult(() => sceneNextStep({ ...args, root, studioBase: base.origin, sessionCookie, fetchImpl })));
     rawTool('scene_apply', {
-        description: 'Apply scenes/<sceneId>.json to the bound Studio project through the HTTP API (guard errors block; never writes SQLite, never renders). Keeps the compiled document for detach diff mining. If the user edited the scene in Studio (409 detached) it does NOT overwrite and stores the AI/user pair instead.',
-        inputSchema: { series, episode, sceneId: sceneKey },
+        description: 'Apply scenes/<sceneId>.json to the bound Studio project through the HTTP API (sequential scene lock + guard errors block; never writes SQLite, never renders). Refuses to apply if a preceding scene has not yet been approved by the human (scene_label pass) unless allowUnapprovedPrevious is explicitly true. Keeps the compiled document for detach diff mining.',
+        inputSchema: { series, episode, sceneId: sceneKey, allowUnapprovedPrevious: z.boolean().optional() },
         annotations: { readOnlyHint: false, openWorldHint: false },
     }, async args => { try { await requireStudioProtocol(base.origin, { sessionCookie, fetchImpl }); } catch (error) { return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: error.message }) }] }; } return localResult(() => sceneApply({ ...args, root, boundProjectId: projectId, studioBase: base.origin, sessionCookie, fetchImpl })); });
     rawTool('scene_layout_probe', {

@@ -199,11 +199,17 @@ export function renderTimingReport(lock, storyBeats, stats) {
   return lines.join('\n');
 }
 
+import { scenePaths, selectScene } from './scene-scope.mjs';
+
 export async function main({ flags }, { prepareAudio, log = console.log } = {}) {
-  const paths = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
-  const storyBeats = requireApprovedBeats(paths, { allowUnapproved: Boolean(flags['allow-unapproved']) });
+  const base = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
+  const story = requireApprovedBeats(base, { allowUnapproved: Boolean(flags['allow-unapproved']) });
+  const scene = selectScene(base, story, flags.scene);
+  const paths = scenePaths(base, scene.id);
+  const storyBeats = { ...story, scenes: [scene] };
+  if (flags.beat && String(flags.beat).split(',').some(id => !scene.beats.some(b => b.id === id))) fail('Beat không thuộc cảnh ' + scene.id);
   const config = { ...loadEpisodeConfig(paths), ...(flags.voice ? { voiceId: flags.voice } : {}), ...(flags.speed !== undefined ? { speed: Number(flags.speed) } : {}), ...(flags.pad !== undefined ? { padFrames: Number(flags.pad) } : {}) };
-  const hints = readJson(paths.audioHints, {}), previousLock = readJson(paths.timingLock, undefined);
+  const hints = readJson(paths.audioHints, {}), previousLock = readJson(paths.timingLock, null) ?? readJson(base.timingLock, undefined);
   let audio = prepareAudio, before;
   if (flags['dry-run']) {
     // Estimates only: no TTS, no lock file. Useful to size scenes before spending TTS quota.

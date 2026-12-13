@@ -1,6 +1,7 @@
 // Trục B: end-to-end test of the 5-stage pipeline on a tiny fixture episode.
 // A fake Studio HTTP server stands in for port 3022 (catalog, sheets, scene-plans preview/apply, project, preview-evidence),
 // everything is written under a temp directory: no real project, SQLite file or media store is touched.
+import { scenePaths } from './pipeline/scene-scope.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -81,7 +82,7 @@ async function startFakeStudio({scenes=[]}={}){
 
 const setup=(name='ep01')=>{
   const root=mkdtempSync(join(tmpdir(),'pipeline-'));
-  const paths=episodePaths({series:'demo-series',episode:name,root});
+  const paths=scenePaths(episodePaths({series:'demo-series',episode:name,root}), 'S01');
   mkdirSync(paths.seriesDir,{recursive:true});
   writeFileSync(join(paths.seriesDir,'source.txt'),SOURCE);
   return {root,paths,args:(flags,multi={})=>({flags:{series:'demo-series',episode:name,root,...flags},getAll:key=>multi[key]??[]})};
@@ -146,7 +147,7 @@ test('stage 2 builds a casting board from the catalog, requires a decision for n
     assert.ok(first.draft.entities.characters.naruto.candidates.some(c=>c.id==='film/naruto'),'catalog candidates found');
     assert.deepEqual(first.draft.entities.characters.naruto.candidates[0].faceStyles.sort(),['bean','detailed']);
     const board=readFileSync(ctx.paths.boardMd,'utf8');
-    assert.match(board,/MỚI — cần chọn/);assert.match(board,/film\/naruto/);assert.match(board,/!\[Naruto · poses\]\(boards\//);
+    assert.match(board,/MỚI — cần chọn/);assert.match(board,/film\/naruto/);assert.match(board,/!\[Naruto · poses\]\(\.\.\/\.\.\/boards\//);
     assert.ok(readdirSync(ctx.paths.boardsDir).some(f=>f.endsWith('-poses.png')),'contact sheet PNGs are saved');
     assert.ok(studio.calls.some(c=>c.path==='/api/library/sheet'),'uses Studio /api/library/sheet');
     assert.ok(studio.calls.some(c=>c.path==='/api/psd-archive/search'),'scans the PSD archive for unresolved names');
@@ -222,9 +223,16 @@ test('stage 3 writes a timing-lock with exact frames, retries transient TTS erro
   const sleeps=[];
   const result=await stage3.main(ctx.args({}),{prepareAudio:async(t,o)=>prepareAudio(t,o),log:out.log});
   void sleeps;
-  const lock=readJson(ctx.paths.timingLock);
+  const first=readJson(ctx.paths.timingLock);
+  assert.deepEqual(Object.keys(first.scenes),['S01']);
+  assert.equal(result.stats.synthesised,3);
+  assert.equal(calls.some(t=>t.includes('quyết định')),false);
+  const second=await stage3.main(ctx.args({scene:'S02'}),{prepareAudio,log:out.log});
+  assert.deepEqual(Object.keys(second.lock.scenes),['S02']);
+  assert.deepEqual(readJson(ctx.paths.timingLock),first);
+  const lock={...first,beats:{...first.beats,...second.lock.beats},scenes:{...first.scenes,...second.lock.scenes}};
   assert.equal(lock.kind,'timing-lock');assert.equal(Object.keys(lock.beats).length,6);
-  assert.equal(result.stats.synthesised,6);
+  assert.equal(second.stats.synthesised,3);
   assert.equal(lock.beats.b1.pauseBefore,6,'scene start gets a short settle pause');
   assert.equal(lock.beats.b3.pauseBefore,20,'audio-hints override');assert.equal(lock.beats.b3.sfx,'tension-hit');
   assert.equal(lock.beats.b6.pauseAfter,10,'trailing "..." gets a longer silence after');
@@ -423,7 +431,10 @@ test('stage 5 captures bound to document.revision, stitches tier-2 boards, write
   try{
     writeJson(ctx.paths.config,{projectId:'qa-project'});
     const shimFile=join(stage5.STUDIO_ROOT,'node_modules','@legacy-scenes.mjs'),shimExisted=existsSync(shimFile);
-    const rows=await stage5.main(ctx.args({}),{client:studio.client,log:out.log});
+    const rows=await stage5.main(ctx.args({scene:'S01'}),{client:studio.client,log:out.log});
+    assert.deepEqual(rows.map(row=>row.id),['S01']);
+    assert.equal(existsSync(join(ctx.paths.boardsDir,'S02-tier2.jpg')),false);
+    rows.push(...await stage5.main(ctx.args({scene:'S02'}),{client:studio.client,log:out.log}));
     assert.equal(existsSync(shimFile),shimExisted,'a shim created for the run is removed again');
     assert.equal(rows.length,2);assert.equal(rows[0].documentRevision,7);
     const captures=studio.calls.filter(c=>c.method==='POST'&&c.path==='/api/preview-evidence/qa-project');
@@ -438,7 +449,7 @@ test('stage 5 captures bound to document.revision, stitches tier-2 boards, write
     const report=readFileSync(ctx.paths.qaReport,'utf8');
     assert.match(report,/\| S01 \| 10s \| 2 \| 2 \| b2\.1 · 6\.7s \|/);
     assert.match(report,/document\.revision \*\*7\*\*/);assert.match(report,/boards\/S01-tier2\.jpg/);
-    assert.match(report,/cut b2\.1 dài 6\.7s/);assert.match(report,/detached/);
+    assert.match(report,/cut b2\.1 dài 6\.7s/);assert.doesNotMatch(report,/\| S02 \|/);assert.match(readFileSync(scenePaths(ctx.paths,'S02').qaReport,'utf8'),/detached/);
 
     // Stale revision from Studio's perspective → the capture is refused and the report says so (exit code 1).
     const stale=startFakeStudioClientWithRevision;void stale;
@@ -622,7 +633,7 @@ test('TTS speed 1.25x default: stage 3 passes speed and invalidates reuse on spe
   // Changing speed overrides default and invalidates cached beats from old speed
   seenSpeeds.length=0;
   const {stats}=await stage3.main(ctx.args({speed:'1.5'}),{prepareAudio,log:out.log});
-  assert.equal(stats.synthesised,6);
+  assert.equal(stats.synthesised,3);
   assert.equal(readJson(ctx.paths.timingLock).speed,1.5);
   assert.ok(seenSpeeds.every(s=>s===1.5));
 
@@ -746,7 +757,7 @@ test('propMeta applies defaultHeight/defaultY/defaultZ from semantic-registry an
   });
 });
 
-test('stage 4 --prepare sets up stage 3, projectId, briefs & smart scaffolds, --apply-all pushes sequentially, stage 5 accepts short --scene=S01',async()=>{
+test('stage 4 --prepare sets up stage 3, projectId, one scaffold, blocks --apply-all, stage 5 accepts short --scene=S01',async()=>{
   const scenes=[
     {id:'EP07-S01',title:'Cảnh một',duration:120,shots:[{from:0,to:60,label:'b1.1'},{from:60,to:120,label:'b2.1'}],document:{revision:3,beats:{items:[]}}},
     {id:'EP07-S02',title:'Cảnh hai',duration:90,shots:[{from:0,to:90,label:'b3.1'}],document:{revision:1,beats:{items:[]}}},
@@ -771,7 +782,9 @@ test('stage 4 --prepare sets up stage 3, projectId, briefs & smart scaffolds, --
     assert.equal(readJson(ctx.paths.config).projectId,'project-prepared');
     assert.ok(existsSync(ctx.paths.timingLock));
     const s1=readJson(join(ctx.paths.scenesDir,'S01.json'));
-    const s2=readJson(join(ctx.paths.scenesDir,'S02.json'));
+    assert.equal(existsSync(join(ctx.paths.scenesDir,'S02.json')),false);
+    assert.equal(existsSync(join(ctx.paths.scenesDir,'S02.brief.md')),false);
+    assert.deepEqual(prep.scenes,['S01']);
     assert.ok(s1.cast.includes('naruto')&&s1.cast.includes('kurama'),'--prepare auto-detects cast');
     assert.equal(s1.bgm,'auto');
     assert.equal(s1.beats[1].speech?.who,'kurama','single-quote beat gets starter speech');
@@ -779,8 +792,8 @@ test('stage 4 --prepare sets up stage 3, projectId, briefs & smart scaffolds, --
     assert.match(readFileSync(join(ctx.paths.scenesDir,'S01.brief.md'),'utf8'),/Đạo cụ gợi ý cho cảnh & Cổng yêu cầu ảnh GPT/);
     assert.match(readFileSync(join(ctx.paths.scenesDir,'S01.brief.md'),'utf8'),/Gia vị điện ảnh/);
 
-    // Fill _intent + location so Auto-Guard passes, then --apply-all
-    for(const [id,doc] of [['S01',s1],['S02',s2]]){
+    // Fill _intent + location so Auto-Guard passes, then apply only this scene
+    for(const [id,doc] of [['S01',s1]]){
       doc.location='forest';
       doc.beats.forEach((b,bi)=>b.cuts.forEach((c,ci)=>{
         c._intent=`Ý đồ riêng ${id} b${bi} c${ci}`;
@@ -789,8 +802,9 @@ test('stage 4 --prepare sets up stage 3, projectId, briefs & smart scaffolds, --
       writeJson(join(ctx.paths.scenesDir,`${id}.json`),doc);
     }
     const beforeApply=studio.calls.filter(c=>c.path==='/api/scene-plans/apply').length;
-    await stage4.main(ctx.args({'apply-all':true}),{client:studio.client,log:out.log});
-    assert.equal(studio.calls.filter(c=>c.path==='/api/scene-plans/apply').length-beforeApply,2,'--apply-all applies S01 and S02');
+    await assert.rejects(stage4.main(ctx.args({'apply-all':true}),{client:studio.client,log:out.log}),/một cảnh/);
+    await stage4.main(ctx.args({apply:true,scene:'S01'}),{client:studio.client,log:out.log});
+    assert.equal(studio.calls.filter(c=>c.path==='/api/scene-plans/apply').length-beforeApply,1,'only S01 was applied');
 
     // Stage 5 short --scene=S01 matches EP07-S01
     await stage5.main(ctx.args({project:'qa-project',scene:'S01','no-shim':true}),{client:studio.client,log:out.log});
@@ -924,6 +938,8 @@ test('Phase 1.2 Stage 3.5 silent storyboard scaffolds, validates B8, injects int
   assert.deepEqual(okRes[0].errors,[]);
 
   // Missing storyboard on S02 warns by default, blocks with --require-storyboard
+  writeJson(scenePaths(ctx.paths,'S02').castingLock,readJson(ctx.paths.castingLock));
+  await stage3.main(ctx.args({scene:'S02',speed:'1.5'}),{prepareAudio:async()=>({publicPath:'audio/a.mp3',sha256:'c'.repeat(64),durationSec:2}),log:out.log});
   await stage4.main(ctx.args({init:'S02'}),{log:out.log});
   const s2=readJson(join(ctx.paths.scenesDir,'S02.json'));
   s2.location='forest';

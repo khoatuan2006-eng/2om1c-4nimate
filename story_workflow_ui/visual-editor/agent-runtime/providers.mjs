@@ -94,13 +94,23 @@ export function compactPacketForPrompt(packet) {
 }
 
 /** Apply minimal `{ sceneSet, patches }` onto `direction`, with safe full-object fallback if LLM returned a full `beats[]` doc. */
+/** Merge plain objects recursively; arrays and scalars replace; null deletes the key. */
+function mergePatch(target, patch) {
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null) delete target[k];
+    else if (v && typeof v === 'object' && !Array.isArray(v) && target[k] && typeof target[k] === 'object' && !Array.isArray(target[k])) mergePatch(target[k], v);
+    else target[k] = v;
+  }
+  return target;
+}
+
 export function applyDirectionPatches(direction, payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return direction;
   if (Array.isArray(payload.beats) && !Array.isArray(payload.patches)) return payload;
 
   const next = structuredClone(direction ?? {});
   if (payload.sceneSet && typeof payload.sceneSet === 'object' && !Array.isArray(payload.sceneSet)) {
-    Object.assign(next, payload.sceneSet);
+    mergePatch(next, payload.sceneSet); // deep: {stage:{props}} must not wipe stage.blocking
   }
   for (const p of payload.patches ?? []) {
     if (!p || typeof p !== 'object') continue;
@@ -163,15 +173,20 @@ export function castPalettes(direction, castingLock) {
   }));
 }
 
-export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], reviewDefects = [], palettes = null }) {
+export const PROP_PATCH_HINT = 'PROP_SYNTAX (lỗi [A5] thiếu hiệu ứng chiêu thức): set "props" của cut lúc chiêu xảy ra, gửi lại CẢ mảng props của cut đó, vd {"ref":"b24","cutIndex":1,"set":{"props":[{"id":"fx1","prop":"<alias trong lỗi>","at":1150,"height":300,"enter":"pop-in","motion":{"type":"throw-right","distance":500,"spin":0,"arcHeight":0,"frames":14}}]}}; alias phải đúng một trong danh sách của lỗi.';
+
+export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], reviewDefects = [], palettes = null, storyQuotes = null }) {
   const parts = [
     'CHẾ ĐỘ PATCH: chỉ sửa đúng phần lỗi bên dưới và trả JSON {"sceneSet"?:{...},"patches":[{"ref":"b1","cutIndex":0,"set":{...},"remove"?:[...]}]}.',
     REPAIR_RULES,
     'CURRENT_JSON:' + JSON.stringify(compactDirectionForPrompt(currentDirection)),
     'ACTOR_POSITIONS (đường dẫn=at, theo thứ tự thời gian):' + JSON.stringify(actorPositionTrack(currentDirection)),
   ];
+  if (storyQuotes && Object.keys(storyQuotes).length) parts.push('STORY_BEATS (nguyên văn & quan hệ nhân quả giữa các beat liền kề — bám sát diễn biến, không làm trái câu sau):' + JSON.stringify(storyQuotes));
   if (palettes && Object.keys(palettes).length) parts.push('POSE_FACE_PALETTE (CHỈ dùng tên có ở đây, hoặc trong danh sách "Có:" của lỗi Studio; KHÔNG tự đặt tên pose/face mới — nếu không có pose khớp lời kể thì chọn pose gần nhất):' + JSON.stringify(palettes));
   if (guardErrors.length) parts.push('GUARD_ERRORS:' + JSON.stringify(structureGuardMessages(guardErrors)));
+  // the repair prompt carries no brief: a missing technique effect needs the prop syntax right here
+  if (guardErrors.some(e => /\[A5\]/.test(String(e?.message ?? e)))) parts.push(PROP_PATCH_HINT);
   if (reviewDefects.length) parts.push('REVIEW_DEFECTS:' + JSON.stringify(reviewDefects));
   return parts.join('\n');
 }
@@ -183,6 +198,7 @@ export function buildReviewerPrompt({ packet, boardImages = [], validationErrors
   const checklist = packet?.checklist ?? [];
   if (checklist.length) parts.push('CHECKLIST (trả checklist[i] = true/false theo đúng thứ tự):\n' + checklist.map((c, i) => `${i}. ${c}`).join('\n'));
   if (packet?.rubric?.length) parts.push('RUBRIC (mã luật đo từ khung hình — dùng làm ruleId của defects):\n' + packet.rubric.map(r => `- [${r.code}] ${r.title}`).join('\n'));
+  parts.push('NHÂN QUẢ GIỮA CÁC BEAT: đọc hết chuỗi cuts[].quote của cả cảnh trước khi kết luận đòn đánh trúng hay trượt (nếu beat ngay sau nói đỡ/chặn/né được thì beat trước mới đang lao tới/khóa mục tiêu, KHÔNG bắt lỗi "chưa đâm trúng"). Ảnh có nhãn dạng "b1.2·slashWave" là khung phụ bắt khoảnh khắc hiệu ứng ngắn của cut "b1.2" (khi ghi defects.cutId luôn ghi mã cut gốc "b1.2").');
   if (packet?.pixelFindings?.length) parts.push('PIXEL_FINDINGS (kiểm máy, cần xác nhận bằng mắt):' + JSON.stringify(packet.pixelFindings));
   const labelled = boardImages.filter(img => img.cutId);
   if (labelled.length) parts.push('IMAGES (theo thứ tự đính kèm): ' + labelled.map((img, i) => `#${i + 1}=${img.cutId}`).join(', '));
@@ -441,6 +457,73 @@ export function createOpenAICompatibleProvider({
   };
 }
 
+/** Anthropic Messages API (/v1/messages) — also used by gateways that only expose this shape (e.g. DeepSeek behind
+ *  an Anthropic-compatible relay). No response_format: the prompt asks for one JSON object and extractJsonObject parses it. */
+export function createAnthropicCompatibleProvider({
+  apiKey = process.env.ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_AUTH_TOKEN ?? process.env.OPENAI_API_KEY,
+  baseUrl = process.env.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com',
+  model = 'deepseek-v4.1-flash',
+  repairModel = model,
+  reviewerModel = model,
+  maxTokens = 16000,
+  fetchImpl = globalThis.fetch,
+  retry = {},
+} = {}) {
+  if (!apiKey) fail('Thiếu ANTHROPIC_API_KEY (hoặc OPENAI_API_KEY) cho provider "anthropic"', { code: 'MISSING_API_KEY' });
+  const endpoint = `${String(baseUrl).replace(/\/$/, '').replace(/\/v1$/, '')}/v1/messages`;
+
+  async function callMessages({ activeModel, systemPrompt, content }) {
+    const t0 = Date.now();
+    let attempts = 0;
+    const res = await fetchWithRetry(fetchImpl, endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': apiKey, authorization: `Bearer ${apiKey}`, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: activeModel, max_tokens: maxTokens, temperature: 0.3, system: systemPrompt, messages: [{ role: 'user', content }] }),
+    }, { ...retry, onRetry: () => { attempts++; } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) fail(`Anthropic-compatible HTTP ${res.status}: ${data?.error?.message ?? JSON.stringify(data).slice(0, 200)}`, { code: 'PROVIDER_HTTP' });
+    const text = (data?.content ?? []).filter(c => c?.type === 'text').map(c => c.text).join('');
+    if (data?.stop_reason === 'max_tokens') fail(`Model dừng vì hết max_tokens (${maxTokens}) — JSON bị cắt`, { code: 'PROVIDER_TRUNCATED' });
+    const usage = data?.usage ?? {};
+    return {
+      json: extractJsonObject(text),
+      usage: {
+        inputTokens: (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
+        outputTokens: usage.output_tokens ?? 0,
+        cachedInputTokens: usage.cache_read_input_tokens ?? 0,
+        thoughtsTokens: 0,
+      },
+      durationMs: Date.now() - t0,
+      attempts: attempts + 1,
+      model: data?.model ?? activeModel,
+    };
+  }
+
+  return {
+    name: 'anthropic',
+    model,
+    repairModel,
+    reviewerModel,
+    async directScene(input) {
+      const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
+      const activeModel = isRepair ? repairModel : model;
+      const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
+      const res = await callMessages({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }] });
+      const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
+      return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: 'off' };
+    },
+    async reviewScene({ packet, boardImages = [], validationErrors = [] }) {
+      const content = boardImages.map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } }));
+      content.push({ type: 'text', text: buildReviewerPrompt({ packet, boardImages, validationErrors }) });
+      const res = await callMessages({ activeModel: reviewerModel, systemPrompt: REVIEWER_SYSTEM_PROMPT, content });
+      const review = res.json;
+      if (!review.reviewer) review.reviewer = `vision-reviewer:${reviewerModel}`;
+      return { review, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: 'off' };
+    },
+  };
+}
+
+
 export function createMockProvider({ onDirect, onReview, model = 'mock-agent' } = {}) {
   return {
     name: 'mock',
@@ -520,5 +603,16 @@ export function resolveProvider({
       ...(structuredOutput !== undefined ? { structuredOutput } : {}),
     });
   }
-  fail(`Provider "${provider}" không hỗ trợ (chọn: mock, gemini, openai)`, { code: 'UNKNOWN_PROVIDER' });
+  if (key === 'anthropic' || key === 'anthropic-compatible') {
+    return createAnthropicCompatibleProvider({
+      ...(apiKey ? { apiKey } : {}),
+      ...(baseUrl ? { baseUrl } : {}),
+      ...(dirM ? { model: dirM } : {}),
+      ...(repairModel ?? dirM ? { repairModel: repairModel ?? dirM } : {}),
+      ...(reviewerModel ?? dirM ? { reviewerModel: reviewerModel ?? dirM } : {}),
+      fetchImpl,
+      ...(retry ? { retry } : {}),
+    });
+  }
+  fail(`Provider "${provider}" không hỗ trợ (chọn: mock, gemini, openai, anthropic)`, { code: 'UNKNOWN_PROVIDER' });
 }

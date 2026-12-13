@@ -140,3 +140,23 @@ test('overload backoff: every model 503 → wait, then the whole chain succeeds;
   await assert.rejects(q.directScene({ briefMarkdown: 'b' }), e => e.code === 'PROVIDER_QUOTA');
   assert.deepEqual(quotaWaits, []);
 });
+
+test('a valid plan beats an invalid one even with more errors (invalid plans hide the rule checks)', () => {
+  const invalid = { attempt: 1, errors: [1, 2], direction: 'd1', planInvalid: true };
+  const valid = keepBestAttempt(invalid, { attempt: 2, errors: [1, 2, 3], direction: 'd2', planInvalid: false });
+  assert.deepEqual([valid.regressed, valid.best.attempt], [false, 2]);
+  const back = keepBestAttempt(valid.best, { attempt: 3, errors: [1], direction: 'd3', planInvalid: true });
+  assert.deepEqual([back.regressed, back.best.attempt], [true, 2]);
+});
+
+test('auto-fix pins a jumping actor through the following cuts that repeat the new spot, until it really moves', async () => {
+  const { autoFixDirection } = await import('./agent-runtime/auto-fix.mjs');
+  const a = (at, extra = {}) => ({ actors: [{ who: 'lan', at, ...extra }] });
+  const dir = { beats: [{ ref: 'b1', cuts: [a('left')] }, { ref: 'b2', cuts: [a('center'), a('center'), a('center', { motion: 'dash-right' })] }, { ref: 'b3', ...a('center') }] };
+  const { direction, fixed } = autoFixDirection(dir, ['beat b2[0]: lan nhảy vị trí đột ngột (x=560 → x=960)']);
+  assert.deepEqual(direction.beats[1].cuts.map(c => c.actors[0].at), ['keep', 'keep', 'center']);
+  assert.equal(direction.beats[2].actors[0].at, 'center', 'stops at the real move');
+  assert.equal(fixed.length, 2);
+  assert.ok(!JSON.stringify(direction).includes('__ref'));
+  assert.equal(dir.beats[1].cuts[0].actors[0].at, 'center', 'input untouched');
+});

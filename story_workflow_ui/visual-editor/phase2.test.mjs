@@ -1,3 +1,4 @@
+import { scenePaths } from './pipeline/scene-scope.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -20,7 +21,7 @@ const quiet = () => { const lines = []; return { log: m => lines.push(String(m))
 
 function makeEpisodeFixture(ep = 'ep01') {
   const root = mkdtempSync(join(tmpdir(), 'phase2-'));
-  const paths = episodePaths({ series: 'demo-series', episode: ep, root });
+  const paths = scenePaths(episodePaths({ series: 'demo-series', episode: ep, root }), 'S01');
   mkdirSync(paths.seriesDir, { recursive: true });
   writeFileSync(join(paths.seriesDir, 'source.txt'), 'Đoạn một trong rừng.\n\n"Đoạn hai nói gì?" Minh hỏi.');
   return { root, paths, args: (flags, multi = {}) => ({ flags: { series: 'demo-series', episode: ep, root, ...flags }, getAll: k => multi[k] ?? [] }) };

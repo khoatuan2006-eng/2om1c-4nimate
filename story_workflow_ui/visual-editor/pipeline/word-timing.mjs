@@ -92,19 +92,24 @@ export function alignAudio(audioFile, text, { python = 'python', model = 'small'
   return JSON.parse(res.stdout).words;
 }
 
+import { sceneInputs, selectScene } from './scene-scope.mjs';
+
 export async function main({ flags }, { log = console.log, align = alignAudio } = {}) {
   const paths = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
   if (!flags.align) fail('Dùng --align để tạo word-timings.json');
-  const lock = readJson(paths.timingLock) ?? fail('Chưa có timing-lock.json');
+  const scene = selectScene(paths, readJson(paths.storyBeats), flags.scene);
+  const lock = readJson(sceneInputs(paths, scene.id).timingLock) ?? fail('Chưa có timing-lock.json');
   const { mediaRoot } = await import('../project-store.mjs');
   const out = readJson(wordTimingsPath(paths), { version: 1, model: flags.model ?? 'small', beats: {} });
   let done = 0;
   for (const [ref, b] of Object.entries(lock.beats ?? {})) {
-    if (out.beats[ref]?.sha256 === b.audio?.sha256 && !flags.force) continue;
-    const file = b.audio?.publicPath ? resolve(mediaRoot, b.audio.publicPath) : null;
+    if (b.scene !== scene.id) continue;
+    const audio = b.audio ?? b;
+    if (out.beats[ref]?.sha256 === audio.sha256 && !flags.force) continue;
+    const file = audio.publicPath ? resolve(mediaRoot, audio.publicPath) : null;
     if (!file || !existsSync(file)) { log(`⚠ ${ref}: không có file âm thanh`); continue; }
-    const words = align(file, b.quote ?? '', { python: flags.python, model: flags.model });
-    out.beats[ref] = { sha256: b.audio.sha256, words };
+    const words = align(file, scene.beats.find(beat => beat.id === ref)?.quote ?? b.quote ?? '', { python: flags.python, model: flags.model });
+    out.beats[ref] = { sha256: audio.sha256, words };
     done++;
   }
   writeJson(wordTimingsPath(paths), out);

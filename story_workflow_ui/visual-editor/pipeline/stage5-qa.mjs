@@ -315,13 +315,16 @@ async function captureWithRetry(client, projectId, body, { attempts = 6, sleep =
   }
 }
 
+import { sceneInputs, selectScene } from './scene-scope.mjs';
+
 export async function main({ flags }, { client, log = console.log, sleep } = {}) {
-  const paths = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
+  const base = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
+  const storyBeats = readJson(base.storyBeats, null);
+  const requested = typeof flags['validate-review'] === 'string' ? flags['validate-review'] : flags.scene;
+  const selected = storyBeats ? selectScene(base, storyBeats, requested ? resolveSceneKey(requested, storyBeats) : undefined).id : requested;
+  const paths = sceneInputs(base, selected);
   if (flags['validate-review']) {
-    const files = typeof flags['validate-review'] === 'string'
-      ? [`${flags['validate-review']}.review.json`]
-      : (existsSync(paths.scenesDir) ? readdirSync(paths.scenesDir).filter(f => f.endsWith('.review.json')).sort() : []);
-    if (!files.length) fail(`Chưa có file *.review.json nào trong ${paths.scenesDir}`);
+    const files = [selected + '.review.json'];
     const results = [];
     for (const f of files) {
       const key = f.replace(/\.review\.json$/, '');
@@ -353,10 +356,9 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
   if (!projectId) fail('Thiếu --project=<id> (hoặc projectId trong pipeline.json)');
   client ??= new StudioClient({ base: flags.studio });
   const project = await client.project(projectId);
-  const only = flags.scene ? String(flags.scene).split(',') : null;
-  const scenes = (project.scenes ?? []).filter(s => !only || only.some(tok => s.id === tok || s.id.endsWith('-' + tok)));
-  if (!scenes.length) fail(only ? `Không có cảnh ${only.join(', ')} trong project ${projectId}` : `Project ${projectId} chưa có cảnh nào`);
-  const storyBeats = readJson(paths.storyBeats, null);
+  const matches = (project.scenes ?? []).filter(s => s.id === selected || s.id.endsWith('-' + selected));
+  if (matches.length !== 1) fail(`Cần đúng một cảnh ${selected} trong project ${projectId}, tìm thấy ${matches.length}.`);
+  const scenes = matches;
   const fps = project.fps ?? config.fps ?? 30, rows = [];
   await withLegacyShim(async () => {
     for (const scene of scenes) {
@@ -384,13 +386,24 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
           capture.evidence.forEach((record,i)=>shots.push({ buffer: capture.images[i], label: `${scene.id} · f${record.frame} · rev ${row.documentRevision}` }));
         }
         if (flags['every-cut']) {
-          const mids = (scene.shots ?? []).map(sh => ({ frame: Math.floor((sh.from + sh.to - 1) / 2), label: sh.label }));
-          // A cut's middle frame misses timed effects (slash, RẦM!, manga inset, flash…): add one frame where each starts.
+          const transitionEndFor = sh => Math.max(
+            sh.from,
+            ...(scene.effects ?? [])
+              .filter(e => e.kind === 'cutTransition' && e.from >= sh.from && e.from < sh.from + 24)
+              .map(e => Math.min(sh.to - 1, e.to ?? e.from + 14)),
+          );
+          const mids = (scene.shots ?? []).map(sh => {
+            const safeFrom = transitionEndFor(sh);
+            return { frame: Math.max(safeFrom, Math.floor((sh.from + sh.to - 1) / 2)), label: sh.label };
+          });
+          // A cut's middle frame misses timed effects (slash, RẦM!, manga inset, flash…): add one frame where each starts (past any cutTransition shutter/wipe).
           const peek = new Set(FX_PEEK_KINDS), taken = new Set(mids.map(m => m.frame));
           for (const sh of scene.shots ?? []) {
+            const safeFrom = transitionEndFor(sh);
             const fx = (scene.effects ?? []).filter(e => peek.has(e.kind) && e.from >= sh.from && e.from < sh.to).sort((a, b) => (a.kind === 'impactFrame') - (b.kind === 'impactFrame') || a.from - b.from)[0]; // a 2-frame flash is gone by the time we look
             if (!fx) continue;
-            const frame = Math.min(sh.to - 1, fx.from + Math.min(8, Math.max(2, Math.floor(((fx.to ?? fx.from + 8) - fx.from) / 3))));
+            const rawFrame = Math.min(sh.to - 1, fx.from + Math.min(8, Math.max(2, Math.floor(((fx.to ?? fx.from + 8) - fx.from) / 3))));
+            const frame = fx.to === undefined || fx.to > safeFrom ? Math.min(sh.to - 1, Math.max(safeFrom, rawFrame)) : rawFrame;
             if ([...taken].some(f => Math.abs(f - frame) < 6)) continue;
             taken.add(frame); mids.push({ frame, label: `${sh.label}·${fx.kind}`, fxOf: sh.label });
           }
@@ -462,7 +475,12 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
       rows.push(row);
     }
   }, { enabled: !flags['no-shim'] });
-  writeText(paths.qaReport, renderQaReport({ series: flags.series, episode: flags.episode, projectId, rows, generatedAt: new Date().toISOString() }));
+  // Review packets use episode-relative paths. Markdown lives two levels deeper.
+  const reportLink = file => file && rel(paths.sceneDir, join(paths.episodeDir, file));
+  const reportRows = rows.map(row => ({
+    ...row, board: reportLink(row.board), cutsBoard: reportLink(row.cutsBoard), reviewPacket: reportLink(row.reviewPacket),
+  }));
+  writeText(paths.qaReport, renderQaReport({ series: flags.series, episode: flags.episode, projectId, rows: reportRows, generatedAt: new Date().toISOString() }));
   log(`→ ${paths.qaReport}`);
   if (rows.some(r => r.error)) process.exitCode = 1;
   return rows;

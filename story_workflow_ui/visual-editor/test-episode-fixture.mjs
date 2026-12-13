@@ -1,4 +1,5 @@
 // Shared test fixture: a two-scene episode (approved beats, locked casting, timing) and a fake Studio 3022.
+import { scenePaths } from './pipeline/scene-scope.mjs';
 import { createServer } from 'node:http';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +16,7 @@ export const fakeAudio = async () => ({ publicPath: 'audio/p.mp3', sha256: 'c'.r
 
 export async function episodeFixture({ onApply } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'mcp-scene-tools-'));
-  const paths = episodePaths({ series: 'demo-series', episode: 'ep01', root });
+  const paths = scenePaths(episodePaths({ series: 'demo-series', episode: 'ep01', root }), 'S01');
   mkdirSync(paths.seriesDir, { recursive: true });
   writeFileSync(join(paths.seriesDir, 'source.txt'), 'Đoạn một Minh đứng ngoài phố.\n\nĐoạn hai Minh bước vào rừng đêm.');
   const h = c => c.repeat(64);

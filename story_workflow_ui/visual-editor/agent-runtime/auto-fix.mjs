@@ -3,6 +3,15 @@
 // the actor with at:"keep" in the cut the guard named. Everything else still goes to the director-repair model.
 
 const JUMP_RE = /^beat ([\w-]+)(?:\[(\d+)\])?: (\S+) nhảy vị trí đột ngột/;
+const MOVE_RE = /step-in|dash|run|slide-in/;
+
+/** The cut-level targets (a beat with cuts → its cuts, else the beat) that come after `target`, in story order. */
+function cutsAfter(direction, beat, target) {
+  const all = [];
+  for (const b of direction.beats ?? []) for (const c of (Array.isArray(b.cuts) && b.cuts.length ? b.cuts : [b])) { c.__ref = b.ref; all.push(c); }
+  const i = all.indexOf(target === beat && Array.isArray(beat.cuts) && beat.cuts.length ? beat.cuts[0] : target);
+  return i < 0 ? [] : all.slice(i + 1);
+}
 
 /** Returns { direction, fixed: [{ref, cutIndex, who}] }. The input direction is never mutated. */
 export function autoFixDirection(direction, guardErrors = []) {
@@ -17,8 +26,37 @@ export function autoFixDirection(direction, guardErrors = []) {
     const target = cutIdx !== undefined && Array.isArray(beat.cuts) ? beat.cuts[Number(cutIdx)] : beat;
     const actor = target?.actors?.find(a => a?.who === who);
     if (!actor || actor.at === 'keep') continue;
+    const jumpedTo = actor.at;
     actor.at = 'keep';
     fixed.push({ ref, cutIndex: cutIdx === undefined ? null : Number(cutIdx), who });
+    // the model usually repeats the new spot in the next cuts too: pinning one cut only moves the jump one cut later
+    for (const t of cutsAfter(next, beat, target)) {
+      if (t.location && t.location !== (target.location ?? beat.location)) break;
+      const a = t.actors?.find(x => x?.who === who);
+      if (!a) continue;
+      if (a.at !== jumpedTo || MOVE_RE.test(String(a.motion ?? ''))) break;
+      a.at = 'keep';
+      fixed.push({ ref: t.__ref ?? null, cutIndex: null, who, propagated: true });
+    }
+  }
+  for (const b of next.beats ?? []) for (const c of [b, ...(b.cuts ?? [])]) delete c.__ref;
+  // stage.location missing while the scene names its location: copy it over
+  if (next.stage && typeof next.location === 'string' && !next.stage.location && guardErrors.some(e => /stage\.location/.test(String(e)))) {
+    next.stage.location = next.location;
+    fixed.push({ ref: null, cutIndex: null, who: '*stage.location' });
+  }
+  // L1 DSL: a cut lists performers as act:{alias:{pose,face,...}}; models often write the older actors:[{who,...}].
+  // Rewrite it when every name is on the scene cast (no recipe) — the stage keeps everyone visible either way.
+  if (next.stage && Array.isArray(next.cast) && guardErrors.some(e => /act\/move\/exit để thay đổi diễn viên/.test(String(e)))) {
+    const cast = new Set(next.cast);
+    for (const beat of next.beats ?? []) for (const [i, cut] of (beat.cuts ?? []).entries()) {
+      if (!Array.isArray(cut?.actors) || cut.recipe || !cut.actors.every(a => cast.has(a?.who))) continue;
+      const act = { ...(cut.act ?? {}) };
+      for (const { who, at, ...rest } of cut.actors) act[who] = { ...rest, ...(act[who] ?? {}) };
+      delete cut.actors;
+      cut.act = act;
+      fixed.push({ ref: beat.ref, cutIndex: i, who: '*actors→act' });
+    }
   }
   return { direction: next, fixed };
 }

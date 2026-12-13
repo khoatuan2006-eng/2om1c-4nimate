@@ -277,10 +277,11 @@ export function indexSeriesContinuity(db, { series, seriesDir, seriesBible }) {
     }
 
     const storyBeats = tryReadJson(join(epDir, 'story-beats.json'));
-    const castingLock = tryReadJson(join(epDir, 'casting-lock.json'));
+    const legacyCasting = tryReadJson(join(epDir, 'casting-lock.json'));
     const scenesDir = join(epDir, 'scenes');
     if (storyBeats?.scenes) {
       for (const s of storyBeats.scenes) {
+        const castingLock = tryReadJson(join(scenesDir, s.id, 'casting-lock.json')) ?? legacyCasting;
         const dir = tryReadJson(join(scenesDir, `${s.id}.json`));
         const sb = tryReadJson(join(scenesDir, `${s.id}.storyboard.json`));
         const castAliases = dir?.cast ?? Object.keys(castingLock?.cast ?? {});

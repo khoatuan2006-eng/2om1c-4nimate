@@ -8,6 +8,7 @@
 //   sceneReviewSubmit → the agent's own review of the per-cut images, validated, routed (director/story/asset/human)
 //   sceneLabel        → the human's verdict in chat → scenes/<S>.labels.json → frozen into the regression benchmark
 // Nothing here renders, exports or writes Studio SQLite; Studio is reached only through its HTTP API.
+import { sceneInputs, timingReady } from '../pipeline/scene-scope.mjs';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as stage4 from '../pipeline/stage4-direct.mjs';
@@ -55,7 +56,7 @@ export async function studioGate({ projectId, studioBase, sessionCookie, fetchIm
 export async function sceneResources({ series, episode, sceneId, root, archive }) {
   const scout = await import('../pipeline/resource-scout.mjs');
   const paths = episodePaths({ series, episode, root });
-  const castingLock = readJson(paths.castingLock, null);
+  const castingLock = readJson(sceneInputs(paths, sceneId).castingLock, null);
   if (!castingLock) throw Error('Chưa có casting-lock.json');
   if (archive === undefined) { try { archive = (await import('../psd-archive.mjs')).getPsdArchive(); } catch { archive = null; } }
   const rows = scout.scoutScene({ paths, sceneId, castingLock, direction: readJson(file(paths, sceneId, '.json'), null), archive });
@@ -68,21 +69,63 @@ export async function sceneResources({ series, episode, sceneId, root, archive }
     next: 'Đưa bảng tài nguyên cho người duyệt cùng shot list; chỉ psd_archive_extract khi người duyệt đồng ý; rồi viết direction.' };
 }
 
-export async function sceneNextStep({ series, episode, sceneId, root, studioBase, sessionCookie, fetchImpl }) {
+/**
+ * Sequential scene lock: returns the earliest scene strictly before `sceneId` in story-beats.json
+ * whose current Studio revision has NOT been approved by the human (`humanApproval(...)`), or null when
+ * every preceding scene is approved (or `sceneId` is the first scene).
+ */
+export function previousUnapprovedScene(paths, sceneId) {
+  const beats = readJson(paths?.storyBeats, null);
+  const ids = (beats?.scenes ?? []).map(s => s.id);
+  const idx = ids.indexOf(sceneId);
+  if (idx <= 0) return null;
+  for (let i = 0; i < idx; i++) {
+    if (!humanApproval(paths.episodeDir, ids[i])) return ids[i];
+  }
+  return null;
+}
+
+/** The single active scene in sequential workflow: first scene in story-beats.json without humanApproval, or null when all pass. */
+export function activeEpisodeScene(paths) {
+  const beats = readJson(paths?.storyBeats, null);
+  for (const s of beats?.scenes ?? []) {
+    if (!humanApproval(paths.episodeDir, s.id)) return s.id;
+  }
+  return null;
+}
+
+export async function sceneNextStep({ series, episode, sceneId, root, studioBase, sessionCookie, fetchImpl, allowUnapprovedPrevious = false }) {
   const paths = episodePaths({ series, episode, root });
-  const result = await nextStepFromFiles({ paths, series, episode, sceneId, root });
+  const result = await nextStepFromFiles({ paths, series, episode, sceneId, root, allowUnapprovedPrevious });
   const projectId = (() => { try { return loadEpisodeConfig(paths).projectId; } catch { return null; } })();
   const gate = await studioGate({ projectId, studioBase, sessionCookie, fetchImpl });
   return gate ? { ...result, studioGate: gate } : result;
 }
 
-async function nextStepFromFiles({ paths, series, episode, sceneId, root }) {
+async function nextStepFromFiles({ paths, series, episode, sceneId, root, allowUnapprovedPrevious = false }) {
   const direction = readJson(file(paths, sceneId, '.json'), null);
   const step = (next, why, extra = {}) => ({ scene: sceneId, next, why, ...extra });
+  if (!allowUnapprovedPrevious) {
+    const blockedBy = previousUnapprovedScene(paths, sceneId);
+    if (blockedBy) return step('blocked_previous_scene', `chờ chốt & người duyệt đạt ${blockedBy} trước khi mở ${sceneId} (khóa tuần tự từng cảnh)`, { blockedBy });
+  }
+  const inputs = sceneInputs(paths, sceneId);
+  const story = readJson(paths.storyBeats, null);
+  const scene = story?.scenes?.find(s => s.id === sceneId);
+  if (!scene) return step('story_beats', 'không tìm thấy cảnh trong story-beats.json');
+  if (!existsSync(inputs.castingLock)) {
+    const draft = existsSync(inputs.castingDraft);
+    return step(draft ? 'scene_casting_approval' : 'scene_casting',
+      draft ? 'duyệt tài nguyên ' + inputs.boardMd + ' rồi khóa casting' : 'lập bảng casting riêng cho ' + sceneId,
+      { command: 'node visual-editor/pipeline/stage2-casting.mjs --series=' + series + ' --episode=' + episode + ' --scene=' + sceneId + (draft ? ' --lock' : '') });
+  }
   const directed = (direction?.beats ?? []).some(b => b.recipe || b.actors?.length || (b.cuts ?? []).some(c => c.actors?.length || (c._intent && !c._intent.startsWith('<'))));
   const scouted = existsSync(file(paths, sceneId, '.resources.json'));
   const appliedOnce = existsSync(file(paths, sceneId, '.applied-doc.json'));
   if (!scouted && !appliedOnce) return step('scene_resources', 'chưa tra tài nguyên theo từng động tác truyện — làm trước khi lên shot list');
+  if (!timingReady(inputs, scene) || !loadEpisodeConfig(paths).projectId || !direction)
+    return step('scene_prepare', 'tạo giọng đọc, timing và nháp riêng cho ' + sceneId,
+      { command: 'node visual-editor/pipeline/stage4-direct.mjs --series=' + series + ' --episode=' + episode + ' --scene=' + sceneId + ' --prepare' });
   if (!directed) return step('scene_brief', 'chưa có scenes/' + sceneId + '.json — đọc brief rồi viết direction (ưu tiên recipe)');
   const guard = await keepExitCode(() => stage4.main({ flags: { ...flagsOf({ series, episode, root }), scene: sceneId } }, { log: quiet }));
   const g = guard?.[0] ?? { errors: [], warnings: [] };
@@ -122,8 +165,12 @@ export function understandingErrors(direction) {
 }
 
 /** Guard → apply through Studio → keep the compiled document (AI side of a later detach diff). */
-export async function sceneApply({ series, episode, sceneId, root, boundProjectId, studioBase, sessionCookie, fetchImpl, client }) {
+export async function sceneApply({ series, episode, sceneId, root, boundProjectId, studioBase, sessionCookie, fetchImpl, client, allowUnapprovedPrevious = false }) {
   const paths = episodePaths({ series, episode, root });
+  if (!allowUnapprovedPrevious) {
+    const blockedBy = previousUnapprovedScene(paths, sceneId);
+    if (blockedBy) return { applied: false, blockedBy, message: `Chặn nhảy cóc: cảnh trước ${blockedBy} chưa được người duyệt đạt — chốt và duyệt ${blockedBy} trước khi apply ${sceneId}`, next: `xử lý & xin người duyệt chốt ${blockedBy} trước` };
+  }
   const projectId = resolveProject(paths, boundProjectId);
   client ??= new StudioClient({ base: studioBase, cookie: sessionCookie, ...(fetchImpl ? { fetchImpl } : {}) });
   const direction = readJson(file(paths, sceneId, '.json'), null);
@@ -261,7 +308,7 @@ export async function sceneLabel({ series, episode, sceneId, root, verdict, defe
   writeJson(file(paths, sceneId, '.labels.json'), labels);
   const lines = [];
   const snap = await keepExitCode(() => labelsMain({ flags: { ...flagsOf({ series, episode, root }), snapshot: sceneId, ...((dir ?? process.env.DOYIN_LABELED_DIR) ? { dir: dir ?? process.env.DOYIN_LABELED_DIR } : {}) } }, { log: l => lines.push(l) }));
-  appendAgentEvent(paths, { type: 'human-label', scene: sceneId, verdict, defects: defects.length, reviewMinutes });
+  appendAgentEvent(paths, { type: 'human-label', scene: sceneId, verdict, documentRevision: packet.documentRevision, defects: defects.length, reviewMinutes });
   if (verdict === 'revise') { try { recordHumanDefects(paths, { episode, sceneId, defects }); } catch { /* best-effort */ } }
   const missed = (snap?.triage ?? []).filter(t => !t.caughtByGuard && !t.caughtByReviewer);
   return {
