@@ -8,7 +8,7 @@ import { episodePaths, readJson, writeJson } from './pipeline/common.mjs';
 import { scenePaths } from './pipeline/scene-scope.mjs';
 import { beatsDigest } from './pipeline/stage1-beats.mjs';
 import { renderResourceBrief, resolveSceneResources } from './pipeline/resource-resolver.mjs';
-import { aliasFits, declinedKeys, evaluateResourceGate, gateFiles, main as gateMain, readDecisions, renderGateMarkdown, suggestAlias } from './pipeline/resource-gate.mjs';
+import { aliasFits, declinedKeys, evaluateResourceGate, gateFiles, main as gateMain, readDecisions, renderGateMarkdown, standInKeys, suggestAlias } from './pipeline/resource-gate.mjs';
 import { runAgentEpisode } from './agent-runtime/orchestrator.mjs';
 import { sceneNextStep } from './agent-runtime/ide-workflow.mjs';
 
@@ -170,4 +170,61 @@ test('CLI: a candidate already extracted under a non-prop type is refused before
     await gateMain({ flags: { series: 'nr', episode: 'ep09', scene: 'S07', root, approve: 'shuriken', candidate: SHEET } }, { archive: asProp, client, stage2: { main: async ({ getAll }) => sets.push(...getAll('set-prop')) }, log: () => {} });
     assert.deepEqual([calls, sets], [[], [`shuriken=import/${SHEET}`]]);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('near match: a kunai stand-in is listed for review with both thumbnails, never blocks, and accept-near reaches the brief', async () => {
+  const withKunai = { props: { ...lockNoKunai.props, kunai: { asset: 'lib/kunai01', assetName: 'Kunai' } } };
+  const rows = rowsOf(withKunai);
+  const gate = evaluateResourceGate({ rows, castingLock: withKunai });
+  assert.equal(gate.open, false);
+  assert.deepEqual(gate.review.map(i => [i.id, i.near.map(n => n.alias), i.candidates[0].id]), [['shuriken@b30+b31', ['kunai'], SHEET]]);
+  const md = renderGateMarkdown({ series: 'nr', episode: 'ep09', sceneId: 'S07', gate, studio: 'http://127.0.0.1:3022' });
+  assert.match(md, /đang tạm dùng `kunai` \(gần nghĩa\) — không chặn/);
+  assert.match(md, /!\[kunai\]\(http:\/\/127\.0\.0\.1:3022\/api\/library\/sheet\?asset=lib%2Fkunai01&limit=6\)/, 'stand-in thumbnail');
+  assert.match(md, new RegExp(`!\\[${SHEET}\\]\\(http://127\\.0\\.0\\.1:3022/api/psd-archive/thumb\\?id=${SHEET}\\)`), 'archive thumbnail inline');
+  assert.match(md, /--accept-near=shuriken --beats=b30,b31 --use=kunai/);
+
+  const kept = evaluateResourceGate({ rows, castingLock: withKunai, decisions: [{ need: 'shuriken', beats: ['b30', 'b31'], decision: 'near', alias: 'kunai' }] });
+  assert.deepEqual([kept.open, kept.review.length, kept.standIn.length], [false, 0, 1]);
+  const brief = renderResourceBrief(rows, { standIn: standInKeys([{ need: 'shuriken', beats: ['b30', 'b31'], decision: 'near', alias: 'kunai' }]) }).join('\n');
+  assert.match(brief, /b30 · phi tiêu.*người duyệt chọn giữ `kunai` làm đồ thay thế/);
+  assert.doesNotMatch(brief, /b30 · phi tiêu.*đã ghi đề xuất/);
+  const approved = evaluateResourceGate({ rows, castingLock: withKunai, decisions: [{ need: 'shuriken', beats: ['b30', 'b31'], decision: 'approve', candidate: SHEET, alias: 'shuriken' }] });
+  assert.deepEqual(approved.blocking.map(i => i.waiting), ['lock'], 'asking for the right picture waits for the lock again');
+});
+
+test('CLI accept-near: only an alias the lock really has is accepted, and the decision is remembered', async () => {
+  const { root, paths, lockFile } = fixture();
+  try {
+    const lock = readJson(lockFile); lock.props.kunai = { asset: 'lib/kunai01', assetName: 'Kunai' }; writeJson(lockFile, lock);
+    const flags = { series: 'nr', episode: 'ep09', scene: 'S07', root };
+    const quiet = () => {};
+    const listed = await gateMain({ flags }, { archive, log: quiet });
+    assert.deepEqual([listed.open, listed.review.length], [false, 1]);
+    const saved = readJson(gateFiles(paths, 'S07').json);
+    assert.ok(saved.review[0].near[0].thumb?.includes('/api/library/sheet?asset=lib%2Fkunai01'), 'json keeps the thumbnail for the IDE');
+    await assert.rejects(gateMain({ flags: { ...flags, 'accept-near': 'shuriken', use: 'fireball' } }, { archive, log: quiet }), /không phải đồ gần nghĩa/);
+    await assert.rejects(gateMain({ flags: { ...flags, 'accept-near': 'fire' } }, { archive, log: quiet }));
+    const after = await gateMain({ flags: { ...flags, 'accept-near': 'shuriken', use: 'kunai' } }, { archive, log: quiet });
+    assert.deepEqual([after.open, after.review.length, after.standIn.length], [false, 0, 1]);
+    assert.deepEqual(readDecisions(paths, 'S07').map(d => [d.need, d.decision, d.alias]), [['shuriken', 'near', 'kunai']]);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('fuzz: whatever the decisions, a need with a stand-in never blocks unless the human asked for the archive picture', () => {
+  const withKunai = { props: { ...lockNoKunai.props, kunai: { asset: 'lib/kunai01', assetName: 'Kunai' } } };
+  const rows = rowsOf(withKunai);
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const kinds = ['decline', 'near', 'approve', null];
+  for (let k = 0; k < 200; k++) {
+    const decisions = [];
+    for (let j = 0, n = Math.floor(rnd() * 4); j < n; j++) {
+      const d = kinds[Math.floor(rnd() * kinds.length)];
+      if (d) decisions.push({ need: 'shuriken', beats: rnd() < 0.5 ? ['b30', 'b31'] : ['b30'], decision: d, alias: d === 'near' ? 'kunai' : 'shuriken', candidate: SHEET });
+    }
+    const gate = evaluateResourceGate({ rows, castingLock: withKunai, decisions });
+    const last = decisions.filter(d => d.beats.length === 2).at(-1)?.decision ?? null;
+    assert.equal(gate.open, last === 'approve', JSON.stringify(decisions));
+    assert.equal(gate.review.length + gate.standIn.length + gate.declined.length + gate.blocking.length, 1, 'each item lands in exactly one list');
+  }
 });

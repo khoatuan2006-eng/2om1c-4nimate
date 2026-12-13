@@ -83,8 +83,9 @@ export async function sceneResourceGateStatus({ series, episode, sceneId, root, 
   if (archive === undefined) archive = await defaultArchive();
   const gate = sceneResourceGate({ paths, series, episode, sceneId, archive, studio: studioBase });
   if (!gate) return { scene: sceneId, open: false, items: [], note: archive ? gateInputsMissing(paths, series, episode, sceneId) : 'máy này không có chỉ mục kho PSD — cổng bỏ qua' };
-  return { scene: sceneId, open: gate.open, blocking: gate.blocking, declined: gate.declined.map(i => ({ id: i.id, note: i.decision?.note ?? '' })),
-    next: gate.open ? 'psd_archive_thumb từng ứng viên, đưa ảnh cho người duyệt; chỉ khi họ đồng ý mới scene_resource_decide approve (tách + khóa casting-lock); họ không muốn → decline kèm cách thay thế' : 'cổng mở — scene_next_step' };
+  return { scene: sceneId, open: gate.open, blocking: gate.blocking, review: gate.review, declined: gate.declined.map(i => ({ id: i.id, note: i.decision?.note ?? '' })),
+    next: gate.open ? 'psd_archive_thumb từng ứng viên, đưa ảnh cho người duyệt; chỉ khi họ đồng ý mới scene_resource_decide approve (tách + khóa casting-lock); họ không muốn → decline kèm cách thay thế'
+      : gate.review.length ? `cổng mở — ${gate.review.length} mục đang tạm dùng đồ gần nghĩa: có thể cho người duyệt xem ảnh đồ thay thế và bản trong kho (scene_resource_decide near/approve), rồi scene_next_step` : 'cổng mở — scene_next_step' };
 }
 
 /** Record the HUMAN's answer for one gate item. approve extracts the chosen PSD through Studio and locks it under an
@@ -93,7 +94,7 @@ export async function sceneResourceDecide({ series, episode, sceneId, root, need
   if (archive === undefined) archive = await defaultArchive();
   client ??= new StudioClient({ base: studioBase, cookie: sessionCookie, ...(fetchImpl ? { fetchImpl } : {}) });
   const flags = { series, episode, scene: sceneId, ...(root ? { root } : {}), ...(studioBase ? { studio: studioBase } : {}), ...(beats?.length ? { beats: beats.join(',') } : {}), ...(note ? { note } : {}),
-    ...(decision === 'approve' ? { approve: need, candidate, ...(alias ? { as: alias } : {}) } : { decline: need }) };
+    ...(decision === 'approve' ? { approve: need, candidate, ...(alias ? { as: alias } : {}) } : decision === 'near' ? { 'accept-near': need, ...(alias ? { use: alias } : {}) } : { decline: need }) };
   const gate = await resourceGateMain({ flags }, { archive, client, log });
   appendAgentEvent(episodePaths({ series, episode, root }), { type: 'resource-decision', scene: sceneId, source: 'ide', need, decision, ...(candidate ? { candidate } : {}) });
   return { scene: sceneId, open: gate.open, blocking: gate.blocking.map(i => ({ id: i.id, waiting: i.waiting })), next: gate.open ? 'còn mục chờ duyệt — scene_resource_gate' : 'scene_next_step' };

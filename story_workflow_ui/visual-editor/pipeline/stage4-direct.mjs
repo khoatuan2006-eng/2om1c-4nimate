@@ -13,7 +13,7 @@
 // story-beats.json, casting-lock.json and timing-lock.json, so a visual edit never touches text, casting or TTS.
 import { authorLabel, authorNameOf } from './author-names.mjs';
 import { renderResourceBrief, resolveSceneResources, resourceProposals, withArchiveMeta } from './resource-resolver.mjs';
-import { declinedKeys, readDecisions } from './resource-gate.mjs';
+import { declinedKeys, readDecisions, standInKeys } from './resource-gate.mjs';
 import { directionSha } from '../agent-runtime/events.mjs';
 import { expandRecipes, renderRecipeMenu } from './shot-recipes.mjs';
 import { expandStagedDirection, isDslStage, validateStageFlags } from './direction-dsl.mjs';
@@ -802,7 +802,7 @@ export function renderBrief({ sceneId, episode, series, storyBeats, castingLock,
     const author = authorLabel(p.asset);
     return `- \`${k}\` ${p.assetName ?? p.asset}${author && !String(p.assetName ?? '').includes(authorNameOf(p.asset)) ? ` · tên tác giả: ${author}` : ''}${pm ? ` · mặc định height ${pm.defaultHeight}, y ${pm.defaultY}${pm.note ? ` — ${pm.note}` : ''}` : ''}`;
   }));
-  if (resources?.length) L.push(...renderResourceBrief(resources, { declined: declinedKeys(resourceDecisions ?? []) }));
+  if (resources?.length) L.push(...renderResourceBrief(resources, { declined: declinedKeys(resourceDecisions ?? []), standIn: standInKeys(resourceDecisions ?? []) }));
   const bindings = Object.entries(castingLock.speakerBindings ?? {});
   if (bindings.length) L.push('', '### Nhân vật ngoài cast (speakerBindings)', '', ...bindings.map(([who, b]) => `- **${who}**: dùng \`speech: {"prop":"${b.prop}","title":"${who}","color":"#dc2626","text":"…"}\` trong \`${b.location ?? 'cảnh liên quan'}\``));
   const sceneProps = matchSceneProps(text, castingLock, seriesBible);
