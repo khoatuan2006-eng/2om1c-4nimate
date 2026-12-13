@@ -29,7 +29,7 @@ import { requireApprovedBeats, extractDialogue } from './stage1-beats.mjs';
 import { countMentions } from './stage2-casting.mjs';
 import { main as runStage3 } from './stage3-timing.mjs';
 import { contactSheet } from './board.mjs';
-import { ruleChecks, detectPhysicalActions } from './rule-guards.mjs';
+import { ruleChecks, detectPhysicalActions, mentionedPropChecks } from './rule-guards.mjs';
 import { critiqueScene } from '../critic/index.mjs';
 import { rhythmWarnings } from '../rhythm/index.mjs';
 import { setContinuityCheck, setTimelineBefore, renderSetLayoutSection } from './set-continuity.mjs';
@@ -37,7 +37,7 @@ import { probeDocument, DEFAULT_MEDIA } from './layout-probe.mjs';
 import { readLessons, recordGuardRound, renderLessonsSection } from '../memory/lessons.mjs';
 import { sceneInputs, selectScene, timingReady } from './scene-scope.mjs';
 import { appendMetric, extractRuleCodes } from './metrics.mjs';
-import { storyboardPath, scaffoldStoryboard, validateStoryboard, renderStoryboardBriefSection, storyboardActions } from './storyboard.mjs';
+import { storyboardPath, scaffoldStoryboard, validateStoryboard, renderStoryboardBriefSection, storyboardActions, storyboardShows } from './storyboard.mjs';
 import { arcEntryFor, renderArcBriefSection, scaffoldEpisodeArc, validateEpisodeArc } from './episode-arc.mjs';
 import { expandRagQuery, retrieveSceneContext } from '../memory/knowledge-rag.mjs';
 import { resolveEmbedder } from '../memory/embedder.mjs';
@@ -535,6 +535,7 @@ export function guardScene({ plan, timingLock, castingLock, seriesBible, registr
   const doc = document ?? compiled?.document;
   { const locationNameOf = asset => (castingLock ? assetNameOf(Object.keys(castingLock.locations ?? {}).find(k => castingLock.locations[k]?.asset === asset) ?? asset, castingLock) : asset); const r = ruleChecks(plan, flat, DEFAULT_STAGE.groundY, { seriesBible, locationNameOf, stageIR: ir, actions: storyboardActions(storyboard) }); errors.push(...r.errors); warnings.push(...r.warnings); }
   if (castingLock) errors.push(...beatFxGaps({ plan, castingLock, seriesBible }));
+  if (castingLock) warnings.push(...mentionedPropChecks(plan, flat, { castingLock, seriesBible, shows: storyboardShows(storyboard) }));
   { const d = dialogueChecks(flat, { fps: timingLock.fps ?? 30 }); warnings.push(...d.warnings); }
   warnings.push(...propOverFeetWarnings({ plan, flat, castingLock, registry }));
   { const still = stillSceneWarning(flat, plan); if (still) warnings.push(still); }
@@ -955,7 +956,7 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
         if (typeof flags.storyboard === 'string') fail(`${file} đã tồn tại (thêm --force để ghi đè)`);
         continue;
       }
-      writeJson(file, scaffoldStoryboard({ storyBeats, sceneId: scene.id }));
+      writeJson(file, scaffoldStoryboard({ storyBeats, sceneId: scene.id, castingLock: readJson(paths.castingLock, null), seriesBible: loadSeriesBible(paths) }));
       written.push(file);
     }
     log(`✓ Đã tạo ${written.length} file storyboard (Chặng 3.5)${written.length ? `: ${written.map(f => rel(paths.episodeDir, f)).join(', ')}` : ' (tất cả đã tồn tại)'}`);
@@ -1065,7 +1066,7 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
     const guard = plan ? guardScene({ plan, timingLock: ctx.timingLock, castingLock: ctx.castingLock, seriesBible: ctx.seriesBible, rawMarks, storyboard: sb }) : { errors: [], warnings: [], stats: {} };
     const sbErrors = [], sbWarnings = [];
     if (existsSync(sbFile)) {
-      const sbRes = validateStoryboard(sb, sceneStory ?? ctx.storyBeats.scenes.find(s => s.id === direction.scene), { cast: Array.isArray(direction.cast) && direction.cast.length ? direction.cast : null });
+      const sbRes = validateStoryboard(sb, sceneStory ?? ctx.storyBeats.scenes.find(s => s.id === direction.scene), { cast: Array.isArray(direction.cast) && direction.cast.length ? direction.cast : null, props: ctx.castingLock?.props ? Object.keys(ctx.castingLock.props) : null });
       sbErrors.push(...sbRes.errors);
       sbWarnings.push(...sbRes.warnings);
     } else if (flags['require-storyboard']) {

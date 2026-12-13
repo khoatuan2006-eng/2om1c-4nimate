@@ -7,6 +7,7 @@ import { extractQuotedDialogueSegments } from '../fx-presets.mjs';
 import { motionEndX } from '../scene-compiler/motions.mjs';
 import { fxBudgetChecks } from './fx-budget.mjs';
 import { cameraGrammarChecks } from './camera-grammar.mjs';
+import { fxFamily, isFxProp, propsNamedIn } from './scene-props.mjs';
 const CJK = /[㐀-鿿]/;
 const camType = c => typeof c.camera === 'string' ? c.camera : c.camera?.type;
 const ZOOM_DIR = { 'push-in': 1, 'zoom-punch': 1, 'push-snap': 1, 'pull-out': -1 };
@@ -536,6 +537,39 @@ export function actionPlanChecks(plan, flat, actions = {}) {
     }
     if (result === 'hit' && a.target && a.kind !== 'dodge' && !items.some(it => CONSEQUENCE_KEYS.some(k => it.cut[k]) || isRecoil((it.cut.actors ?? []).find(x => x.who === a.target)))) {
       out.push(`${where}: kế hoạch là trúng nhưng beat không có hậu quả (impact/impactFrame/cameraShake hoặc ${a.target} bật lùi/giật mình) — khán giả tắt tiếng phải thấy đòn trúng`);
+    }
+  }
+  return out;
+}
+
+/**
+ * [C15] What a beat's narration names (a prop or effect of the casting lock), or what its storyboard lists in `shows`,
+ * is seen in that beat: placed in one of its cuts, held (prop.attach), or already standing on the same set
+ * (persistStage). An effect counts as seen when any effect of its family is in the beat (A5 checks techniques strictly).
+ */
+export function mentionedPropChecks(plan, flat, { castingLock, seriesBible = {}, shows = {} } = {}) {
+  const props = castingLock?.props ?? {};
+  if (!Object.keys(props).length) return [];
+  const aliasOf = new Map(Object.entries(props).map(([k, p]) => [p.asset ?? k, k]));
+  const alias = id => aliasOf.get(id) ?? id;
+  const onSet = new Map(), out = [], byBeat = new Map();
+  for (const { beat, cut } of flat) { if (!byBeat.has(beat)) byBeat.set(beat, []); byBeat.get(beat).push(cut); }
+  for (const [beat, cuts] of byBeat) {
+    const seen = new Set();
+    for (const cut of cuts) {
+      const loc = locOf(cut, beat, plan);
+      if (!onSet.has(loc)) onSet.set(loc, new Set());
+      if (plan.persistStage) for (const a of onSet.get(loc)) seen.add(a);
+      for (const p of cut.props ?? []) { const a = alias(p.prop); seen.add(a); onSet.get(loc).add(a); }
+    }
+    const families = new Set([...seen].filter(isFxProp).map(fxFamily));
+    const ref = beat.id ?? beat.ref;
+    const named = propsNamedIn(beat.quote ?? '', castingLock, seriesBible);
+    const listed = (shows[ref] ?? []).filter(a => props[a]);
+    for (const a of [...new Set([...named, ...listed])]) {
+      if (seen.has(a) || (isFxProp(a) && families.has(fxFamily(a)))) continue;
+      const why = named.includes(a) ? 'lời kể nhắc' : 'storyboard ghi phải thấy';
+      out.push(`beat ${ref}: [C15] ${why} "${props[a].assetName ?? a}" (${a}) nhưng beat này không có nó trên hình — thêm vào props của cut lúc nó được nhắc (đồ cầm tay: prop.attach {who, point}; hiệu ứng: motion về phía mục tiêu)`);
     }
   }
   return out;

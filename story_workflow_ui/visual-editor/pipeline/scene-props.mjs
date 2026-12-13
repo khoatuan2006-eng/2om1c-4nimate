@@ -122,3 +122,11 @@ export function beatFxGaps({ plan, castingLock, seriesBible = {} }) {
   }
   return errors;
 }
+
+/** [C15] Props and effects of the casting lock that a story line names: what the audience must see in that beat.
+ *  Set objects by their names and keywords, techniques by the strict [A5] test. */
+export function propsNamedIn(quote, castingLock, seriesBible = {}) {
+  if (!castingLock?.props || !String(quote ?? '').trim()) return [];
+  const fx = new Set(namedFxProps(quote, castingLock, seriesBible));
+  return [...new Set([...matchSceneProps(quote, castingLock, seriesBible).map(([k]) => k).filter(k => !isFxProp(k)), ...fx])];
+}

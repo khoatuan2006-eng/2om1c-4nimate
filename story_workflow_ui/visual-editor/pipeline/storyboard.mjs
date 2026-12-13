@@ -1,6 +1,9 @@
 // Stage 3.5 — Silent Storyboard (Rule B8): visual-first breakdown before writing scene JSON.
 import { join } from 'node:path';
 import { fail } from './common.mjs';
+import { propsNamedIn } from './scene-props.mjs';
+
+export { propsNamedIn };
 
 export const STORYBOARD_PATTERNS = Object.freeze([
   'exclusion',
@@ -82,8 +85,17 @@ export function describeAction(a) {
   return `${a.by} ${what}${a.target ? ` → ${a.target}` : ''} (${res})`;
 }
 
-/** Scaffold a Stage 3.5 Silent Storyboard JSON for one scene from story-beats.json. */
-export function scaffoldStoryboard({ storyBeats, sceneId }) {
+
+/** ref → aliases the storyboard says must be on screen in that beat (`shows`). */
+export function storyboardShows(storyboard) {
+  const out = {};
+  for (const b of storyboard?.beats ?? []) if (b?.ref && Array.isArray(b.shows) && b.shows.length) out[b.ref] = b.shows.filter(isAlias);
+  return out;
+}
+
+/** Scaffold a Stage 3.5 Silent Storyboard JSON for one scene from story-beats.json. With the casting lock, each beat
+ *  lists the props/effects its narration names (`shows`, C15): the director keeps or trims them, the guard checks them. */
+export function scaffoldStoryboard({ storyBeats, sceneId, castingLock = null, seriesBible = {} }) {
   const scene = storyBeats?.scenes?.find(s => s.id === sceneId);
   if (!scene) fail(`Không có cảnh "${sceneId}" trong story-beats.json`);
   return {
@@ -94,12 +106,14 @@ export function scaffoldStoryboard({ storyBeats, sceneId }) {
     hook: STORYBOARD_HOOK_PLACEHOLDER,
     beats: scene.beats.map(b => {
       const hint = suggestActionKind(b.quote);
+      const shows = propsNamedIn(b.quote, castingLock, seriesBible);
       return {
         ref: b.id,
         _quote: String(b.quote ?? '').slice(0, 90),
         visualPattern: 'cause-effect',
         silentRead: STORYBOARD_SILENT_PLACEHOLDER,
         keyVisuals: [],
+        ...(shows.length ? { shows } : {}),
         // an action beat: fill "action" {kind, by, target, result} (C14) or delete this hint
         ...(hint ? { _actionHint: hint } : {}),
       };
@@ -110,7 +124,7 @@ export function scaffoldStoryboard({ storyBeats, sceneId }) {
 const isFilledText = (v, minLen = 8) => typeof v === 'string' && v.trim().length >= minLen && !/<[^>]*>/.test(v);
 
 /** Validate a Stage 3.5 storyboard against a scene from story-beats.json (Rule B8). */
-export function validateStoryboard(storyboard, sceneStory, { cast = null } = {}) {
+export function validateStoryboard(storyboard, sceneStory, { cast = null, props = null } = {}) {
   const errors = [], warnings = [];
   if (!storyboard || typeof storyboard !== 'object' || Array.isArray(storyboard)) {
     return { ok: false, errors: ['[B8] storyboard phải là object JSON hợp lệ'], warnings };
@@ -145,6 +159,10 @@ export function validateStoryboard(storyboard, sceneStory, { cast = null } = {})
       errors.push(`${label}: [B8] silentRead phải mô tả rõ khán giả thấy gì khi tắt tiếng (≥ ${MIN_SILENT_READ_CHARS} ký tự, không để placeholder <…>)`);
     }
     errors.push(...validateAction(entry.action, { label, cast }));
+    if (entry.shows !== undefined) {
+      if (!Array.isArray(entry.shows) || !entry.shows.every(isAlias)) errors.push(`${label}: [C15] shows phải là mảng alias đạo cụ/hiệu ứng (bỏ placeholder <…>)`);
+      else if (props) for (const a of entry.shows) if (!props.includes(a)) warnings.push(`${label}: [C15] shows "${a}" không có trong props của casting-lock`);
+    }
   }
   for (const id of expected) {
     if (!seen.has(id)) errors.push(`[B8] storyboard thiếu beat "${id}"`);
@@ -174,7 +192,7 @@ export function recipeHint(a) {
 /** Compact storyboard for a repair prompt: ref → pattern, silent read and planned action. */
 export function compactStoryboard(storyboard) {
   if (!storyboard || typeof storyboard !== 'object') return null;
-  return Object.fromEntries((storyboard.beats ?? []).filter(b => b?.ref).map(b => [b.ref, [b.visualPattern, b.silentRead, b.action ? `HÀNH ĐỘNG: ${describeAction(b.action)}` : null].filter(Boolean).join(' · ')]));
+  return Object.fromEntries((storyboard.beats ?? []).filter(b => b?.ref).map(b => [b.ref, [b.visualPattern, b.silentRead, b.action ? `HÀNH ĐỘNG: ${describeAction(b.action)}` : null, Array.isArray(b.shows) && b.shows.length ? `PHẢI THẤY: ${b.shows.join(', ')}` : null].filter(Boolean).join(' · ')]));
 }
 
 const cell = text => String(text ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
@@ -189,12 +207,13 @@ export function renderStoryboardBriefSection(storyboard) {
     `- **Ý tưởng hình ảnh (B3):** ${storyboard.visualConcept ?? '—'}`,
     `- **Hook (B4):** ${storyboard.hook ?? '—'}`,
     '',
-    '| ref | Dạng ý | Khán giả thấy gì khi tắt tiếng | Key visuals | Hành động (C14) |',
-    '|---|---|---|---|---|',
+    '| ref | Dạng ý | Khán giả thấy gì khi tắt tiếng | Key visuals | Đạo cụ phải thấy (C15) | Hành động (C14) |',
+    '|---|---|---|---|---|---|',
   ];
   for (const b of storyboard.beats ?? []) {
     const kv = Array.isArray(b.keyVisuals) && b.keyVisuals.length ? b.keyVisuals.join(', ') : '—';
-    lines.push(`| ${cell(b.ref)} | ${cell(b.visualPattern)} | ${cell(b.silentRead)} | ${cell(kv)} | ${cell(b.action ? describeAction(b.action) : '—')} |`);
+    const shows = Array.isArray(b.shows) && b.shows.length ? b.shows.join(', ') : '—';
+    lines.push(`| ${cell(b.ref)} | ${cell(b.visualPattern)} | ${cell(b.silentRead)} | ${cell(kv)} | ${cell(shows)} | ${cell(b.action ? describeAction(b.action) : '—')} |`);
   }
   const actions = Object.entries(storyboardActions(storyboard));
   if (actions.length) {

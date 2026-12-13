@@ -40,6 +40,7 @@
     { "code": "C12", "title": "Đối thoại: người nói và người nghe quay mặt vào nhau", "measurability": "plan", "severity": "error", "checks": ["rule-guards"] },
     { "code": "C13", "title": "Vật bay xuất phát trước người ném, không đè lên thân; điểm chạm rơi vào đối thủ", "measurability": "plan", "severity": "warning", "checks": ["rule-guards"] },
     { "code": "C14", "title": "Beat hành động diễn đúng kế hoạch của storyboard: ai ra đòn, nhắm ai, kết quả và hậu quả nhìn thấy được", "measurability": "plan", "severity": "warning", "checks": ["rule-guards"] },
+    { "code": "C15", "title": "Đạo cụ/hiệu ứng lời kể nhắc tới (hoặc storyboard ghi phải thấy) có trên hình trong beat đó", "measurability": "plan", "severity": "warning", "checks": ["rule-guards", "storyboard"] },
     { "code": "D1", "title": "Không đứng im một trạng thái quá 3 giây", "measurability": "plan", "severity": "warning", "checks": ["stage4-guard", "pixel-checks"] },
     { "code": "D2", "title": "Không zoom lặp", "measurability": "plan", "severity": "warning", "checks": ["rule-guards", "stage5-qa"] },
     { "code": "D3", "title": "persistStage bật flatCamera", "measurability": "plan", "severity": "warning", "checks": ["stage4-guard", "stage5-qa"] },
