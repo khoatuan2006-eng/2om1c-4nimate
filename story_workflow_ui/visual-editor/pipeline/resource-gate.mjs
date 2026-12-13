@@ -9,7 +9,7 @@
 // Nothing here extracts on its own: only the CLI below (run by the human or the IDE on their word) does.
 //
 //   node visual-editor/pipeline/resource-gate.mjs --series=<s> --episode=<e> --scene=S07                  list → scenes/S07.resource-gate.md
-//   node ... --approve=shuriken --candidate=psd_<id> [--as=shuriken] [--type=effects|props] [--beats=b30,b31] [--no-lock]
+//   node ... --approve=shuriken --candidate=psd_<id> [--as=shuriken] [--beats=b30,b31] [--no-lock]   (always extracted as type props)
 //   node ... --decline=shuriken [--beats=b30,b31] --note="giữ kunai, ném bằng motion"
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -176,10 +176,13 @@ export async function main({ flags }, { client, archive, stage2, log = console.l
     const beats = beatsFlag ?? [...new Set(items.flatMap(i => i.beats))];
     client ??= new StudioClient({ base: flags.studio });
     let catalogId = hit.catalogId;
+    // casting-lock props accept only catalog type "props" (stage2 CATEGORY_TYPES): the archive's guess for an effect
+    // sheet is often "backgrounds"/"effects", so the gate always extracts as a prop
+    if (hit.extracted && hit.type && hit.type !== 'props') fail(`「${hit.name}」 đã tách với loại "${hit.type}"; casting-lock chỉ nhận đạo cụ loại "props". Tách lại tấm này dưới loại props trong Studio (Kho PSD) rồi chạy lại --approve.`);
     if (!hit.extracted) {
       if (!PSD_ID.test(hit.id)) fail(`Ứng viên ${hit.id} không phải PSD trong kho`);
-      log(`… tách 「${hit.name}」 qua Studio`);
-      await client.json('/api/psd-archive/extract', { method: 'POST', body: { id: hit.id, ...(flags.type ? { type: String(flags.type) } : {}), label: hit.name } });
+      log(`… tách 「${hit.name}」 qua Studio (loại props)`);
+      await client.json('/api/psd-archive/extract', { method: 'POST', body: { id: hit.id, type: 'props', label: hit.name } });
       catalogId = `import/${hit.id}`;
     }
     recordDecision(paths, sceneId, { need, beats, decision: 'approve', candidate: hit.id, catalogId, alias });

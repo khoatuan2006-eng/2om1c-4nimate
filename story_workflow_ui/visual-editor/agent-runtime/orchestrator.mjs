@@ -239,7 +239,8 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
   }
   // Gate 2.5: the story names a thing the lock cannot show (not even by a stand-in) but the library/PSD archive has a
   // candidate → the human approves an extraction or declines it before any voice, timing or model work.
-  if (resourceGate && archive) {
+  // a scene already applied once was cast and directed before the gate existed: same rule as scene_next_step
+  if (resourceGate && archive && !existsSync(join(paths.scenesDir, id + '.applied-doc.json'))) {
     const gate = sceneResourceGate({ paths, series, episode, sceneId: id, archive, studio });
     if (gate?.items.length) appendAgentEvent(paths, { type: 'resource-gate', scene: id, open: gate.blocking.length, declined: gate.declined.length, items: gate.items.map(i => ({ id: i.id, decision: i.decision?.decision ?? null, candidates: i.candidates.slice(0, 3).map(c => c.id) })) });
     if (gate?.open) {

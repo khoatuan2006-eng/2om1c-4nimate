@@ -89,11 +89,11 @@ export async function sceneResourceGateStatus({ series, episode, sceneId, root, 
 
 /** Record the HUMAN's answer for one gate item. approve extracts the chosen PSD through Studio and locks it under an
  *  alias of the right kind; decline only remembers it (the brief then tells the director not to wait for it). */
-export async function sceneResourceDecide({ series, episode, sceneId, root, need, decision, candidate, alias, beats, type, note, archive, client, studioBase, sessionCookie, fetchImpl, log = quiet }) {
+export async function sceneResourceDecide({ series, episode, sceneId, root, need, decision, candidate, alias, beats, note, archive, client, studioBase, sessionCookie, fetchImpl, log = quiet }) {
   if (archive === undefined) archive = await defaultArchive();
   client ??= new StudioClient({ base: studioBase, cookie: sessionCookie, ...(fetchImpl ? { fetchImpl } : {}) });
   const flags = { series, episode, scene: sceneId, ...(root ? { root } : {}), ...(studioBase ? { studio: studioBase } : {}), ...(beats?.length ? { beats: beats.join(',') } : {}), ...(note ? { note } : {}),
-    ...(decision === 'approve' ? { approve: need, candidate, ...(alias ? { as: alias } : {}), ...(type ? { type } : {}) } : { decline: need }) };
+    ...(decision === 'approve' ? { approve: need, candidate, ...(alias ? { as: alias } : {}) } : { decline: need }) };
   const gate = await resourceGateMain({ flags }, { archive, client, log });
   appendAgentEvent(episodePaths({ series, episode, root }), { type: 'resource-decision', scene: sceneId, source: 'ide', need, decision, ...(candidate ? { candidate } : {}) });
   return { scene: sceneId, open: gate.open, blocking: gate.blocking.map(i => ({ id: i.id, waiting: i.waiting })), next: gate.open ? 'còn mục chờ duyệt — scene_resource_gate' : 'scene_next_step' };

@@ -107,7 +107,7 @@ test('CLI: decline is remembered; approve extracts through Studio and locks unde
     } };
     const after = await gateMain({ flags: { ...flags, approve: 'shuriken', candidate: SHEET } }, { archive, client, stage2, log: quiet });
     assert.deepEqual(calls, [
-      ['/api/psd-archive/extract', { id: SHEET, label: items[0].name }],
+      ['/api/psd-archive/extract', { id: SHEET, type: 'props', label: items[0].name }],
       ['stage2', true, [`shuriken:${items[0].name}`], [`shuriken=import/${SHEET}`]],
     ]);
     assert.equal(after.open, false, 'locked prop of the right kind clears the gate');
@@ -133,6 +133,11 @@ test('orchestrator pauses at awaiting-resource-approval before any prepare/model
 
     await gateMain({ flags: { series: 'nr', episode: 'ep09', scene: 'S07', root, decline: 'shuriken', note: 'ném bằng motion' } }, { archive, log: () => {} });
     assert.equal((await sceneNextStep({ series: 'nr', episode: 'ep09', sceneId: 'S07', root, archive })).next, 'scene_prepare');
+    writeJson(join(paths.scenesDir, 'S07.applied-doc.json'), { revision: 1 });
+    rmSync(gateFiles(paths, 'S07').decisions);
+    const applied = await runAgentEpisode(opts, { client: {}, log: () => {}, prepareAudio: async () => { throw Object.assign(Error('stop-at-prepare'), { code: 'STOP' }); } }).catch(e => e);
+    assert.notEqual(applied?.state, 'awaiting-resource-approval', 'an already applied scene is not re-gated (same as scene_next_step)');
+    rmSync(join(paths.scenesDir, 'S07.applied-doc.json'));
     const skipped = await runAgentEpisode({ ...opts, resourceGate: false }, { client: {}, log: () => {}, prepareAudio: async () => { throw Object.assign(Error('stop-at-prepare'), { code: 'STOP' }); } }).catch(e => e);
     assert.notEqual(skipped?.state, 'awaiting-resource-approval');
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -148,5 +153,21 @@ test('CLI: a scene without its own casting lock says so and how to lock it, inst
     assert.match(logs.join('\n'), /stage2-casting\.mjs --series=nr --episode=ep09 --scene=S07/);
     const other = await gateMain({ flags: { series: 'nr', episode: 'ep09', scene: 'S99', root } }, { archive, log: () => {} });
     assert.match(other.missing, /Không có cảnh S99/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('CLI: a candidate already extracted under a non-prop type is refused before any lock attempt', async () => {
+  const { root } = fixture();
+  try {
+    const extracted = { search: q => ({ items: items.filter(i => i.name.includes(q)).map(i => i.id === SHEET ? { ...i, extractedCatalogId: `import/${SHEET}` } : i) }), meta: archive.meta };
+    const calls = [];
+    const client = { json: async p => { calls.push(p); return {}; } };
+    await assert.rejects(gateMain({ flags: { series: 'nr', episode: 'ep09', scene: 'S07', root, approve: 'shuriken', candidate: SHEET } }, { archive: extracted, client, stage2: { main: async () => calls.push('stage2') }, log: () => {} }), /chỉ nhận đạo cụ loại "props"/);
+    assert.deepEqual(calls, []);
+    // extracted as a prop already: no extraction, locked by its catalog id
+    const asProp = { search: q => ({ items: items.filter(i => i.name.includes(q)).map(i => i.id === SHEET ? { ...i, type: 'props', extractedCatalogId: `import/${SHEET}` } : i) }), meta: archive.meta };
+    const sets = [];
+    await gateMain({ flags: { series: 'nr', episode: 'ep09', scene: 'S07', root, approve: 'shuriken', candidate: SHEET } }, { archive: asProp, client, stage2: { main: async ({ getAll }) => sets.push(...getAll('set-prop')) }, log: () => {} });
+    assert.deepEqual([calls, sets], [[], [`shuriken=import/${SHEET}`]]);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

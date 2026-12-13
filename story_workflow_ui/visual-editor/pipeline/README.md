@@ -57,7 +57,7 @@ Sau khi khóa casting, trước giọng đọc/timing: lời kể nhắc một t
 
 ```powershell
 node visual-editor/pipeline/resource-gate.mjs --series=naruto-hac-hoa --episode=ep09 --scene=S07                       # liệt kê → scenes/S07.resource-gate.md (kèm link ảnh xem trước)
-node ... --approve=shuriken --beats=b30,b31 --candidate=psd_<id> [--as=shuriken] [--type=effects|props] [--no-lock]   # tách qua Studio + stage2 --add-prop/--set-prop/--lock
+node ... --approve=shuriken --beats=b30,b31 --candidate=psd_<id> [--as=shuriken] [--no-lock]   # tách qua Studio (loại props) + stage2 --add-prop/--set-prop/--lock
 node ... --decline=shuriken --beats=b30,b31 --note="giữ kunai, ném bằng motion"                                         # không tách; brief báo đạo diễn không chờ ảnh kho
 ```
 

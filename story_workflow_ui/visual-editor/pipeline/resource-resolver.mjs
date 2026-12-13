@@ -125,7 +125,7 @@ export function resourceProposals(rows) {
   const out = new Map();
   for (const r of rows) for (const n of r.needs) {
     if (n.quiet || n.status === 'lock' || !(n.library.length || n.archive.length)) continue;
-    const candidates = [...n.library, ...n.archive].map(h => ({ id: h.id, name: h.name, extracted: h.extracted, ...(h.template ? { template: true } : {}) }));
+    const candidates = [...n.library, ...n.archive].map(h => ({ id: h.id, name: h.name, type: h.type ?? null, extracted: h.extracted, catalogId: h.catalogId ?? null, ...(h.template ? { template: true } : {}) }));
     const key = `${n.key}|${candidates.map(c => c.id).join(',')}`;
     if (out.has(key)) out.get(key).beats.push(r.beat);
     else out.set(key, { beat: r.beat, beats: [r.beat], need: n.key, label: n.label, near: n.near, candidates });
