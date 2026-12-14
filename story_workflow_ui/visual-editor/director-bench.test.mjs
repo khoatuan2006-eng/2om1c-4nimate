@@ -86,3 +86,55 @@ test('a trap matches its rule code, or its pattern, and only in its cuts when it
   assert.equal(trapHits({ rule: 'C2', cuts: ['b8.2'] }, f).length, 1);
   assert.equal(trapHits({ rule: 'C2', match: /nhảy vị trí|\[C2\]/ }, f).length, 3);
 });
+
+// Khoa's real run (DeepSeek on DB03): the self-repair made the DSL worse (2 → 4 errors) and the scene never compiled,
+// yet the bench gave 40 points because no C12 finding was seen. Nothing compiled means nothing was measured.
+const db03 = () => DIRECTOR_BENCH_CASES.find(c => c.id.startsWith('DB03'));
+const broken = (level) => {
+  const d = structuredClone(db03().gold);
+  d.beats[0].actors[0].motion = 'turn-around';             // not a motion preset
+  if (level >= 2) { d.beats[1].act = { hero: { pose: 'giận' } }; d.beats[0].shot = 'mid'; d.characters = ['hero']; }
+  return d;
+};
+const scripted = (steps, seen = []) => ({
+  directScene: async input => { seen.push(structuredClone(input)); return { direction: structuredClone(steps[input.attempt - 1](input)), usage: { inputTokens: 3000, outputTokens: 700 }, durationMs: 10, model: 'gemini-2.5-flash' }; },
+});
+
+test('a scene that does not compile scores 0 and its traps are "not measured", never "avoided"', async () => {
+  const report = await runDirectorBench({ director: 'fake-model', provider: scripted([() => broken(1), () => broken(2)]), cases: [db03()] });
+  const r = report.results[0];
+  assert.equal(r.compiled, false);
+  assert.equal(r.score, 0, 'was 40 before: the missing C12 finding counted as a pass');
+  assert.deepEqual(r.traps.map(t => [t.rule, t.sprung, t.measured]), [['C12', false, false]]);
+  assert.equal(report.summary.notCompiled, 1);
+  assert.equal(report.summary.trapsUnmeasured, 1);
+  assert.equal(report.summary.score, 0);
+  // the worse repair is caught: attempt 2 had more errors, so attempt 1 is what the report (and the next repair) keeps
+  assert.equal(r.regressions.length, 1);
+  assert.equal(r.regressions[0].keptAttempt, 1);
+  assert.ok(r.regressions[0].errors > r.firstErrors);
+  assert.equal(r.finalErrors, r.firstErrors);
+  assert.equal(r.calls[1].regressed, true);
+  const text = formatDirectorBench(report);
+  assert.match(text, /không biên dịch/);
+  assert.match(text, /chưa đo C12/);
+  assert.match(text, /giữ lượt 1/);
+});
+
+test('a repair round that breaks a compiled scene is rolled back; the next repair starts from the best attempt', async () => {
+  const seen = [];
+  const c = db03();
+  const report = await runDirectorBench({ director: 'fake-model', rounds: 3, provider: scripted([() => c.bad, () => broken(2), () => c.gold], seen), cases: [c] });
+  const r = report.results[0];
+  assert.equal(r.clean, true);
+  assert.equal(r.score, 90, 'clean and C12 avoided on the kept scene; the first draft had errors');
+  assert.deepEqual(r.regressions.map(x => [x.attempt, x.compiled, x.keptAttempt]), [[2, false, 1]]);
+  assert.equal(r.keptAttempt, 3);
+  // attempt 3 is repaired from attempt 1 (the bad but compiled scene), with attempt 1's C12 errors, not the broken one
+  assert.deepEqual(seen[2].currentDirection, c.bad);
+  assert.ok(seen[2].guardErrors.some(e => e.includes('[C12]')), seen[2].guardErrors.join(' | '));
+  assert.ok(!seen[2].guardErrors.some(e => e.startsWith('Kế hoạch cảnh')));
+  // the repair gets what production gives it: story quotes and the cast's pose/face palettes
+  assert.equal(seen[1].storyQuotes.b1, c.quotes.b1);
+  assert.ok(seen[1].palettes.hero?.pose?.length, JSON.stringify(seen[1].palettes));
+});

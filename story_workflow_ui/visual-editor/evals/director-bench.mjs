@@ -13,6 +13,9 @@
 // Per case: clean (no blocking finding), traps sprung, traps that only warn (they would reach the render), attempts,
 // tokens, cost, and time split into model / compile / checks. The run gets a score (0–100), totals, and an estimate of
 // what a real model run would cost from the brief size. Runs are appended to scratch/director-bench/history.jsonl.
+// Score: a direction that does not compile scores 0 and its traps are "not measured" (no finding on a scene that was
+// never staged is not a pass). A repair round that adds errors or breaks a compiled scene is rolled back to the best
+// attempt (the orchestrator's rule) and listed under regressions.
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -22,7 +25,8 @@ import { composePlan, guardDirection, guardScene, renderBrief } from '../pipelin
 import { draftReview } from '../pipeline/draft-review.mjs';
 import { buildScene } from '../scene-plan.mjs';
 import { directorOutputSchema } from '../agent-runtime/output-schemas.mjs';
-import { resolveProvider } from '../agent-runtime/providers.mjs';
+import { castPalettes, resolveProvider } from '../agent-runtime/providers.mjs';
+import { keepBestAttempt } from '../agent-runtime/orchestrator.mjs';
 import { BudgetTracker, estimateCostUsd, loadModelRates } from '../agent-runtime/budget.mjs';
 import { fail, nowIso, readJson, runCli, writeJson } from '../pipeline/common.mjs';
 import { DIRECTOR_BENCH_CASES, DIRECTOR_BENCH_CASTING, DIRECTOR_BENCH_CATALOG, directorBenchSelections } from './director-bench-cases.mjs';
@@ -172,8 +176,9 @@ export async function runCase(c, { director = 'gold', provider = null, model, ro
   const brief = renderBrief({ sceneId: env.sceneId, episode: env.episode, series: env.series, storyBeats: env.storyBeats, castingLock: env.castingLock, timingLock: env.timingLock, seriesBible: env.seriesBible, includeRecipes: true });
   const briefTokens = Math.ceil(brief.length / 4);
   const dir = offline ? offlineDirector(director, c) : { direct: input => provider.directScene(input) };
-  const calls = [];
-  let evalRes = null, first = null, direction = null, attempts = 0, modelMs = 0, compileMs = 0, checkMs = 0;
+  const calls = [], regressions = [];
+  const storyQuotes = Object.fromEntries(env.storyBeats.scenes[0].beats.map(b => [b.id, b.quote]));
+  let evalRes = null, first = null, direction = null, best = null, attempts = 0, modelMs = 0, compileMs = 0, checkMs = 0;
   if (dir.plan) {
     evalRes = first = await evaluateDirection(env, { plan: dir.plan() });
     attempts = 1; compileMs += evalRes.compileMs; checkMs += evalRes.checkMs;
@@ -182,30 +187,41 @@ export async function runCase(c, { director = 'gold', provider = null, model, ro
       budget.assertWithinBudget(c.id);
       attempts = attempt;
       const t = Date.now();
-      const out = await dir.direct({ briefMarkdown: brief, ragContext: null, outputSchema, currentDirection: direction, guardErrors: attempt === 1 ? [] : evalRes.errors, attempt, round: attempt });
+      // the repair gets what the production loop gives it: the best direction so far, its exact errors, palettes, quotes
+      const out = await dir.direct({ briefMarkdown: brief, ragContext: null, outputSchema, currentDirection: best?.direction ?? null, guardErrors: attempt === 1 ? [] : best.evalRes.errors, attempt, round: attempt, palettes: castPalettes(best?.direction, env.castingLock), storyQuotes });
       const ms = out.durationMs || (Date.now() - t);
       modelMs += ms;
       const call = budget.recordCall({ role: attempt === 1 ? 'director' : 'director-repair', scene: c.id, model: out.model ?? model ?? director, ...(out.usage ?? {}), durationMs: ms });
-      calls.push({ attempt, model: call.model, inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd, ms });
       direction = out.direction;
-      evalRes = await evaluateDirection(env, { direction });
-      first ??= evalRes;
-      compileMs += evalRes.compileMs; checkMs += evalRes.checkMs;
+      const res = await evaluateDirection(env, { direction });
+      first ??= res;
+      compileMs += res.compileMs; checkMs += res.checkMs;
+      // keep the best attempt (the orchestrator's rule): a repair that adds errors, or breaks a scene that compiled, is
+      // rolled back and recorded, so a worse fix round never replaces a better one unnoticed
+      const step = keepBestAttempt(best && { ...best, planInvalid: !best.evalRes.compiled }, { attempt, errors: res.errors, direction, evalRes: res, planInvalid: !res.compiled });
+      calls.push({ attempt, model: call.model, inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd, ms, errors: res.errors.length, compiled: res.compiled, ...(step.regressed ? { regressed: true } : {}) });
+      if (step.regressed) regressions.push({ attempt, errors: res.errors.length, compiled: res.compiled, keptAttempt: step.best.attempt, keptErrors: step.best.errors.length, sample: res.errors.slice(0, 3) });
+      best = step.best;
+      evalRes = best.evalRes;
       if (!evalRes.errors.length) break;
     }
   }
   const findings = [...evalRes.errors, ...evalRes.warnings];
+  // a trap is measured only on a compiled scene: with nothing staged, "no finding" means "not checked", never "avoided"
+  const compiled = Boolean(evalRes.compiled);
   const traps = c.traps.map(t => {
     const hits = trapHits(t, findings), blocking = hits.some(h => evalRes.errors.includes(h));
-    return { rule: t.rule, what: t.what, sprung: hits.length > 0, blocking, hits: hits.slice(0, 3) };
+    return { rule: t.rule, what: t.what, sprung: hits.length > 0, measured: compiled || hits.length > 0, blocking, hits: hits.slice(0, 3) };
   });
-  const clean = evalRes.errors.length === 0 && evalRes.compiled;
-  const avoided = traps.filter(t => !t.sprung).length;
-  const score = Math.round((clean ? 50 : 0) + 40 * (traps.length ? avoided / traps.length : 1) + (first.errors.length === 0 ? 10 : 0));
+  const clean = evalRes.errors.length === 0 && compiled;
+  const avoided = traps.filter(t => t.measured && !t.sprung).length;
+  // a scene that does not compile scores 0: there is no scene to judge (AGENTS: never score a plan as if it ran)
+  const score = compiled ? Math.round((clean ? 50 : 0) + 40 * (traps.length ? avoided / traps.length : 1) + (first.errors.length === 0 ? 10 : 0)) : 0;
   const costUsd = +calls.reduce((s, x) => s + x.costUsd, 0).toFixed(6);
   return {
     id: c.id, title: c.title, seen: c.seen, standIn: Boolean(c.standIn), heldBy: c.heldBy ?? null,
-    clean, score, attempts, firstErrors: first.errors.length, finalErrors: evalRes.errors.length,
+    clean, compiled, score, attempts, keptAttempt: best?.attempt ?? attempts, firstErrors: first.errors.length, finalErrors: evalRes.errors.length,
+    regressions,
     traps, slipped: traps.filter(t => t.sprung && !t.blocking).map(t => t.rule),
     draftScore: evalRes.draftScore ?? null,
     errors: evalRes.errors.slice(0, 8),
@@ -238,7 +254,10 @@ export async function runDirectorBench({ director = 'gold', providerName, model,
       cases: ran.length, skipped: results.length - ran.length,
       clean: ran.filter(r => r.clean).length,
       score: ran.length ? Math.round(sum(r => r.score) / ran.length) : null,
+      notCompiled: ran.filter(r => !r.compiled).length,
       trapsSprung: sum(r => r.traps.filter(t => t.sprung).length), trapsTotal: sum(r => r.traps.length),
+      trapsUnmeasured: sum(r => r.traps.filter(t => !t.measured).length),
+      regressions: sum(r => r.regressions.length),
       slipped: sum(r => r.slipped.length),
       attempts: sum(r => r.attempts),
       costUsd: +sum(r => r.costUsd).toFixed(6),
@@ -263,23 +282,27 @@ export function compareDirectorBench(current, baseline) {
 export function formatDirectorBench(report, comparison = null) {
   const s = report.summary, sec = ms => `${(ms / 1000).toFixed(1)}s`;
   const L = [`# Bench đạo diễn — ${report.director}${report.model ? ` (${report.model})` : ''}`, '',
-    `Điểm ${s.score}/100 · ${s.clean}/${s.cases} cảnh sạch · bẫy dính ${s.trapsSprung}/${s.trapsTotal} (lọt qua guard ${s.slipped}) · ${s.attempts} lượt · $${s.costUsd.toFixed(4)} · ${sec(s.ms.total)} (model ${sec(s.ms.model)}, dựng ${sec(s.ms.compile)}, kiểm ${sec(s.ms.checks)})`,
+    `Điểm ${s.score}/100 · ${s.clean}/${s.cases} cảnh sạch${s.notCompiled ? ` · ${s.notCompiled} cảnh không biên dịch được (0 điểm)` : ''} · bẫy dính ${s.trapsSprung}/${s.trapsTotal}${s.trapsUnmeasured ? `, chưa đo ${s.trapsUnmeasured}` : ''} (lọt qua guard ${s.slipped}) · ${s.attempts} lượt${s.regressions ? ` (${s.regressions} lượt sửa tệ hơn, đã giữ bản trước)` : ''} · $${s.costUsd.toFixed(4)} · ${sec(s.ms.total)} (model ${sec(s.ms.model)}, dựng ${sec(s.ms.compile)}, kiểm ${sec(s.ms.checks)})`,
     `Ước tính một lượt chạy thật: ${Object.entries(s.estimate).map(([m, v]) => `${m} ~$${v.toFixed(4)}`).join(' · ')}`, '',
     '| Ca | Sạch | Điểm | Bẫy dính | Lọt | Lượt | Lỗi đầu → cuối | Khung nháp | $ | Thời gian |', '|---|---|---|---|---|---|---|---|---|---|'];
   for (const r of report.results) {
     if (r.skipped) { L.push(`| ${r.id} | – | – | – | – | – | – | – | – | bỏ qua: ${r.skipped} |`); continue; }
-    L.push(`| ${r.id}${r.standIn ? ' *' : ''}${r.heldBy ? ' †' : ''} | ${r.clean ? '✓' : '✗'} | ${r.score} | ${r.traps.filter(t => t.sprung).map(t => t.rule).join(', ') || '–'} | ${r.slipped.join(', ') || '–'} | ${r.attempts} | ${r.firstErrors} → ${r.finalErrors} | ${r.draftScore ?? '–'} | ${r.costUsd.toFixed(4)} | ${sec(r.ms.total)} |`);
+    const trapCell = [r.traps.filter(t => t.sprung).map(t => t.rule).join(', '), r.traps.some(t => !t.measured) ? `chưa đo ${r.traps.filter(t => !t.measured).map(t => t.rule).join(', ')}` : ''].filter(Boolean).join(' · ') || '–';
+    const keptCell = r.regressions.length ? ` (giữ lượt ${r.keptAttempt})` : '';
+    L.push(`| ${r.id}${r.standIn ? ' *' : ''}${r.heldBy ? ' †' : ''} | ${r.clean ? '✓' : r.compiled ? '✗' : '✗ không biên dịch'} | ${r.score} | ${trapCell} | ${r.slipped.join(', ') || '–'} | ${r.attempts}${keptCell} | ${r.firstErrors} → ${r.finalErrors} | ${r.draftScore ?? '–'} | ${r.costUsd.toFixed(4)} | ${sec(r.ms.total)} |`);
   }
   if (report.results.some(r => r.standIn && !r.skipped)) L.push('', '* hình nhân vật giả lập (cảnh lấy từ nhãn duyệt, không có PSD thật): đo vị trí và máy, không đo nét vẽ.');
   if (report.results.some(r => r.heldBy && !r.skipped)) L.push('† máy dựng tự giữ lỗi này (không có bản sai để thử): ca này canh cho máy dựng không lùi lại.');
   if (s.slipped) L.push('Lọt: bẫy đã dính nhưng guard chỉ cảnh báo, cảnh vẫn được apply và render.');
+  if (s.notCompiled) L.push('Không biên dịch: file đạo diễn sai cấu trúc DSL nên không dựng được cảnh; cảnh nhận 0 điểm và bẫy "chưa đo" (không tính là tránh được).');
+  if (s.regressions) L.push('Giữ lượt: một lượt tự sửa làm nhiều lỗi hơn hoặc làm hỏng cảnh đã dựng được, nên bench (như pipeline thật) giữ lại bản tốt nhất trước đó.');
   if (comparison) L.push('', `So với lần trước: điểm ${comparison.scoreDelta >= 0 ? '+' : ''}${comparison.scoreDelta}, chi phí ${comparison.costDelta >= 0 ? '+' : ''}$${comparison.costDelta.toFixed(4)}${comparison.cases.length ? ` · ${comparison.cases.map(c => `${c.id} ${c.before}→${c.after}`).join(', ')}` : ''}`);
   return L.join('\n');
 }
 
 export function historyRow(report) {
   const s = report.summary;
-  return { at: report.at, director: report.director, model: report.model, score: s.score, clean: s.clean, cases: s.cases, trapsSprung: s.trapsSprung, slipped: s.slipped, attempts: s.attempts, costUsd: s.costUsd, ms: s.ms.total, perCase: Object.fromEntries(report.results.filter(r => !r.skipped).map(r => [r.id, { score: r.score, costUsd: r.costUsd, ms: r.ms.total }])) };
+  return { at: report.at, director: report.director, model: report.model, score: s.score, clean: s.clean, cases: s.cases, notCompiled: s.notCompiled, regressions: s.regressions, trapsSprung: s.trapsSprung, slipped: s.slipped, attempts: s.attempts, costUsd: s.costUsd, ms: s.ms.total, perCase: Object.fromEntries(report.results.filter(r => !r.skipped).map(r => [r.id, { score: r.score, costUsd: r.costUsd, ms: r.ms.total }])) };
 }
 
 export async function main({ flags }, { log = console.log, provider = null } = {}) {

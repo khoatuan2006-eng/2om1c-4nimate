@@ -5,8 +5,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fail, fetchWithRetry } from '../pipeline/common.mjs';
-import { structureGuardMessages } from '../pipeline/structured-errors.mjs';
 import { compactStoryboard } from '../pipeline/storyboard.mjs';
+import { dslStructureHint, structureErrorsForPrompt } from './dsl-repair-hint.mjs';
 import { compactSchema, directorPatchSchema, geminiSchemaConfig, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema, SCHEMA_LEVELS } from './output-schemas.mjs';
 
 /** Pick the response schema for a director call: full-scene schema, or its PATCH variant on repair rounds. */
@@ -134,7 +134,9 @@ export function buildDirectorPrompt({ briefMarkdown, currentDirection, guardErro
     parts.push('', 'CURRENT_JSON:' + JSON.stringify(compactDirectionForPrompt(currentDirection)));
   }
   if (guardErrors.length) {
-    parts.push('', 'GUARD_ERRORS:' + JSON.stringify(structureGuardMessages(guardErrors)));
+    parts.push('', 'GUARD_ERRORS:' + JSON.stringify(structureErrorsForPrompt(guardErrors, currentDirection)));
+    const hint = dslStructureHint(guardErrors, currentDirection);
+    if (hint) parts.push('', hint);
   }
   return parts.join('\n');
 }
@@ -187,7 +189,10 @@ export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], 
   const board = compactStoryboard(storyboard);
   if (board && Object.keys(board).length) parts.push('STORYBOARD (Chặng 3.5 — giữ đúng ý hình khi tắt tiếng và kế hoạch hành động; sửa lỗi không được làm trái các dòng này):' + JSON.stringify(board));
   if (palettes && Object.keys(palettes).length) parts.push('POSE_FACE_PALETTE (CHỈ dùng tên có ở đây, hoặc trong danh sách "Có:" của lỗi Studio; KHÔNG tự đặt tên pose/face mới — nếu không có pose khớp lời kể thì chọn pose gần nhất):' + JSON.stringify(palettes));
-  if (guardErrors.length) parts.push('GUARD_ERRORS:' + JSON.stringify(structureGuardMessages(guardErrors)));
+  if (guardErrors.length) parts.push('GUARD_ERRORS:' + JSON.stringify(structureErrorsForPrompt(guardErrors, currentDirection)));
+  // a direction that did not compile: the exact compiler errors above, plus the DSL it has to match (no brief here)
+  const dslHint = dslStructureHint(guardErrors, currentDirection);
+  if (dslHint) parts.push(dslHint);
   // the repair prompt carries no brief: a missing technique effect needs the prop syntax right here
   if (guardErrors.some(e => /\[A5\]/.test(String(e?.message ?? e)))) parts.push(PROP_PATCH_HINT);
   if (reviewDefects.length) {
