@@ -29,12 +29,14 @@ const archive = { search: q => ({ items: items.filter(i => i.name.includes(q)) }
 const run = (quote, a = archive) => resolveSceneResources({ beats: [{ id: 'b1', quote }], castingLock: lock, seriesBible: bible, archive: a })[0].needs;
 const need = (needs, key) => needs.find(n => n.key === key);
 
-test('figurative words raise no need: "bốc lửa", "suối nước nóng", "chớp mắt", "ví hình con cóc", "vận may bùng nổ"', () => {
-  for (const q of ['thân hình bốc lửa của bà', 'đang ở hồ suối nước nóng', 'trong chớp mắt đã tới', 'lấy chiếc ví hình con cóc ra', 'vận may bùng nổ', 'giấy không thể gói được lửa']) {
+test('figurative words raise no need: "bốc lửa", "suối nước nóng", "chớp mắt", "ví hình con cóc", "vận may bùng nổ", "phi tiêu xé gió"', () => {
+  for (const q of ['thân hình bốc lửa của bà', 'đang ở hồ suối nước nóng', 'trong chớp mắt đã tới', 'lấy chiếc ví hình con cóc ra', 'vận may bùng nổ', 'giấy không thể gói được lửa', 'cú đấm xé gió']) {
     const keys = run(q).filter(n => n.key !== 'named').map(n => n.key);
     assert.deepEqual(keys, [], `${q} → ${keys}`);
   }
   assert.equal(need(run('tia lửa bắn ra tung tóe'), 'sparks').status, 'builtin');
+  assert.equal(need(run('Phong Độn: lưỡi gió xé gió lao tới'), 'wind')?.key, 'wind', 'a wind technique is still a wind need');
+  assert.deepEqual(run('Phi tiêu xé gió lao về phía Lan').filter(n => n.key !== 'named').map(n => n.key), ['shuriken'], 'the star is named, the speed is not a wind technique');
 });
 
 test('a prop the story names is "use now"; same element but not named is only a stand-in (a shark is not a water prison)', () => {
