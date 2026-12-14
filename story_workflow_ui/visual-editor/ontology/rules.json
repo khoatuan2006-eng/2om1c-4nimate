@@ -26,7 +26,7 @@
     { "code": "B6", "title": "Cutaway minh họa đúng lời dẫn", "measurability": "frames", "severity": "warning", "checks": ["reviewer"] },
     { "code": "B7", "title": "Cắt đúng vị trí mệnh đề trong lời đọc", "measurability": "plan", "severity": "warning", "checks": ["rule-guards"] },
     { "code": "B8", "title": "Silent storyboard trước khi viết JSON", "measurability": "plan", "severity": "warning", "checks": ["storyboard"] },
-    { "code": "C1", "title": "Cùng bối cảnh: giữ mọi nhân vật/vật thể, không làm mờ người phụ", "measurability": "plan", "severity": "warning", "checks": ["rule-guards"] },
+    { "code": "C1", "title": "Cùng bối cảnh: giữ mọi nhân vật/vật thể, không làm mờ người phụ; câu thoại thấy mặt người nói", "measurability": "plan", "severity": "warning", "checks": ["rule-guards"] },
     { "code": "C2", "title": "Đổi cỡ cảnh như máy quay thật", "measurability": "plan", "severity": "warning", "checks": ["rule-guards"] },
     { "code": "C3", "title": "Không đổi kích thước riêng một vật/nhân vật giữa các cut", "measurability": "plan", "severity": "warning", "checks": ["rule-guards"] },
     { "code": "C4", "title": "Đạo cụ cầm tay gắn bằng prop.attach", "measurability": "plan", "severity": "warning", "checks": ["rule-guards"] },

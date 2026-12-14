@@ -24,6 +24,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { composePlan, guardDirection, guardScene, renderBrief } from '../pipeline/stage4-direct.mjs';
 import { draftReview } from '../pipeline/draft-review.mjs';
+import { assetInventory } from '../pipeline/stage2-casting.mjs';
 import { buildScene } from '../scene-plan.mjs';
 import { directorOutputSchema } from '../agent-runtime/output-schemas.mjs';
 import { castPalettes, resolveProvider } from '../agent-runtime/providers.mjs';
@@ -99,6 +100,14 @@ export function allCases({ labeledDir = LABELED_DIR } = {}) {
 
 // ---------- one scene through the loop ----------
 
+/** The casting lock as stage2 writes it in production: each character carries the inventory of its asset (every pose
+ *  and face it really has), so the resource check knows what exists before compile. */
+export function withInventory(castingLock, catalog) {
+  const byId = new Map(catalog.map(a => [a.id, a]));
+  const cast = Object.fromEntries(Object.entries(castingLock.cast ?? {}).map(([k, e]) => [k, e.inventory || !byId.has(e.asset) ? e : { ...e, inventory: assetInventory(byId.get(e.asset), { faceStyle: e.faceStyle, omitFace: e.omitFace }) }]));
+  return { ...castingLock, cast };
+}
+
 function caseEnv(c, workDir) {
   const sceneId = c.sceneId ?? 'S01', episode = c.episode ?? 'ep01';
   const storyBeats = { episode, scenes: [{ id: sceneId, beats: Object.entries(c.quotes).map(([id, quote]) => ({ id, quote })) }] };
@@ -106,8 +115,9 @@ function caseEnv(c, workDir) {
   const timingLock = c.timingLock ?? { fps: 30, beats: Object.fromEntries(Object.keys(c.quotes).map(id => [id, { frames: 120, scene: sceneId }])), scenes: { [sceneId]: {} } };
   const timingFile = join(workDir, `${c.id}.timing-lock.json`);
   writeJson(timingFile, timingLock);
+  const catalog = c.catalog ?? DIRECTOR_BENCH_CATALOG;
   return { sceneId, episode, series: c.series ?? 'director-bench', storyBeats, timingLock, timingFile, frames,
-    castingLock: c.castingLock ?? DIRECTOR_BENCH_CASTING, catalog: c.catalog ?? DIRECTOR_BENCH_CATALOG,
+    castingLock: withInventory(c.castingLock ?? DIRECTOR_BENCH_CASTING, catalog), catalog,
     prepareSelections: c.prepareSelections ?? directorBenchSelections, seriesBible: c.seriesBible ?? null };
 }
 

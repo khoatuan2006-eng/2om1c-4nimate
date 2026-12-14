@@ -168,11 +168,19 @@ export const REPAIR_RULES = [
 export function castPalettes(direction, castingLock) {
   const who = new Set();
   const visit = n => (n?.actors ?? []).forEach(a => a?.who && who.add(a.who));
-  for (const b of direction?.beats ?? []) { visit(b); (b.cuts ?? []).forEach(visit); }
+  for (const b of direction?.beats ?? []) {
+    visit(b); (Array.isArray(b?.cuts) ? b.cuts : []).forEach(visit);
+    for (const v of Object.values(b?.with ?? {})) if (typeof v === 'string' && castingLock?.cast?.[v]) who.add(v);
+    for (const c of Array.isArray(b?.cuts) ? b.cuts : []) for (const w of Object.keys(c?.act ?? {})) who.add(w);
+  }
+  // the stage DSL names its cast in stage.blocking (and the actors[] form in cast), never in actors[]
+  for (const w of [...Object.keys(direction?.stage?.blocking ?? {}), ...(Array.isArray(direction?.cast) ? direction.cast : [])]) who.add(w);
   const names = p => Object.entries(p ?? {}).map(([k, v]) => (k === v ? k : `${k}=${v}`));
+  // what the asset really has beyond the curated palette (the inventory), so a repair can pick any existing name
+  const more = (palette, inventory) => (Array.isArray(inventory) ? inventory : []).filter(n => !Object.hasOwn(palette ?? {}, n)).slice(0, 40);
   return Object.fromEntries([...who].filter(w => castingLock?.cast?.[w]).map(w => {
     const c = castingLock.cast[w];
-    return [w, { pose: names(c.posePalette), ...(c.omitFace ? { face: 'KHÔNG gán face' } : { face: names(c.facePalette) }) }];
+    return [w, { pose: [...names(c.posePalette), ...more(c.posePalette, c.inventory?.poses)], ...(c.omitFace ? { face: 'KHÔNG gán face' } : { face: [...names(c.facePalette), ...more(c.facePalette, c.inventory?.faces)] }) }];
   }));
 }
 

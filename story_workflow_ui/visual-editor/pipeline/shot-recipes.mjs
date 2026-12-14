@@ -383,7 +383,7 @@ function expandOnce(direction, { castingLock = null, storyBeats = null, prevStat
     if (name !== 'melee_knockback' && r.result !== undefined && !THROW_RESULTS.includes(r.result)) { errors.push(`${where}: with.result phải là ${THROW_RESULTS.join('|')}`); continue; }
     if (name === 'enter' && r.from !== undefined && !['left', 'right'].includes(r.from)) { errors.push(`${where}: enter cần with.from là left hoặc right`); continue; }
     if (name === 'enter' && placed.has(r.who)) { errors.push(`${where}: enter — ${r.who} đã đứng trên sân khấu từ beat trước; bỏ enter, hoặc cho ${r.who} walk_out trước`); continue; }
-    if (castingLock?.props && [r.prop, r.propB].some(p => p && !Object.hasOwn(castingLock.props, p))) { errors.push(`${where}: with.prop "${[r.prop, r.propB].find(p => p && !Object.hasOwn(castingLock.props, p))}" chưa có trong casting-lock props`); continue; }
+    if (castingLock?.props && [r.prop, r.propB].some(p => p && !Object.hasOwn(castingLock.props, p))) { errors.push(`${where}: with.prop "${[r.prop, r.propB].find(p => p && !Object.hasOwn(castingLock.props, p))}" chưa có trong casting-lock props (có: ${Object.keys(castingLock.props).join(', ') || 'không có'})`); continue; }
     const actorRoles = [...new Set([...recipe.roles, ...(['jutsu_clash', 'dialogue_two_shot'].includes(name) ? [] : ['target'])])].filter(k => r[k]);
     if (new Set(actorRoles.map(k => r[k])).size < actorRoles.length && ['projectile_throw', 'jutsu_cast', 'jutsu_clash', 'melee_knockback', 'dialogue_two_shot'].includes(name)) { errors.push(`${where}: ${name} cần hai người khác nhau (${actorRoles.map(k => `${k}=${r[k]}`).join(', ')})`); continue; }
     const emo = EMOTION[r.emotion ?? 'calm'];
@@ -466,7 +466,7 @@ function expandOnce(direction, { castingLock = null, storyBeats = null, prevStat
 /** Short recipe menu for the director brief/guide. */
 export function renderRecipeMenu() {
   return [
-    'SHOT RECIPES (khuyên dùng: chỉ chọn recipe + vai + cảm xúc, code tự bung cut/camera/FX/SFX; viết "cuts" tay khi cần thủ pháp riêng):',
+    'SHOT RECIPES (khuyên dùng: chỉ chọn recipe + vai + cảm xúc, code tự bung cut/camera/FX/SFX; viết "cuts" tay khi cần thủ pháp riêng; recipe/with ở CẤP BEAT thay cho cuts, không trong cut):',
     ...RECIPE_NAMES.map(n => `- ${n}(${SHOT_RECIPES[n].roles.join(', ') || '—'}): ${SHOT_RECIPES[n].purpose}`),
     `  cách viết: {"ref":"b3","recipe":"table_dialogue","with":{"speaker":"<alias>","listener":"<alias>","emotion":"${EMOTIONS.join('|')}","others"?:[...],"table"?:"<prop alias>","staging"?:"depth"},"poses"?:{"<alias>":{"pose":"…","face":"…"}},"ratios"?:[…],"_intent":"…"}`,
     `  dàn dựng: enter {"who","from"?} · walk_out {"who","exit"?} · melee_knockback {"attacker","target","result"?:"knockback|fall"}`,

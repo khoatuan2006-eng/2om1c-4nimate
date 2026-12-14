@@ -50,15 +50,26 @@ export function faceCutShare(box) {
  * no pass: frames still have to be captured and reviewed.
  */
 export function draftReview({ stageIR, document = null, plan = null, source = null } = {}) {
-  const pc = planCuts(plan), findings = [];
+  const pc = planCuts(plan), findings = [], speakerSeen = new Map();
   for (const cut of stageIR?.cuts ?? []) {
     const id = cutIdOf(cut), planCut = pc.get(id), label = guardLabel(cut);
     const keys = [['đầu cut', cut.camera?.a], ...(cut.camera?.midKeys ?? []).map(k => [`frame ${k.frame}`, k]), ['cuối cut', cut.camera?.b]].filter(([, k]) => k);
     const focus = planCut?.focus ? [planCut.focus].flat() : null;
     const over = cut.angle === 'reverse' || cut.angle === 'ots', close = cut.shot === 'close' || over;
     const speaker = planCut?.speaker ?? (typeof planCut?.speech === 'object' ? planCut.speech?.who : undefined);
-    // who the cut is about: its focus or speaker; a group shot with neither is about everyone in it
-    const subjects = new Set(focus ?? (speaker ? [speaker] : close ? [] : (cut.actors ?? []).map(a => a.who)));
+    // a listener's reaction shot: the camera is put on someone else while the line is spoken, as a close-up (or with a
+    // reaction corner). Anywhere else the person speaking must be seen, even when the focus is on someone else.
+    const reaction = Boolean(speaker && focus && !focus.includes(speaker) && (close || planCut?.reactionCorner));
+    // who the cut is about: its focus and its speaker; a group shot with neither is about everyone in it
+    const subjects = new Set([...(focus ?? (speaker ? [] : close ? [] : (cut.actors ?? []).map(a => a.who))), ...(speaker && !reaction ? [speaker] : [])]);
+    if (speaker) {
+      // seen in this cut: the speaker's face is in frame at some camera key, or a reaction corner shows the speaker
+      const sa = (cut.actors ?? []).find(a => a.who === speaker);
+      const visible = !sa || planCut?.reactionCorner?.who === speaker || keys.some(([, cam]) => faceCutShare(faceOnScreen(sa, cam)) < 0.999);
+      const seen = (speakerSeen.get(cut.beatId) ?? { speaker, cuts: [] });
+      seen.cuts.push({ id, label, reaction, visible });
+      speakerSeen.set(cut.beatId, seen);
+    }
     for (const a of cut.actors ?? []) {
       if (moves(planCut?.actors?.find(p => p.who === a.who))) continue; // entering, leaving or travelling: edges are expected
       let worst = null;
@@ -73,6 +84,12 @@ export function draftReview({ stageIR, document = null, plan = null, source = nu
       if (worst.share >= 0.999) {
         // fully out: fine for anyone the cut is not about; the people it is about must be seen
         if (!subject) continue;
+        if (a.who === speaker && !(focus ?? []).includes(a.who)) {
+          findings.push({ source: 'draft', cutId: id, label, rule: 'C1', code: 'DRAFT_SPEAKER_OFF', severity: 'error', who: a.who, at: worst.where,
+            message: `${label}: [C1] (khung nháp) "${a.who}" đang nói nhưng mặt ở ngoài khung lúc ${worst.where} (máy đặt vào ${(focus ?? []).join(', ') || 'người khác'})`,
+            fixHint: `cho ${a.who} vào khung (focus/on cả hai người hoặc cỡ rộng hơn); nếu cố ý quay phản ứng người nghe thì dùng cỡ cận (close) vào người nghe hoặc reactionCorner` });
+          continue;
+        }
         findings.push({ source: 'draft', cutId: id, label, rule: 'C1', code: 'DRAFT_SUBJECT_OFF', severity: 'error', who: a.who, at: worst.where,
           message: `${label}: [C1] (khung nháp) "${a.who}" là người cut này nói tới nhưng mặt ở ngoài khung lúc ${worst.where}`,
           fixHint: `đưa ${a.who} vào khung: đứng gần nhóm hơn, đổi cỡ cảnh rộng hơn hoặc focus vào ${a.who}` });
@@ -82,6 +99,14 @@ export function draftReview({ stageIR, document = null, plan = null, source = nu
           fixHint: subject ? `giữ mặt ${a.who} trong khung: bỏ/giảm động tác máy, lùi cỡ cảnh hoặc cho ${a.who} đứng vào trong` : `mặt người đứng cạnh phải ở hẳn trong hoặc hẳn ngoài khung: dời ${a.who} hoặc đổi khung` });
       }
     }
+  }
+  // a reaction shot is a choice inside a line: the speaker is seen in another cut of the same beat (shot/reverse shot) or
+  // in a reaction corner. A line whose speaker is never seen in any cut of its beat is a defect, not a reaction.
+  for (const [beatId, { speaker, cuts: sc }] of speakerSeen) {
+    if (!sc.length || sc.some(c => c.visible) || !sc.some(c => c.reaction)) continue;
+    findings.push({ source: 'draft', cutId: sc[0].id, label: sc[0].label, rule: 'C1', code: 'DRAFT_SPEAKER_UNSEEN', severity: 'error', who: speaker,
+      message: `${sc[0].label}: [C1] (khung nháp) "${speaker}" nói ở beat ${beatId} nhưng không cut nào thấy mặt ${speaker} (chỉ có cận người nghe)`,
+      fixHint: `quay phản ứng người nghe thì giữ một cut thấy ${speaker} trong cùng beat (chia beat thành cuts), hoặc thêm reactionCorner {"who":"${speaker}"}` });
   }
   // what the critic already measures on the compiled draft (face covered, bubble on a face, out of frame)
   const critic = critiqueScene({ stageIR, document, ...(source ? { source } : {}) }, { plan, skipCameraJump: true });

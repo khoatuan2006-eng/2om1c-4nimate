@@ -16,7 +16,8 @@ import { authorLabel, authorNameOf } from './author-names.mjs';
 import { renderResourceBrief, resolveSceneResources, resourceProposals, withArchiveMeta } from './resource-resolver.mjs';
 import { declinedKeys, readDecisions, standInKeys } from './resource-gate.mjs';
 import { directionSha } from '../agent-runtime/events.mjs';
-import { expandRecipes, renderRecipeMenu } from './shot-recipes.mjs';
+import { expandRecipes, RECIPE_KEYS, renderRecipeMenu } from './shot-recipes.mjs';
+import { checkDirectionResources } from './resource-check.mjs';
 import { expandStagedDirection, isDslStage, validateStageFlags } from './direction-dsl.mjs';
 import { dialogueChecks } from './dialogue-checks.mjs';
 import { resolveWordAnchors, wordTimingsPath } from './word-timing.mjs';
@@ -193,6 +194,9 @@ export function namespacedPlanId(planId, config) {
 }
 
 export function composePlan({ direction, storyBeats, castingLock, timingLock, paths, config }) {
+  // poses, faces, props and locations are checked on the raw direction first, so they come in the same round as the
+  // structure errors below (before, a missing face surfaced only when the compiler or Studio rejected it)
+  const resourceErrors = castingLock ? checkDirectionResources(direction, castingLock).errors : [];
   const staging = isDslStage(direction)
     ? expandStagedDirection(direction, { castingLock, storyBeats, sceneId: storyBeats.scenes.length === 1 ? storyBeats.scenes[0].id : undefined, resolveSpeaker: resolveSpeakerAlias })
     : direction._staging;
@@ -207,7 +211,7 @@ export function composePlan({ direction, storyBeats, castingLock, timingLock, pa
     if (Object.hasOwn(direction, 'stage') && !stageFlags) stageFlags = validateStageFlags(direction.stage);
   }
   const { errors: stagingErrors = [], warnings = [], rawMarks } = staging ?? {};
-  const errors = [...stagingErrors, ...(stageFlags?.errors ?? []), ...(recipeExpansion?.errors ?? [])];
+  const errors = [...resourceErrors, ...stagingErrors, ...(stageFlags?.errors ?? []), ...(recipeExpansion?.errors ?? [])];
   const extra = Object.keys(direction).filter(k => !DIRECTION_ONLY_KEYS.includes(k) && !k.startsWith('_'));
   if (extra.length) errors.push(`file đạo diễn có trường lạ: ${extra.join(', ')} (chỉ nhận ${DIRECTION_ONLY_KEYS.join(', ')})`);
   const scene = storyBeats.scenes.find(s => s.id === direction.scene);
@@ -227,6 +231,15 @@ export function composePlan({ direction, storyBeats, castingLock, timingLock, pa
     for (const key of FORBIDDEN_BEAT_KEYS) if (key in d) errors.push(`beat ${d.ref}: không được tự đặt "${key}" (lấy từ story-beats/timing-lock)`);
     if (directed.has(d.ref)) errors.push(`beat ${d.ref} khai báo hai lần`); directed.add(d.ref);
     const { ref, ...rest } = d;
+    // a recipe that failed to expand already has its error: its recipe/with left on the beat would only add
+    // "trường lạ: recipe" on top (the same mistake reported twice, the second time with the wrong fix)
+    if (rest.recipe !== undefined && recipeExpansion?.errors?.length) for (const k of RECIPE_KEYS) delete rest[k];
+    for (const [ci, cut] of (Array.isArray(rest.cuts) ? rest.cuts : []).entries()) {
+      const misplaced = RECIPE_KEYS.filter(k => cut && typeof cut === 'object' && k in cut);
+      if (!misplaced.length) continue;
+      errors.push(`beat ${ref}[${ci}]: ${misplaced.join('/')} thuộc cấp beat, thay cho cuts — viết {"ref":"${ref}","recipe":"<tên>","with":{…}} và bỏ "cuts" của beat này`);
+      rest.cuts = rest.cuts.map((c, i) => i === ci ? Object.fromEntries(Object.entries(c).filter(([k]) => !RECIPE_KEYS.includes(k))) : c);
+    }
     const normLocation = l => l === undefined ? undefined : typeof l === 'string' ? { asset: resolveAsset(l, castingLock.locations) } : { ...l, asset: resolveAsset(l.asset, castingLock.locations) };
     const fixProps = props => props?.map(p => ({ ...p, prop: resolveAsset(p.prop, castingLock.props) }));
     const fixCut = c => ({ ...c, ...(c.location !== undefined ? { location: normLocation(c.location) } : {}), ...(c.props ? { props: fixProps(c.props) } : {}) });
@@ -680,7 +693,7 @@ export function renderDirectorGuide({ sceneId = '<sceneId>', series = '<series>'
     `- \`scenes/${sceneId}.json\` là **JSON thuần**: không code, không vòng lặp, không \`repeat/repeats/loop\`; không tự gõ \`quote\`/\`frames\`/\`id\` (lấy từ story-beats và timing-lock). Khi sửa hãy ghi mới hoàn toàn file sạch, không để trùng khóa.`,
     '- **Trước khi dựng, viết `_understanding` ở đầu file** (2–4 câu, ≥ 60 ký tự, bằng lời của bạn): cảnh này kể gì, cảm xúc chính, ai đối đầu ai ở đâu, và điểm nào dễ hiểu sai. Thiếu thì `scene_apply` từ chối.',
     '- **Mỗi cut bắt buộc có `_intent`** ở đầu: ≥ 8 ký tự, ý đồ góc máy & cảm xúc thật, không để `<điền…>`, không trùng cut liền trước. Khóa `_` chỉ là ghi chú, bị bỏ khi ghép.',
-    '- **Ưu tiên DSL dàn cảnh cho một bối cảnh.** Khai `stage: {location, blocking: {alias: "left"}, props: {table: "center-left"}}`. Dùng `"under:table"` hay `"behind:table"` cho quan hệ với đạo cụ. Mỗi cut chọn `shot` + `on` (hai alias cho `two-shot`), và chỉ khai thay đổi `act: {alias: "pose / face"}`, `move: {alias: "right"}` hoặc `exit: {alias: "left"}`. `recipe: "walk_out"` nhận `with: {who, exit}`. Đích là direction dưới 5 KB. Compiler tự đặt tọa độ, giữ trạng thái và bung thành cuts.',
+    '- **Ưu tiên DSL dàn cảnh cho một bối cảnh.** Khai `stage: {location, blocking: {alias: "left"}, props: {table: "center-left"}}`. Dùng `"under:table"` hay `"behind:table"` cho quan hệ với đạo cụ. Mỗi cut chọn `shot` + `on` (hai alias cho `two-shot`), và chỉ khai thay đổi `act: {alias: "pose / face"}`, `move: {alias: "right"}` hoặc `exit: {alias: "left"}`. `recipe` ở **cấp beat thay cho `cuts`**, vd `{"ref":"b4","recipe":"walk_out","with":{"who":"…","exit":"left"}}`. Đích là direction dưới 5 KB. Compiler tự đặt tọa độ, giữ trạng thái và bung thành cuts.',
     '- **Cú pháp DSL mở rộng:** `act.<who>.motion` nhận mảng nối bước có `at`/`frames`/`"stop"` (vd `[{type:"walk-in-left",frames:24,toX:900},{type:"stop",frames:8},{type:"nod",at:32}]`); `path` đặt quỹ đạo `[{x:400,y:960,at:0},{x:900,y:960,at:24}]` và `attach` hỗ trợ gắn lên đạo cụ `{"prop":"table","point":"top"}` hoặc 2 điểm neo `{"who":"a","points":["hand","hand2"],"grips":[0.15,0.85]}`; chiều sâu bật bằng `stage.placement:"depth"` kèm `blocking:{a:{at:"left",depth:"near"}}`/`stageDepth`/`move:{a:{to:"right",toDepth:0.7}}` hoặc recipe ≥ 3 người `with.staging:"depth"`; bật solver chống đè chữ bằng `stage.layout:"solve"`.',
     '- Chỉ chọn `pose`/`face` trong thực đơn ở mục 2 (ngoài thực đơn = cảnh báo cho Reviewer; trong `poseBlacklist`, hoặc có `face` ở nhân vật `omitFace` = lỗi chặn).',
     '- Không hai cut liền nhau trùng cấu hình; không giữ ≥ 3 cut liên tiếp dùng `shot: "wide"` tĩnh; cut > 3.5s phải có camera/chuyển động/`faceSteps`.',
