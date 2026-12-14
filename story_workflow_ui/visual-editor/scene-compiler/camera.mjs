@@ -82,8 +82,8 @@ export function lockedFraming({ shot = 'medium', angle = 'standard', entities, t
   return { X: (Math.max(...ax) + Math.min(...ax)) / 2, Y: feet - eh * 0.66, tx: 960, ty: 470, scale: Math.max(1, Math.min(angle === 'hero-low' ? 1.55 : 1.42, fit)) };
 }
 
-/** Room kept between an outer face and the frame edge in a group medium. */
-export const MEDIUM_FACE_MARGIN = 60;
+/** Room kept between an outer face and the frame edge in a group medium (the head outline runs past the features). */
+export const MEDIUM_FACE_MARGIN = 100;
 /** Studio's camera validator accepts scale 1..2; a close shot plus push-in must stay inside it. */
 export const MAX_CAMERA_SCALE = 2;
 export const CAMERA_JUMP_PX = 250;

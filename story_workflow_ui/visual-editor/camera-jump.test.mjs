@@ -22,9 +22,9 @@ test('[C2] camera jump: a subject at the edge of the master: the medium keeps ev
   const sequence = [edge('b1', 'medium'), edge('b2', 'close', 'tsunade'), edge('b3', 'medium', 'tsunade')];
   assert.deepEqual(cameraJumpChecks(plan, sequence), []);
   // the residual slide is still measured, and named with its cause once it passes a (stricter) limit
-  const hits = cameraJumpChecks(plan, sequence, { thresholdPx: 100 });
+  const hits = cameraJumpChecks(plan, sequence, { thresholdPx: 60 });
   assert.deepEqual(hits.map(h => h.slice(0, 13)), ['beat b2[0]: [', 'beat b3[0]: [']);
   assert.match(hits[0], /\[C2\] camera nhảy ngang ~\d+px .*tsunade đứng sát mép khung cut trước/);
   assert.match(hits[1], /tsunade đứng sát mép khung cut này/);
-  assert.deepEqual(cameraJumpChecks({ location: 'tavern' }, [edge('b1', 'medium'), edge('b2', 'close', 'tsunade')], { thresholdPx: 100 }), [], 'only under lockedStage');
+  assert.deepEqual(cameraJumpChecks({ location: 'tavern' }, [edge('b1', 'medium'), edge('b2', 'close', 'tsunade')], { thresholdPx: 60 }), [], 'only under lockedStage');
 });
