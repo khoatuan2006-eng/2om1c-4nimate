@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { buildDirectorPrompt, buildDirectorRepairPrompt } from './agent-runtime/providers.mjs';
 import { dslStructureHint, isStructureError, structureErrorsForPrompt } from './agent-runtime/dsl-repair-hint.mjs';
 import { MOTION_PRESETS } from './scene-compiler/constants.mjs';
+import { runDirectorBench } from './evals/director-bench.mjs';
+import { DIRECTOR_BENCH_CASES } from './evals/director-bench-cases.mjs';
 
 const direction = { version: 1, scene: 'S01', location: 'street', cast: ['hero'], beats: [{ ref: 'b1', actors: [{ who: 'hero', at: 560 }] }, { ref: 'b2', actors: [{ who: 'hero', at: 'keep' }] }] };
 const MOTION = 'Kế hoạch cảnh: [INVALID_VALUE] beats[0].motion: beat b1: motion phải thuộc none/dash-left → chọn một trong: none, dash-left';
@@ -43,4 +45,44 @@ test('a stage-DSL file gets the stage syntax reminder, and its act/move fields a
   assert.match(hint, /two-shot/);
   const [e] = structureErrorsForPrompt([ACT], staged);
   assert.equal(e.fix, 'đổi "act" thành "action"', 'only an actors[] file has the act → actors[] rewrite');
+});
+
+// Khoa's second DeepSeek run on DB03: both remaining errors were the act format (b1[0].act.hero, b2[0].act.rival),
+// and the compiler said only 'dùng "pose / face" hoặc đối tượng …' whatever the cause.
+const stagedDb03 = actB1 => ({ version: 1, scene: 'S01', stage: { location: 'street', blocking: { hero: 'left', rival: 'right' } }, beats: [
+  { ref: 'b1', speech: { who: 'hero', fromQuote: true }, cuts: [{ _intent: 'Trung cảnh, Minh quát Phong', shot: 'medium', on: 'hero', act: actB1 }] },
+  { ref: 'b2', speech: { who: 'rival', fromQuote: true }, cuts: [{ _intent: 'Phong đáp lại, giữ chỗ đứng', shot: 'medium', on: 'rival', act: { rival: { faceTo: 'hero' } } }] }] });
+const benchAct = async act => (await runDirectorBench({ director: 'fake-model', rounds: 1, cases: [DIRECTOR_BENCH_CASES.find(c => c.id.startsWith('DB03'))],
+  provider: { directScene: async () => ({ direction: stagedDb03(act), usage: { inputTokens: 1, outputTokens: 1 }, model: 'gemini-2.5-flash' }) } })).results[0];
+
+test('the act shape the hint shows compiles, as an object or as "pose / face"', async () => {
+  for (const act of [{ hero: { pose: '站立', face: '认真', faceTo: 'rival' }, rival: { faceTo: 'hero' } }, { hero: '站立 / 认真', rival: { faceTo: 'hero' } }]) {
+    const r = await benchAct(act);
+    assert.equal(r.compiled, true, r.errors.join(' | '));
+    assert.equal(r.score, 100);
+  }
+});
+
+test('a rejected act names its cause and carries a valid example with the actor\'s own pose and face', async () => {
+  const cases = [
+    [{ hero: { pose: '站立', action: 'quát' } }, /trường lạ trong act: action/],
+    [{ hero: { look: 'rival' } }, /look "rival" chỉ nhận left\/right; nhìn một người thì dùng faceTo/],
+    [{ hero: { look: 'left', faceTo: 'rival' } }, /look HOẶC faceTo, không cả hai/],
+    [{ hero: '站立 / 认真 / quát' }, /phải là "pose" hoặc "pose \/ face"/],
+    [{ hero: { faceTo: 'villager' } }, /faceTo "villager" phải là alias của một người khác đang trên sân khấu \(có: rival\)/],
+  ];
+  for (const [act, cause] of cases) {
+    const r = await benchAct(act);
+    assert.equal(r.compiled, false);
+    const e = r.errors.find(x => x.startsWith('beat b1[0].act.hero:'));
+    assert.match(e ?? '', cause, r.errors.join(' | '));
+    assert.ok(e.includes('"act": {"hero":{"pose":"站立","face":"认真","faceTo":"rival"}}'), e);
+  }
+});
+
+test('the stage-DSL reminder shows the act shape on a cut built from the file\'s own cast', () => {
+  const hint = dslStructureHint(['beat b1[0].act.hero: x'], stagedDb03({}));
+  assert.match(hint, /`act` = đối tượng \{alias: giá trị\}/);
+  assert.match(hint, /"act":\{"hero":\{"pose":"<pose của hero>","face":"<face của hero>","faceTo":"rival"\},"rival":\{"faceTo":"hero"\}\}/);
+  assert.match(hint, /không cả hai/);
 });

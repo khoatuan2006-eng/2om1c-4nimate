@@ -5,6 +5,7 @@
 //   node visual-editor/evals/director-bench.mjs --director=replay       # $0: review-label cases replay the plan that was reviewed
 //   node visual-editor/evals/director-bench.mjs --director=<provider> --model=<id> --real-api --cases=<one id> [--max-cost=0.2]
 //   options: --cases=DB01,label-ep08-S01 · --rounds=2 · --json · --out=<file.json> · --compare=<prev.json> · --no-history
+//            · --no-save (a model run is otherwise saved whole, every round's JSON included, keys redacted)
 //
 // Each case runs the director loop of agent:run without Studio: brief → direction → compose → Auto-Guard → compile
 // (Stage IR, stand-in art) → guard on the compiled stage (critic) → draft review on every camera key → repair with the
@@ -176,7 +177,7 @@ export async function runCase(c, { director = 'gold', provider = null, model, ro
   const brief = renderBrief({ sceneId: env.sceneId, episode: env.episode, series: env.series, storyBeats: env.storyBeats, castingLock: env.castingLock, timingLock: env.timingLock, seriesBible: env.seriesBible, includeRecipes: true });
   const briefTokens = Math.ceil(brief.length / 4);
   const dir = offline ? offlineDirector(director, c) : { direct: input => provider.directScene(input) };
-  const calls = [], regressions = [];
+  const calls = [], regressions = [], roundLog = [];
   const storyQuotes = Object.fromEntries(env.storyBeats.scenes[0].beats.map(b => [b.id, b.quote]));
   let evalRes = null, first = null, direction = null, best = null, attempts = 0, modelMs = 0, compileMs = 0, checkMs = 0;
   if (dir.plan) {
@@ -188,7 +189,8 @@ export async function runCase(c, { director = 'gold', provider = null, model, ro
       attempts = attempt;
       const t = Date.now();
       // the repair gets what the production loop gives it: the best direction so far, its exact errors, palettes, quotes
-      const out = await dir.direct({ briefMarkdown: brief, ragContext: null, outputSchema, currentDirection: best?.direction ?? null, guardErrors: attempt === 1 ? [] : best.evalRes.errors, attempt, round: attempt, palettes: castPalettes(best?.direction, env.castingLock), storyQuotes });
+      const repairFrom = best?.attempt ?? null, sentErrors = attempt === 1 ? [] : best.evalRes.errors;
+      const out = await dir.direct({ briefMarkdown: brief, ragContext: null, outputSchema, currentDirection: best?.direction ?? null, guardErrors: sentErrors, attempt, round: attempt, palettes: castPalettes(best?.direction, env.castingLock), storyQuotes });
       const ms = out.durationMs || (Date.now() - t);
       modelMs += ms;
       const call = budget.recordCall({ role: attempt === 1 ? 'director' : 'director-repair', scene: c.id, model: out.model ?? model ?? director, ...(out.usage ?? {}), durationMs: ms });
@@ -200,6 +202,9 @@ export async function runCase(c, { director = 'gold', provider = null, model, ro
       // rolled back and recorded, so a worse fix round never replaces a better one unnoticed
       const step = keepBestAttempt(best && { ...best, planInvalid: !best.evalRes.compiled }, { attempt, errors: res.errors, direction, evalRes: res, planInvalid: !res.compiled });
       calls.push({ attempt, model: call.model, inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd, ms, errors: res.errors.length, compiled: res.compiled, ...(step.regressed ? { regressed: true } : {}) });
+      // what the model wrote this round (its JSON as returned: the full direction, or the patch on a repair), what it was
+      // given to fix, and what came out: the record needed to see where a model writes the DSL wrong
+      roundLog.push({ attempt, from: repairFrom, mode: out.mode ?? (attempt === 1 ? 'full' : 'patch'), sentErrors, raw: out.raw ?? null, direction: structuredClone(direction), compiled: res.compiled, errors: res.errors, warnings: res.warnings, ...(step.regressed ? { regressed: true, keptAttempt: step.best.attempt } : {}) });
       if (step.regressed) regressions.push({ attempt, errors: res.errors.length, compiled: res.compiled, keptAttempt: step.best.attempt, keptErrors: step.best.errors.length, sample: res.errors.slice(0, 3) });
       best = step.best;
       evalRes = best.evalRes;
@@ -222,6 +227,7 @@ export async function runCase(c, { director = 'gold', provider = null, model, ro
     id: c.id, title: c.title, seen: c.seen, standIn: Boolean(c.standIn), heldBy: c.heldBy ?? null,
     clean, compiled, score, attempts, keptAttempt: best?.attempt ?? attempts, firstErrors: first.errors.length, finalErrors: evalRes.errors.length,
     regressions,
+    rounds: roundLog,
     traps, slipped: traps.filter(t => t.sprung && !t.blocking).map(t => t.rule),
     draftScore: evalRes.draftScore ?? null,
     errors: evalRes.errors.slice(0, 8),
@@ -296,8 +302,31 @@ export function formatDirectorBench(report, comparison = null) {
   if (s.slipped) L.push('Lọt: bẫy đã dính nhưng guard chỉ cảnh báo, cảnh vẫn được apply và render.');
   if (s.notCompiled) L.push('Không biên dịch: file đạo diễn sai cấu trúc DSL nên không dựng được cảnh; cảnh nhận 0 điểm và bẫy "chưa đo" (không tính là tránh được).');
   if (s.regressions) L.push('Giữ lượt: một lượt tự sửa làm nhiều lỗi hơn hoặc làm hỏng cảnh đã dựng được, nên bench (như pipeline thật) giữ lại bản tốt nhất trước đó.');
+  if (!OFFLINE_DIRECTORS.includes(report.director)) {
+    const withRounds = report.results.filter(r => r.rounds?.length);
+    if (withRounds.length) L.push('', 'Từng lượt (JSON model trả về ở mỗi lượt nằm trong file kết quả, mục results[].rounds[].raw):');
+    for (const r of withRounds) for (const x of r.rounds) L.push(`- ${r.id} lượt ${x.attempt}${x.from ? ` (sửa từ lượt ${x.from}, ${x.sentErrors.length} lỗi gửi kèm)` : ''}: ${x.mode === 'patch' ? 'bản vá' : 'bản đầy đủ'} → ${x.errors.length} lỗi, ${x.compiled ? 'biên dịch được' : 'không biên dịch'}${x.regressed ? `, tệ hơn nên giữ lượt ${x.keptAttempt}` : ''}${x.errors.length ? ` · ${x.errors.slice(0, 2).map(e => e.length > 160 ? `${e.slice(0, 157)}…` : e).join(' | ')}` : ''}`);
+    if (report.savedTo) L.push(`File kết quả: ${report.savedTo}`);
+  }
   if (comparison) L.push('', `So với lần trước: điểm ${comparison.scoreDelta >= 0 ? '+' : ''}${comparison.scoreDelta}, chi phí ${comparison.costDelta >= 0 ? '+' : ''}$${comparison.costDelta.toFixed(4)}${comparison.cases.length ? ` · ${comparison.cases.map(c => `${c.id} ${c.before}→${c.after}`).join(', ')}` : ''}`);
   return L.join('\n');
+}
+
+const SECRET_ENV = /KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL/i;
+const SECRET_SHAPES = [/\bsk-[A-Za-z0-9_-]{16,}/g, /\bAIza[0-9A-Za-z_-]{30,}/g, /\bgh[pousr]_[A-Za-z0-9]{20,}/g, /\bBearer\s+[A-Za-z0-9._-]{16,}/g];
+/** A copy of `value` safe to save: every API key value from the environment (or given) and anything shaped like a key
+ *  is replaced. Model output and prompts never need a key, so a match can only be a leak. */
+export function redactSecrets(value, { env = process.env, extra = [] } = {}) {
+  const known = [...Object.entries(env).filter(([k, v]) => SECRET_ENV.test(k) && typeof v === 'string' && v.length >= 12).map(([, v]) => v), ...extra.filter(v => typeof v === 'string' && v.length >= 8)];
+  const clean = str => SECRET_SHAPES.reduce((t, re) => t.replace(re, '[đã ẩn]'), known.reduce((t, k) => t.split(k).join('[đã ẩn]'), str));
+  const walk = v => typeof v === 'string' ? clean(v) : Array.isArray(v) ? v.map(walk) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)])) : v;
+  return walk(value);
+}
+
+/** Where a real-model run is saved in full (every round's JSON): scratch/director-bench/<time>-<model>-<cases>.json. */
+export function runFileName(report) {
+  const ids = report.results.map(r => r.id.split('-')[0]).join('_').slice(0, 60);
+  return `${String(report.at).replace(/[:.]/g, '-')}-${String(report.model ?? report.director).replace(/[^\w.-]+/g, '_')}-${ids}.json`;
 }
 
 export function historyRow(report) {
@@ -323,12 +352,20 @@ export async function main({ flags }, { log = console.log, provider = null } = {
   const report = await runDirectorBench({ director, model: flags.model, repairModel: flags['repair-model'], baseUrl: flags['base-url'], cases, rounds: flags.rounds ? Number(flags.rounds) : 2, maxCostUsd, provider });
   const baseline = flags.compare ? readJson(resolve(String(flags.compare)), null) : null;
   const comparison = compareDirectorBench(report, baseline);
-  if (flags.out) writeJson(resolve(String(flags.out)), report);
+  const saved = redactSecrets(report, { extra: [flags['api-key']] });
+  if (flags.out) writeJson(resolve(String(flags.out)), saved);
+  // a real-model run is always kept whole: what the model wrote each round is the evidence, the errors alone are not
+  if (!OFFLINE_DIRECTORS.includes(director) && !flags['no-save']) {
+    mkdirSync(DIRECTOR_BENCH_OUT_DIR, { recursive: true });
+    const file = join(DIRECTOR_BENCH_OUT_DIR, runFileName(report));
+    writeJson(file, saved);
+    report.savedTo = file;
+  }
   if (!flags['no-history']) {
     mkdirSync(DIRECTOR_BENCH_OUT_DIR, { recursive: true });
     appendFileSync(join(DIRECTOR_BENCH_OUT_DIR, 'history.jsonl'), `${JSON.stringify(historyRow(report))}\n`);
   }
-  log(flags.json ? JSON.stringify({ report, comparison }, null, 2) : formatDirectorBench(report, comparison));
+  log(flags.json ? JSON.stringify({ report: { ...saved, ...(report.savedTo ? { savedTo: report.savedTo } : {}) }, comparison }, null, 2) : formatDirectorBench(report, comparison));
   return { report, comparison };
 }
 

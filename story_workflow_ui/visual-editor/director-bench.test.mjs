@@ -2,7 +2,10 @@
 // gold directions, catch every known-bad one, show which traps the guard only warns about, and account cost and time.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allCases, historyRow, labeledCases, main, runDirectorBench, trapHits, formatDirectorBench } from './evals/director-bench.mjs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { allCases, historyRow, labeledCases, main, redactSecrets, runDirectorBench, runFileName, trapHits, formatDirectorBench } from './evals/director-bench.mjs';
 import { DIRECTOR_BENCH_CASES } from './evals/director-bench-cases.mjs';
 
 const byId = report => new Map(report.results.map(r => [r.id, r]));
@@ -137,4 +140,42 @@ test('a repair round that breaks a compiled scene is rolled back; the next repai
   // the repair gets what production gives it: story quotes and the cast's pose/face palettes
   assert.equal(seen[1].storyQuotes.b1, c.quotes.b1);
   assert.ok(seen[1].palettes.hero?.pose?.length, JSON.stringify(seen[1].palettes));
+});
+
+test('every round keeps the JSON the model wrote, what it was asked to fix, and what came out; keys never reach the file', async () => {
+  const c = db03(), key = 'sk-bench-test-0123456789abcdefXYZ';
+  const patch = { patches: [{ ref: 'b1', cutIndex: 0, set: { look: 'rival' } }], _note: `leaked ${key}` };
+  const provider = {
+    directScene: async input => input.attempt === 1
+      ? { direction: structuredClone(c.bad), raw: structuredClone(c.bad), mode: 'full', usage: { inputTokens: 10, outputTokens: 10 }, model: 'gemini-2.5-flash' }
+      : { direction: structuredClone(c.gold), raw: patch, mode: 'patch', usage: { inputTokens: 10, outputTokens: 10 }, model: 'gemini-2.5-flash' },
+  };
+  const dir = mkdtempSync(join(tmpdir(), 'db-rounds-')), out = join(dir, 'run.json'), lines = [];
+  const prev = process.env.BENCH_TEST_API_KEY;
+  process.env.BENCH_TEST_API_KEY = key;
+  try {
+    const { report } = await main({ flags: { director: 'fake-model', cases: 'DB03', out, 'no-history': true, 'no-save': true } }, { log: l => lines.push(l), provider });
+    const [r1, r2] = report.results[0].rounds;
+    assert.deepEqual([r1.attempt, r1.from, r1.mode, r1.sentErrors.length, r1.compiled], [1, null, 'full', 0, true]);
+    assert.ok(r1.errors.some(e => e.includes('[C12]')));
+    assert.deepEqual(r1.raw, c.bad);
+    assert.deepEqual([r2.attempt, r2.from, r2.mode], [2, 1, 'patch']);
+    assert.deepEqual(r2.sentErrors, r1.errors, 'the repair was given exactly round 1\'s errors');
+    assert.deepEqual(r2.raw.patches, patch.patches, 'the patch as the model wrote it, before it was applied');
+    assert.deepEqual(r2.direction, c.gold, 'and the direction it produced');
+    const saved = readFileSync(out, 'utf8');
+    assert.ok(!saved.includes(key), 'the key is redacted');
+    assert.match(saved, /leaked \[đã ẩn\]/);
+    assert.match(lines.join('\n'), /DB03-noi-quay-lung lượt 2 \(sửa từ lượt 1, \d+ lỗi gửi kèm\): bản vá → 0 lỗi, biên dịch được/);
+  } finally {
+    if (prev === undefined) delete process.env.BENCH_TEST_API_KEY; else process.env.BENCH_TEST_API_KEY = prev;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('secrets are redacted by value and by shape; the run file is named by time, model and cases', () => {
+  const env = { OPENAI_API_KEY: 'abcdefghijklmnop1234', HOME: '/home/x' };
+  const out = redactSecrets({ a: ['x abcdefghijklmnop1234 y', 'AIza' + 'Q'.repeat(35)], b: 'Bearer abcdefghijklmnopqrstu', home: '/home/x' }, { env });
+  assert.deepEqual(out, { a: ['x [đã ẩn] y', '[đã ẩn]'], b: '[đã ẩn]', home: '/home/x' });
+  assert.equal(runFileName({ at: '2026-12-14T13:55:51.212Z', model: 'deepseek-v4-pro', results: [{ id: 'DB03-noi-quay-lung' }] }), '2026-12-14T13-55-51-212Z-deepseek-v4-pro-DB03.json');
 });

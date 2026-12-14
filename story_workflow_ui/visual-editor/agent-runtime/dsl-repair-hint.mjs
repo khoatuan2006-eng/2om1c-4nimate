@@ -28,6 +28,17 @@ const text = e => String(e?.message ?? e ?? '');
 export const isStructureError = e => STRUCTURE_PATTERNS.some(re => re.test(text(e)));
 
 const DSL_ONLY = ['act', 'move', 'exit', 'on'];
+
+/** The act shape, with a cut built from the file's own aliases: the most common structure error in stage-DSL files. */
+function actShapeLines(direction) {
+  const cast = Object.keys(direction?.stage?.blocking ?? {});
+  const [a = 'hero', b = 'rival'] = cast;
+  const example = { _intent: 'Trung cảnh, ' + a + ' nói với ' + b, shot: 'medium', on: a, act: { [a]: { pose: '<pose của ' + a + '>', face: '<face của ' + a + '>', faceTo: b }, [b]: { faceTo: a } } };
+  return [
+    `- \`act\` = đối tượng {alias: giá trị}; giá trị là chuỗi "pose" / "pose / face", HOẶC đối tượng chỉ gồm ${ACT_FIELDS.join(', ')}. Hướng nhìn: \`faceTo: "<alias người khác trên sân khấu>"\` HOẶC \`look: "left"|"right"\`, không cả hai. Lời thoại thuộc \`speech\` của cut, không đặt trong act; tên pose/face lấy trong POSE_FACE_PALETTE.`,
+    `- Một cut hợp lệ tối thiểu: ${JSON.stringify(example)}`,
+  ].join('\n');
+}
 const BEAT_INDEX_RE = /^beats\[(\d+)\]/;
 /** Structured errors for the prompt; a plan path `beats[N]…` also gets the direction's `ref`, the key a patch needs.
  *  A stage-DSL field in an actors[] file gets the real fix (the compiler's did-you-mean would say "action"). */
@@ -56,7 +67,7 @@ export function dslStructureHint(guardErrors, currentDirection) {
   const lines = [
     `DSL_STRUCTURE (${structural.length} lỗi cấu trúc: cảnh CHƯA biên dịch được nên các luật khác như C12, C2 chưa được kiểm; sửa hết các lỗi này trước, mỗi lỗi một patch, đừng đổi chỗ đang đúng):`,
     staged
-      ? '- File dùng KIỂU SÂN KHẤU: `stage: {location, blocking: {alias: "left"}}`, mọi beat có `cuts: [...]`; mỗi cut chọn `shot` + `on`, đổi diễn viên bằng `act: {alias: {' + ACT_FIELDS.join(', ') + '}}`, `move: {alias: "right"}`, `exit: {alias: "left"}`. KHÔNG dùng `actors`/`location`/`solo`/`leave` trong beat hay cut.'
+      ? '- File dùng KIỂU SÂN KHẤU: `stage: {location, blocking: {alias: "left"}}`, mọi beat có `cuts: [...]`; mỗi cut chọn `shot` + `on`, đổi diễn viên bằng `act: {alias: {' + ACT_FIELDS.join(', ') + '}}`, `move: {alias: "right"}`, `exit: {alias: "left"}`. KHÔNG dùng `actors`/`location`/`solo`/`leave` trong beat hay cut.\n' + actShapeLines(currentDirection)
       : '- File dùng KIỂU actors[]: mỗi beat (hoặc từng phần tử `cuts[]`) có `actors: [{who, at, pose, face, faceTo, motion, …}]`. `act`/`move`/`exit`/`on` chỉ thuộc kiểu sân khấu (`stage.blocking`), ở đây phải viết thành trường của `actors[]` (vd `faceTo`, `pose`, `motion`).',
     `- Trường của beat: ref, _intent, cuts, ${BEAT_KEYS.filter(k => !strip.has(k) && k !== 'cuts').join(', ')}.`,
     `- Trường của cut: _intent, ${CUT_KEYS.join(', ')}${staged ? ', on, act, move, exit, at, recipe, with' : ''}.`,

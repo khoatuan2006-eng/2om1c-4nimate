@@ -380,16 +380,32 @@ function initialStage(stage, casting, registry, errors) {
   return { actors, props, ranges, slots, depthEnabled };
 }
 
-function changeAct(state, value, actors, where, errors, { depthEnabled = false } = {}) {
+/** Why an act value is rejected (null when its shape is valid): each cause named, since a model repairs from this text. */
+function actShapeError(value, act, actors, who) {
+  if (typeof value === 'string') return act ? null : `chuỗi "${value}" phải là "pose" hoặc "pose / face" (một dấu /)`;
+  if (!isRecord(act) || !Object.keys(act).length) return `cần chuỗi "pose / face" hoặc đối tượng, không phải ${JSON.stringify(value)}`;
+  const extra = Object.keys(act).filter(k => !ACT_FIELDS.includes(k));
+  if (extra.length) return `trường lạ trong act: ${extra.join(', ')} (act chỉ nhận ${ACT_FIELDS.join(', ')}; lời thoại đặt ở speech của beat hoặc cut, không đặt trong act)`;
+  if (act.look !== undefined && act.faceTo !== undefined) return 'chỉ dùng một hướng nhìn: look HOẶC faceTo, không cả hai';
+  if (act.look !== undefined && !sides.includes(act.look)) return `look "${act.look}" chỉ nhận left/right; nhìn một người thì dùng faceTo: "<alias>"`;
+  if (act.faceTo !== undefined && !actors.has(act.faceTo)) return `faceTo "${act.faceTo}" phải là alias của một người khác đang trên sân khấu (có: ${[...actors.keys()].filter(a => a !== who).join(', ') || 'không ai'})`;
+  return null;
+}
+
+/** A minimal valid act for `who`: its current pose/face, turned to the first other actor on stage. */
+function actExample(state, actors, who) {
+  const other = [...actors.keys()].find(a => a !== who);
+  return JSON.stringify({ [who]: { ...(state.pose ? { pose: state.pose } : {}), ...(state.face ? { face: state.face } : {}), ...(other ? { faceTo: other } : {}) } });
+}
+
+function changeAct(state, value, actors, where, errors, { depthEnabled = false, who } = {}) {
   const parts = typeof value === 'string' ? value.split('/').map(s => s.trim()) : [];
   const act = typeof value === 'string'
     ? (parts.length <= 2 && parts.every(Boolean) ? { pose: parts[0], ...(parts[1] ? { face: parts[1] } : {}) } : null)
     : value;
-  if (!isRecord(act) || !Object.keys(act).length || Object.keys(act).some(k => !ACT_FIELDS.includes(k))
-    || (act.look !== undefined && !sides.includes(act.look))
-    || (act.faceTo !== undefined && !actors.has(act.faceTo))
-    || (act.look !== undefined && act.faceTo !== undefined)) {
-    errors.push(`${where}: dùng "pose / face" hoặc đối tượng ${ACT_FIELDS.join(', ')} với một hướng nhìn`);
+  const shapeError = actShapeError(value, act, actors, who);
+  if (shapeError) {
+    errors.push(`${where}: ${shapeError} — vd "act": ${actExample(state, actors, who)} hoặc "act": {"${who}": "pose / face"}`);
     return {};
   }
   if (act.depth !== undefined && !DEPTH_LEVELS.includes(act.depth)) {
@@ -543,7 +559,7 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
       for (const [who, state] of actors) {
         const source = recipe.get(who) ?? {};
         for (const key of ['pose', 'face', 'depth']) if (source[key] !== undefined) state[key] = source[key];
-        const transient = actions.has(who) ? changeAct(state, actions.get(who), actors, `${label}.act.${who}`, errors, { depthEnabled: effectiveDepth }) : {};
+        const transient = actions.has(who) ? changeAct(state, actions.get(who), actors, `${label}.act.${who}`, errors, { depthEnabled: effectiveDepth, who }) : {};
         const actor = {
           who, pose: state.pose, face: state.face, look: state.look, faceTo: state.faceTo, yOffset: state.yOffset, behindProp: state.behindProp,
           depth: source.depth ?? state.depth, stageDepth: state.stageDepth,

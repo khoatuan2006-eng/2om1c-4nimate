@@ -378,7 +378,7 @@ export function createGeminiProvider({
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
       const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ inlineData: { mimeType: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : [])], schema }), isRepair ? 'patch' : 'director');
       const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
+      return { direction, raw: res.json, mode: isRepair ? 'patch' : 'full', usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
     },
     async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
       const parts = [{ text: buildReviewerPrompt({ packet, boardImages, validationErrors, recheck }) }];
@@ -457,7 +457,7 @@ export function createOpenAICompatibleProvider({
       // director schema keeps rare effect fields open and keys optional, so it cannot use strict mode
       const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image_url', image_url: { url: `data:${img.mimeType ?? 'image/jpeg'};base64,${img.base64}` } })) : [])], schema }), isRepair ? 'patch' : 'director');
       const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
+      return { direction, raw: res.json, mode: isRepair ? 'patch' : 'full', usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
     },
     async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
       const content = [{ type: 'text', text: buildReviewerPrompt({ packet, boardImages, validationErrors, recheck }) }];
@@ -525,7 +525,7 @@ export function createAnthropicCompatibleProvider({
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
       const res = await callMessages({ activeModel, systemPrompt: directorSystemPrompt(input), content: [...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : []), { type: 'text', text: prompt }] });
       const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: 'off' };
+      return { direction, raw: res.json, mode: isRepair ? 'patch' : 'full', usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: 'off' };
     },
     async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
       const content = boardImages.map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } }));
