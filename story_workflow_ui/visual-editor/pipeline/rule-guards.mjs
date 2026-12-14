@@ -2,7 +2,7 @@
 // Rules added after the ontology registry (B5, B7, C7, E2, E4, E5, E7, F1) take their severity from ontology/rules.json.
 import { ruleSeverity } from '../ontology/index.mjs';
 import { DEFAULT_STAGE, FRONT_PROP_Z } from '../scene-compiler/constants.mjs';
-import { CAMERA_DRIFT_SAME_SHOT_PX, CAMERA_JUMP_PX, lockedFraming } from '../scene-compiler/camera.mjs';
+import { CAMERA_DRIFT_SAME_SHOT_PX, CAMERA_JUMP_PX, cameraScreenX, eyeTraceJump, framedCamera, keepEyeTrace, lockedFraming } from '../scene-compiler/camera.mjs';
 import { extractQuotedDialogueSegments } from '../fx-presets.mjs';
 import { motionEndX } from '../scene-compiler/motions.mjs';
 import { fxBudgetChecks } from './fx-budget.mjs';
@@ -180,7 +180,7 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible, locationNam
     if (dir && prev && prev.dir === dir && prev.loc === loc) warnings.push(`${label}: [D2] camera lại ${dir > 0 ? 'đẩy vào' : 'kéo ra'} như cut trước cùng bối cảnh — dễ thành zoom lặp; nối ngược chiều hoặc để "off"`);
     prev = { dir, loc };
   }
-  warnings.push(...cameraJumpChecks(plan, flat));
+  warnings.push(...cameraJumpChecks(plan, flat, { stageIR }));
   warnings.push(...stagingChecks(plan, flat, { stageIR }));
   { const d = dialogueChecks(plan, flat); errors.push(...d.errors); warnings.push(...d.warnings); }
   // [C1] a solo cut that hides cast already standing on this location
@@ -605,40 +605,66 @@ export const MIN_ACTOR_GAP_PX = 160;
 
 /**
  * [C2] Under lockedStage the cast stays put and the camera makes every shot size. When consecutive cuts on one location
- * frame very different points, everyone appears to change place on screen ("layer không được neo"). Estimates each cut's
- * framing with the compiler's own lockedFraming over slot positions, and warns when the frame centre jumps too far.
+ * move what the eye is on too far, everyone appears to change place on screen ("layer không được neo"). Mirrors the
+ * compiler: its own lockedFraming over slot positions, the eye-trace anchoring it applies to an unmotivated cut
+ * (keepEyeTrace) and the camera kept inside the set. Same size: warns when the frame slides; new size: when the subject
+ * of the tighter shot jumps on screen and the compiler could not keep it near (subject at the edge of the set).
  */
-export function cameraJumpChecks(plan, flat, { thresholdPx = CAMERA_JUMP_PX, sameShotPx = CAMERA_DRIFT_SAME_SHOT_PX } = {}) {
+export function cameraJumpChecks(plan, flat, { thresholdPx = CAMERA_JUMP_PX, sameShotPx = CAMERA_DRIFT_SAME_SHOT_PX, stageIR = null } = {}) {
   if (plan?.lockedStage !== true || plan.stageContinuity) return [];
   const slots = DEFAULT_STAGE.slots, out = [], pos = new Map();
+  // the compiler's own figure height (scene-compiler/staging.mjs lockedH × depth)
+  const lockedH = DEFAULT_STAGE.actorHeight ?? Math.round(DEFAULT_STAGE.shots.medium / 1.15);
+  const irByCut = new Map((stageIR?.cuts ?? []).map(c => [`${c.beatId}:${c.cutIndex}`, c]));
   let prev = null;
-  for (const { beat, cut, label } of flat) {
+  for (const { beat, cut, label, ci } of flat) {
     const loc = locOf(cut, beat, plan);
     if (!pos.has(loc)) pos.set(loc, new Map());
     const stage = pos.get(loc);
     for (const a of cut.actors ?? []) {
       const x = typeof a.at === 'number' ? a.at : slots[a.at] ?? (a.at === 'keep' ? stage.get(a.who)?.x : undefined) ?? stage.get(a.who)?.x ?? 960;
-      stage.set(a.who, { who: a.who, x, y: 960, h: a.height ?? 750 });
+      stage.set(a.who, { who: a.who, x, y: 960, h: a.height ?? Math.round(lockedH * (DEFAULT_STAGE.depth[a.depth ?? 'near'] ?? 1)), look: a.look });
     }
     const present = (cut.actors ?? []).map(a => stage.get(a.who)).filter(Boolean);
     const focus = cut.focus ? (Array.isArray(cut.focus) ? cut.focus : [cut.focus]) : [];
     const speechWho = typeof cut.speech === 'object' ? cut.speech?.who : undefined;
     const beatSpeechWho = typeof beat?.speech === 'object' ? beat.speech?.who : undefined;
-    const subject = focus.length > 1 ? null : (focus.length === 1 ? focus[0] : (cut.speaker ?? speechWho ?? beat?.speaker ?? beatSpeechWho ?? null));
-    const targets = present.filter(e => focus.includes(e.who));
+    // the compiler frames a close on its focus, else on the speaker, else on the first actor listed
+    const primary = cut.speaker ?? speechWho ?? beat?.speaker ?? beatSpeechWho ?? cut.actors?.[0]?.who;
+    const shot = cut.shot ?? 'medium', angle = cut.angle ?? 'standard', closeUp = shot === 'close' || angle === 'reverse';
+    const subject = focus.length > 1 ? null : (focus.length === 1 ? focus[0] : (cut.speaker ?? speechWho ?? beat?.speaker ?? beatSpeechWho ?? (closeUp ? primary : null)));
+    const targets = present.filter(e => focus.length ? focus.includes(e.who) : e.who === primary);
     if (!present.length) { prev = null; continue; }
-    const fr = lockedFraming({ shot: cut.shot ?? 'medium', angle: cut.angle ?? 'standard', entities: present, targets });
-    const camX = 960 + fr.scale * (fr.X - 960) - fr.tx;
+    const span = Math.max(...present.map(e => e.x)) - Math.min(...present.map(e => e.x));
+    let fr = lockedFraming({ shot, angle, entities: present, targets });
     const angled = ['ots', 'reverse'].includes(cut.angle);
+    const sameLoc = prev && prev.loc === loc;
+    const switchedSubject = Boolean(prev?.subject && subject && prev.subject !== subject);
+    const sameShot = prev?.shot === shot;
+    const transition = cut.cutTransition ?? ((ci ?? Number(/\[(\d+)\]/.exec(label ?? '')?.[1] ?? 0)) === 0 ? beat?.cutTransition : undefined);
+    const reframe = angled || (sameLoc && (prev.angled || prev.solo)) || cut.solo || transition, fresh = !sameLoc || switchedSubject;
+    const list = closeUp && targets.length ? targets : present;
+    const { camera } = reframe ? { camera: framedCamera(fr) } : keepEyeTrace(fr, fresh ? null : prev.end, { sameShot, list, look: list.length === 1 ? list[0].look : undefined, others: present.filter(e => !list.includes(e)) });
+    // compiled: read what renders (camera at the cut's first and last frame, eye on the IR figures) instead of the estimate
+    const cutIndex = cut.index ?? Number(/\[(\d+)\]/.exec(label ?? '')?.[1] ?? 0), ir = irByCut.get(`${beat?.id}:${cutIndex}`);
+    const still = { x: 0, scale: 1 }, irX = ir && (closeUp ? ir.actors.filter(a => list.some(e => e.who === a.who)) : ir.actors).map(a => a.x);
+    const now = ir ? { start: ir.camera?.a ?? still, end: ir.camera?.b ?? still, X: irX.length ? (Math.max(...irX) + Math.min(...irX)) / 2 : fr.X }
+      : { start: camera, end: camera, X: fr.X };
     // shot/reverse-shot (ots, reverse) is meant to swap sides: not a jump
-    if (prev && prev.loc === loc && !angled && !prev.angled) {
-      const jump = Math.round(Math.abs(camX - prev.camX));
-      const sameShot = prev.shot === (cut.shot ?? 'medium');
-      const switchedSubject = Boolean(prev.subject && subject && prev.subject !== subject);
-      if (sameShot && jump > sameShotPx && jump <= thresholdPx) out.push(`${label}: [C2] camera trôi ~${jump}px giữa hai cut cùng cỡ ${cut.shot ?? 'medium'} — cả nhóm trông như dạt sang một bên; giữ nguyên khung chính (cùng người ở hai mép khung) hoặc đổi hẳn cỡ cảnh`);
-      if (!switchedSubject && jump > thresholdPx) out.push(`${label}: [C2] camera nhảy ngang ~${jump}px so với cut trước cùng bối cảnh (${prev.shot} → ${cut.shot ?? 'medium'}) — nhân vật trông như đổi chỗ; giữ khung chính, cận cùng một phía hoặc dùng cut trung gian`);
+    if (sameLoc && !angled && !prev.angled) {
+      const jump = eyeTraceJump(now.start, now.X, prev.end, sameShot);
+      if (sameShot && jump > sameShotPx && jump <= thresholdPx) out.push(`${label}: [C2] camera trôi ~${jump}px giữa hai cut cùng cỡ ${shot} — cả nhóm trông như dạt sang một bên; giữ nguyên khung chính (cùng người ở hai mép khung) hoặc đổi hẳn cỡ cảnh`);
+      if (!switchedSubject && jump > thresholdPx) {
+        // the usual cause: the subject of the tighter shot stands at the edge of the wider one, so no close can keep it there
+        const tight = now.start.scale >= prev.end.scale, wide = tight ? prev.end : now.start, poi = tight ? now.X : prev.X;
+        const who = tight ? subject : prev.subject, at = Math.round(cameraScreenX(wide, poi));
+        const spread = tight ? prev.spread : span, wideCut = tight ? 'cut trước' : 'cut này';
+        const edge = sameShot ? '' : who && (at < 300 || at > 1620) ? ` — ${who} đứng sát mép khung ${wideCut} (~${at}px/1920) nên khung chặt không giữ được chỗ; cho nhóm đứng gần nhau hơn hoặc lùi vào trong`
+          : wide.scale > 1 && spread >= 800 ? ` — khung trung ${wideCut} phải giữ cả nhóm đứng giãn ~${spread}px nên không giữ được chỗ người đang được cận; cho nhóm đứng gần nhau hơn hoặc dùng toàn cảnh` : '';
+        out.push(`${label}: [C2] camera nhảy ngang ~${jump}px so với cut trước cùng bối cảnh (${prev.shot} → ${shot})${edge} — nhân vật trông như đổi chỗ; giữ khung chính, cận cùng một phía hoặc dùng cut trung gian`);
+      }
     }
-    prev = { loc, camX, shot: cut.shot ?? 'medium', angled, subject };
+    prev = { loc, end: { x: now.end.x, scale: now.end.scale, X: now.X }, X: now.X, spread: span, shot, angled, subject, solo: Boolean(cut.solo) };
   }
   return out;
 }

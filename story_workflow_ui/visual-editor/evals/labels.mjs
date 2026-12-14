@@ -104,22 +104,44 @@ export function listSnapshots(dir = LABELED_DIR) {
   return existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.json')).sort().map(f => readJson(join(dir, f))) : [];
 }
 
+/**
+ * Rules whose defect the compiler can now prevent on its own (C2: the camera keeps the eye trace). When today's guard
+ * no longer flags such a label on the frozen plan, the regression compiles that plan with stand-in sprites and runs the
+ * same guard on what renders: still flagged → caught; clean → fixed in the render (the defect is gone, not missed).
+ */
+const RENDER_CHECKED = new Set(['C2']);
+async function renderedHits(snap, guardScene) {
+  try {
+    const { standInStageIR } = await import('./stand-in-render.mjs');
+    const stageIR = await standInStageIR(snap.plan, snap.timingLock);
+    const g = guardScene({ plan: snap.plan, timingLock: snap.timingLock, castingLock: snap.castingLock, seriesBible: snap.seriesBible ?? undefined, stageIR });
+    return guardHits([...g.errors, ...g.warnings]);
+  } catch { return null; } // cannot compile here: keep it a slip
+}
+
 /** Regression: re-run today's guard on every frozen plan. A guardable human defect that is no longer flagged is a slip. */
 export async function regressLabeled({ dir = LABELED_DIR } = {}) {
   const { guardScene } = await import('../pipeline/stage4-direct.mjs');
-  const codes = ruleMap(), rows = [], slips = [], gaps = [], agreements = [];
+  const codes = ruleMap(), rows = [], slips = [], gaps = [], agreements = [], fixedInRender = [];
   for (const snap of listSnapshots(dir)) {
     const g = guardScene({ plan: snap.plan, timingLock: snap.timingLock, castingLock: snap.castingLock, seriesBible: snap.seriesBible ?? undefined });
     const hits = guardHits([...g.errors, ...g.warnings]);
+    let rendered = null; // the same guard on a stand-in render: did the compiler fix the defect, or did the guard go blind?
     for (const d of snap.labels?.defects ?? []) {
-      const route = routeDefect(d, codes), hit = caught(hits, d);
-      rows.push({ scene: snap.scene, cutId: d.cutId, ruleId: d.ruleId, route, caughtByGuard: hit });
-      if (route === 'guard' && !hit) slips.push({ scene: `${snap.series}/${snap.episode}/${snap.scene}`, cutId: d.cutId, ruleId: d.ruleId, note: d.note ?? '' });
+      const route = routeDefect(d, codes);
+      let hit = caught(hits, d), fixed = false;
+      if (route === 'guard' && !hit && RENDER_CHECKED.has(d.ruleId)) {
+        rendered ??= await renderedHits(snap, guardScene);
+        if (rendered) { hit = caught(rendered, d); fixed = !hit; }
+      }
+      rows.push({ scene: snap.scene, cutId: d.cutId, ruleId: d.ruleId, route, caughtByGuard: hit, ...(fixed ? { fixedInRender: true } : {}) });
+      if (fixed) fixedInRender.push({ scene: `${snap.series}/${snap.episode}/${snap.scene}`, cutId: d.cutId, ruleId: d.ruleId, note: d.note ?? '' });
+      else if (route === 'guard' && !hit) slips.push({ scene: `${snap.series}/${snap.episode}/${snap.scene}`, cutId: d.cutId, ruleId: d.ruleId, note: d.note ?? '' });
       if (route === 'new-guard') gaps.push({ scene: `${snap.series}/${snap.episode}/${snap.scene}`, cutId: d.cutId, ruleId: d.ruleId, note: d.note ?? '' });
     }
     if (snap.review) agreements.push(compareReview(snap.review, snap.labels));
   }
-  return { scenes: listSnapshots(dir).length, defects: rows.length, rows, slips, gaps, agreement: agreements.length ? aggregateAgreement(agreements) : null, ok: slips.length === 0 };
+  return { scenes: listSnapshots(dir).length, defects: rows.length, rows, slips, fixedInRender, gaps, agreement: agreements.length ? aggregateAgreement(agreements) : null, ok: slips.length === 0 };
 }
 
 /** Proposals for the handbook owner (never applied automatically). */
@@ -179,6 +201,7 @@ export async function main({ flags }, { log = console.log } = {}) {
     const report = await regressLabeled({ dir });
     log(`Hồi quy nhãn tay: ${report.scenes} cảnh · ${report.defects} lỗi · lọt guard ${report.slips.length} · luật cần guard mới ${report.gaps.length}${report.agreement ? ` · reviewer P/R ${report.agreement.byCutAndRule.precision}/${report.agreement.byCutAndRule.recall}` : ''}`);
     for (const s of report.slips) log(`  ✗ lọt lại: ${s.scene} ${s.cutId} [${s.ruleId}] ${s.note}`);
+    for (const s of report.fixedInRender) log(`  ✓ máy đã tự sửa khi dựng: ${s.scene} ${s.cutId} [${s.ruleId}]`);
     if (flags.propose) {
       const file = join(resolve(import.meta.dirname, '../../../creative-memory/proposals'), `labels-${new Date().toISOString().slice(0, 10)}.json`);
       writeJson(file, labelProposals(report));

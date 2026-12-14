@@ -34,11 +34,13 @@ test('C11: standing too close or side by side at different depth is flagged; mov
   assert.deepEqual(stagingChecks(plan, [cut([{ who: 'a', at: 800, depth: 'mid', motion: 'walk-in-left' }, { who: 'b', at: 900, depth: 'mid' }])]), []);
 });
 
-test('C2: a same-size medium → medium slide beyond 120px warns', () => {
+test('C2: a same-size medium → medium keeps its frame when the group shifts a little; a shift it cannot hold warns', () => {
   const plan = { lockedStage: true, location: 'tavern' };
-  const A1 = [{ who: 'a', at: 500 }, { who: 'b', at: 900 }], A2 = [{ who: 'a', at: 600 }, { who: 'b', at: 1000 }];
-  const hits = cameraJumpChecks(plan, [{ beat: { id: 'b1' }, cut: { shot: 'medium', actors: A1 }, label: 'beat b1[0]' }, { beat: { id: 'b2' }, cut: { shot: 'medium', actors: A2 }, label: 'beat b2[0]' }]);
-  assert.match(hits.join('\n'), /\[C2\] camera trôi ~\d+px giữa hai cut cùng cỡ medium/);
+  const two = (A, B) => cameraJumpChecks(plan, [{ beat: { id: 'b1' }, cut: { shot: 'medium', actors: A }, label: 'beat b1[0]' }, { beat: { id: 'b2' }, cut: { shot: 'medium', actors: B }, label: 'beat b2[0]' }]);
+  const A1 = [{ who: 'a', at: 500 }, { who: 'b', at: 900 }];
+  // the camera holds the frame (slides ≤ 120px) and the pair just sits 100px further right
+  assert.deepEqual(two(A1, [{ who: 'a', at: 600 }, { who: 'b', at: 1000 }]), []);
+  assert.match(two(A1, [{ who: 'a', at: 1300 }, { who: 'b', at: 1700 }]).join('\n'), /\[C2\] camera nhảy ngang ~\d+px .*\(medium → medium\)/);
 });
 
 test('layout probe: face covered (box estimate without sprites), face off-frame, group slide; movers ignored', async () => {

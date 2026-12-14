@@ -3,13 +3,24 @@ import assert from 'node:assert/strict';
 import { cameraJumpChecks } from './pipeline/rule-guards.mjs';
 
 const plan = { lockedStage: true, location: 'tavern' };
-const A = [{ who: 'keeper', at: 'left' }, { who: 'naruto', at: 'center' }, { who: 'tsunade', at: 'right' }];
-const cut = (id, shot, focus, angle) => ({ beat: { id }, cut: { shot, ...(focus ? { focus } : {}), ...(angle ? { angle } : {}), actors: A }, label: `beat ${id}[0]` });
+const cutOf = A => (id, shot, focus, angle) => ({ beat: { id }, cut: { shot, ...(focus ? { focus } : {}), ...(angle ? { angle } : {}), actors: A }, label: `beat ${id}[0]` });
+const cut = cutOf([{ who: 'keeper', at: 'left' }, { who: 'naruto', at: 'center' }, { who: 'tsunade', at: 'right' }]);
+const wideSet = cutOf([{ who: 'keeper', at: 'far-left' }, { who: 'naruto', at: 'center' }, { who: 'tsunade', at: 'far-right' }]);
+const edge = cutOf([{ who: 'keeper', at: 200 }, { who: 'naruto', at: 'center' }, { who: 'tsunade', at: 1760 }]);
 
-test('[C2] camera jump: a close on one side after a centred master is flagged; steady masters and shot/reverse-shot are not', () => {
-  const hits = cameraJumpChecks(plan, [cut('b1', 'medium'), cut('b2', 'close', 'keeper'), cut('b3', 'medium'), cut('b4', 'medium'), cut('b5', 'close', 'naruto')]);
-  assert.deepEqual(hits.map(h => h.slice(0, 13)), ['beat b2[0]: [', 'beat b3[0]: [']);
-  assert.match(hits[0], /\[C2\] camera nhảy ngang ~\d+px/);
+test('[C2] camera jump: the compiler keeps the eye trace, so a close on one side after a centred master no longer jumps', () => {
+  // the close lands the keeper near where the master showed them (eye trace) instead of snapping them to the centre
+  assert.deepEqual(cameraJumpChecks(plan, [cut('b1', 'medium'), cut('b2', 'close', 'keeper'), cut('b3', 'medium'), cut('b4', 'medium'), cut('b5', 'close', 'naruto')]), []);
   assert.deepEqual(cameraJumpChecks(plan, [cut('b1', 'close', 'tsunade', 'ots'), cut('b2', 'close', 'keeper', 'reverse')]), []);
-  assert.deepEqual(cameraJumpChecks({ location: 'tavern' }, [cut('b1', 'medium'), cut('b2', 'close', 'keeper')]), [], 'only under lockedStage');
+});
+
+test('[C2] camera jump: a subject standing at the edge of the master cannot be held by a close — warned, with the cause', () => {
+  // far-left/far-right slots are still inside the room the close can keep, so the compiler holds them
+  assert.deepEqual(cameraJumpChecks(plan, [wideSet('b1', 'medium'), wideSet('b2', 'close', 'tsunade'), wideSet('b3', 'medium', 'tsunade')]), []);
+  // past the slots, right at the set edge, no close can keep the eye trace
+  const hits = cameraJumpChecks(plan, [edge('b1', 'medium'), edge('b2', 'close', 'tsunade'), edge('b3', 'medium', 'tsunade')]);
+  assert.deepEqual(hits.map(h => h.slice(0, 13)), ['beat b2[0]: [', 'beat b3[0]: [']);
+  assert.match(hits[0], /\[C2\] camera nhảy ngang ~\d+px .*tsunade đứng sát mép khung cut trước/);
+  assert.match(hits[1], /tsunade đứng sát mép khung cut này/);
+  assert.deepEqual(cameraJumpChecks({ location: 'tavern' }, [edge('b1', 'medium'), edge('b2', 'close', 'tsunade')]), [], 'only under lockedStage');
 });

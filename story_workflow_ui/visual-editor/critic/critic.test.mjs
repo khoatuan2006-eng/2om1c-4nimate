@@ -123,19 +123,27 @@ test('cameraJumpChecks warns when same subject jumps, stays quiet when speaker/f
   ]);
   assert.equal(diffSubject.length, 0);
 
+  // same subject: the compiler keeps the eye trace, so the close holds the keeper near their place in the medium
+  assert.deepEqual(cameraJumpChecks(plan, [cut('b1', 'medium', { focus: 'keeper' }), cut('b2', 'close', { focus: 'keeper' })]), []);
+  const edgeActors = [{ who: 'keeper', at: 200 }, { who: 'naruto', at: 'center' }, { who: 'tsunade', at: 1760 }];
   const sameSubject = cameraJumpChecks(plan, [
-    cut('b1', 'medium', { focus: 'keeper' }),
-    cut('b2', 'close', { focus: 'keeper' }),
+    { beat: { id: 'b1' }, cut: { shot: 'medium', focus: 'keeper', actors: edgeActors }, label: 'beat b1[0]' },
+    { beat: { id: 'b2' }, cut: { shot: 'close', focus: 'keeper', actors: edgeActors }, label: 'beat b2[0]' },
   ]);
   assert.equal(sameSubject.length, 1);
   assert.match(sameSubject[0], /\[C2\] camera nhảy ngang ~\d+px/);
 
-  const drift = cameraJumpChecks(plan, [
+  // a small regroup: the frame slides at most 120px (no drift warning); a regroup the frame cannot hold still warns
+  assert.deepEqual(cameraJumpChecks(plan, [
     cut('b1', 'medium', { focus: 'naruto' }),
     { beat: { id: 'b2' }, cut: { shot: 'medium', focus: 'naruto', actors: [{ who: 'naruto', at: 1120 }] }, label: 'beat b2[0]' },
+  ]), []);
+  const drift = cameraJumpChecks(plan, [
+    cut('b1', 'medium', { focus: 'naruto' }),
+    { beat: { id: 'b2' }, cut: { shot: 'medium', focus: 'naruto', actors: [{ who: 'naruto', at: 1700 }] }, label: 'beat b2[0]' },
   ]);
   assert.equal(drift.length, 1);
-  assert.match(drift[0], /\[C2\] camera trôi ~/);
+  assert.match(drift[0], /\[C2\] camera (trôi|nhảy ngang) ~/);
 });
 
 test('critiqueScene exemptions ignore intentional OTS, behindProp, non-focus bystanders, and enter/exit motion', () => {

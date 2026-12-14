@@ -25,10 +25,11 @@ test('A locked edit above the C2 budget settles toward the usual close framing o
   assert.throws(() => validatePlan({ ...plan, stage: { camera: 'auto' } }), /stage\.camera phải là "grammar"/);
   const cache = createCutCache();
   const after = get(grammarPlan, cache);
-  assert.equal(before.camera.a.x, -630);
+  // plain lockedStage keeps the eye trace (C2): the lead lands 225px from where the wide showed them, not on the raw -630
+  assert.equal(before.camera.a.x, -560);
   assert.equal(after.camera.a.x, -250);
   assert.deepEqual(after.actors, before.actors);
-  assert.equal(after.camera.b.x, before.camera.b.x);
+  assert.equal(after.camera.b.x, -630, 'grammar settles on the usual close framing');
   assert.deepEqual(after.camera.midKeys.map(({ frame, x }) => [frame, x]), [[48, -630]]);
   const intentional = { ...plan, stage: { camera: 'grammar' }, beats: [plan.beats[0], { ...plan.beats[1], cutTransition: 'dissolve' }] };
   assert.equal(get(intentional).camera.a.x, -630);
