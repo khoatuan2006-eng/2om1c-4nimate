@@ -64,12 +64,83 @@ def make_thumb(psd_path: Path, out_path: Path, max_size: int = 640):
     print(json.dumps({'ok': True, 'width': im.width, 'height': im.height, 'canvas': [psd.width, psd.height], 'out': str(out_path)}, ensure_ascii=False))
 
 
-def place_layer(im, origin, canvas, keep_canvas=False):
-    """Crop a rasterized layer to its alpha, or with keep_canvas pad it back onto the full PSD canvas.
+FAINT_ALPHA = 3          # alpha <= 3 of 255 (about 1%) cannot be seen; stray specks of it used to stretch a crop
+GUIDE_MAX_PX = 3         # a guide frame is a 1-3 px line
+GUIDE_COVER = 0.9        # ... running along at least 90% of each side
 
+
+def _guide_color(px):
+    """A saturated drawing-guide colour (the red/blue boxes artists leave around a face), or None."""
+    r, g, b, a = px
+    return (r // 24, g // 24, b // 24) if a > 0 and max(r, g, b) - min(r, g, b) >= 150 else None
+
+
+def strip_guide_frame(im):
+    """Clear a one-colour rectangle drawn along all four edges of a cropped layer (a layout guide baked into the art,
+    e.g. the 1-2 px red box around every 表情 face layer). Only a closed frame of one saturated colour counts, so red
+    art that merely touches an edge is kept. Returns the number of frame lines cleared."""
+    w, h = im.size
+    if w < 32 or h < 32:
+        return 0
+    px = im.load()
+    def line(side, k):
+        pts = [(x, k) for x in range(w)] if side == 'top' else [(x, h - 1 - k) for x in range(w)] if side == 'bottom' \
+            else [(k, y) for y in range(h)] if side == 'left' else [(w - 1 - k, y) for y in range(h)]
+        cols = [_guide_color(px[p]) for p in pts]
+        best = max(set(cols) - {None}, key=cols.count, default=None)
+        return pts, best if best is not None and cols.count(best) >= GUIDE_COVER * len(pts) else None
+    first = {side: line(side, 0)[1] for side in ('top', 'bottom', 'left', 'right')}
+    colors = set(first.values())
+    if None in colors or len(colors) != 1:
+        return 0
+    color = colors.pop()
+    depth = {}
+    for side in ('top', 'bottom', 'left', 'right'):
+        k = 0
+        while k <= GUIDE_MAX_PX and line(side, k)[1] == color:
+            k += 1
+        if k > GUIDE_MAX_PX:
+            return 0  # thicker than a guide line: a filled shape of that colour is art
+        depth[side] = k
+    cleared = 0
+    for side, k_max in depth.items():
+        for k in range(k_max):
+            for p in line(side, k)[0]:
+                if _guide_color(px[p]) == color:
+                    px[p] = (0, 0, 0, 0)
+            cleared += 1
+    return cleared
+
+
+def visible_bbox(im):
+    """Alpha bbox of what can be seen: faint specks (alpha <= FAINT_ALPHA) do not stretch it to the whole canvas."""
+    return im.getchannel('A').point(lambda a: 255 if a > FAINT_ALPHA else 0).getbbox()
+
+
+def is_registered(im, origin, canvas):
+    """True when only faint registration specks stretch the layer to the whole PSD canvas (the artist's corner dots that
+    keep every pose of a character in one frame). The crop then drops them, and the catalog keeps the poses aligned."""
+    raw = im.getchannel('A').getbbox()
+    if not raw:
+        return False
+    full = [origin[0] + raw[0], origin[1] + raw[1], origin[0] + raw[2], origin[1] + raw[3]] == [0, 0, int(canvas[0]), int(canvas[1])]
+    return full and visible_bbox(im) != raw
+
+
+def place_layer(im, origin, canvas, keep_canvas=False):
+    """Crop a rasterized layer to its visible alpha, or with keep_canvas pad it back onto the full PSD canvas.
+
+    A guide frame baked into the layer is cleared first, and invisible specks are ignored, so a pose's box is the
+    figure (not the PSD canvas) and a face's box is the face (not its guide). Positions on the canvas are kept.
     im: RGBA image whose top-left sits at `origin` on the canvas. Returns (image, bbox, content_bbox) or None if empty.
     """
-    alpha = im.getchannel('A').getbbox()
+    im = im.convert('RGBA') if im.mode != 'RGBA' else im.copy()
+    alpha = visible_bbox(im)
+    if alpha:
+        inner = im.crop(alpha)
+        if strip_guide_frame(inner):
+            im.paste(inner, alpha[:2])
+            alpha = visible_bbox(im)
     if not alpha:
         return None
     content = [origin[0] + alpha[0], origin[1] + alpha[1], origin[0] + alpha[2], origin[1] + alpha[3]]
@@ -105,6 +176,7 @@ def extract_one(psd_path: Path, out_root: Path, asset_id: str, asset_type: str, 
                 raise ValueError('No raster data')
             original = list(layer.bbox)
             origin = (0, 0) if list(im.size) == canvas else original[:2]
+            registered = is_registered(im, origin, canvas)
             placed = place_layer(im, origin, canvas, keep_canvas)
             if not placed:
                 empty.append({'id': lid, 'name': layer.name})
@@ -119,6 +191,7 @@ def extract_one(psd_path: Path, out_root: Path, asset_id: str, asset_type: str, 
                 'name': layer.name,
                 'bbox': bbox,
                 'originalBBox': original,
+                **({'registered': True} if registered else {}),
                 **({'contentBBox': content, 'keepCanvas': True} if keep_canvas else {}),
                 'width': im.width,
                 'height': im.height,

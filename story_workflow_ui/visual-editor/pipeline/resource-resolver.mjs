@@ -12,6 +12,10 @@ import { authorGloss } from './author-names.mjs';
 
 const W = src => new RegExp(`(?<!\\p{L})(?:${src})(?!\\p{L})`, 'iu');
 const OBJECT_TYPES = ['effects', 'props', 'backgrounds'];
+/** A creature in a sheet's name beside the search term: the archive files elemental monsters by element (闪电青蛙 a
+ *  lightning frog, 雷电紫鹰 a thunder eagle, 火焰赤龙 a fire dragon), which are not the bolt or the flame. 龙卷 is a
+ *  tornado, not a dragon. */
+const ANIMAL_RE = /青蛙|蛙|蛤蟆|蟾|鹰|雕|隼|狼|松鼠|鼠|猫|狗|犬|熊|虎|狮|豹|鸟|鸦|雀|燕|鹤|凤|凰|麒麟|龙(?!卷)|蛇|蟒|鱼|鲨|鲸|马|牛|羊|猪|兔|狐|貉|猴|猿|鹿|龟|犀|袋鼠|蝎|蛛|蚁|蝙蝠|蜂|蝶|虫|兽|骷髅|机甲|皮丘|皮卡丘/;
 
 /**
  * One entry per kind of thing the story can name. `re` runs on the beat text (lowercase, with diacritics); `not`
@@ -70,6 +74,7 @@ function archiveFor(need, archive, cache) {
       const template = (it.poseCount ?? 0) > 0 || (it.faceCount ?? 0) > 0;
       const meta = typeof archive.meta === 'function' ? archive.meta(it.id) : null;
       if (template && !need.creature) continue;
+      if (!need.creature && ANIMAL_RE.test(name.replace(term, ''))) continue;
       if (!need.creature && it.type && !OBJECT_TYPES.includes(it.type)) continue;
       if (it.type === 'backgrounds') {
         // classified from the layer layout (v2): a full-frame opaque scene; sheets on a white stage are props/effects

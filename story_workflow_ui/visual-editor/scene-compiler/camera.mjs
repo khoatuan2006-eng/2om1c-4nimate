@@ -75,9 +75,15 @@ export function lockedFraming({ shot = 'medium', angle = 'standard', entities, t
   // Medium = Douyin waist-up / 70-85% height framing so characters and expressions fill the screen.
   const feet = Math.max(...entities.map(e => e.y)), eh = Math.max(...entities.map(e => e.h));
   const ax = [...ex, ...setXs]; // big set creatures/props (a caged beast) belong to the master framing too
-  return { X: (Math.max(...ax) + Math.min(...ax)) / 2, Y: feet - eh * 0.66, tx: 960, ty: 470, scale: angle === 'hero-low' ? 1.55 : 1.42 };
+  // a cast spread wide would leave the outer faces on the frame edge at the Douyin scale: pull back just enough that
+  // every face is fully in frame (never past a wide); a tight group keeps 1.42
+  const faceSpan = Math.max(...entities.map(e => e.x + e.h * (e.face ?? 0.12))) - Math.min(...entities.map(e => e.x - e.h * (e.face ?? 0.12)));
+  const fit = entities.length > 1 ? (1920 - 2 * MEDIUM_FACE_MARGIN) / faceSpan : Infinity;
+  return { X: (Math.max(...ax) + Math.min(...ax)) / 2, Y: feet - eh * 0.66, tx: 960, ty: 470, scale: Math.max(1, Math.min(angle === 'hero-low' ? 1.55 : 1.42, fit)) };
 }
 
+/** Room kept between an outer face and the frame edge in a group medium. */
+export const MEDIUM_FACE_MARGIN = 60;
 /** Studio's camera validator accepts scale 1..2; a close shot plus push-in must stay inside it. */
 export const MAX_CAMERA_SCALE = 2;
 export const CAMERA_JUMP_PX = 250;

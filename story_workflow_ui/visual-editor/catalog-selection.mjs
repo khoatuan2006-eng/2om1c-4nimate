@@ -9,7 +9,11 @@ export async function prepareCatalogSelections(inputs,{catalogReader=catalog,pre
   if(owner.type==='characters'&&ids.length>2)throw Error('Chỉ chọn một pose và tối đa một face');
   const items=ids.map(id=>{const item=Object.values(owner.groups).flat().find(i=>i.id===id);if(!item)throw Error('Ảnh không thuộc bộ '+owner.name);return item;});
   if(owner.type==='characters'&&(!owner.groups.poses?.some(i=>i.id===ids[0])||ids.slice(1).some(id=>!owner.groups.faces?.some(i=>i.id===id))))throw Error('Nhân vật cần pose đầu tiên, sau đó chỉ face của cùng bộ');
-  const boxes=items.map(i=>i.bbox),left=Math.min(...boxes.map(b=>b[0])),top=Math.min(...boxes.map(b=>b[1])),width=Math.max(...boxes.map(b=>b[2]))-left,height=Math.max(...boxes.map(b=>b[3]))-top;
+  // A character drawn on one registered canvas (corner specks kept every pose in one frame, dropped when extracted):
+  // every pose shares the box of all its poses, so a figure fills its height, stands on the ground and does not slide
+  // or rescale when the pose changes. Other characters keep the box of what is chosen.
+  const registered=owner.type==='characters'&&items[0].registered===true?owner.groups.poses.filter(p=>p.registered===true):[];
+  const boxes=[...items,...registered].map(i=>i.bbox),left=Math.min(...boxes.map(b=>b[0])),top=Math.min(...boxes.map(b=>b[1])),width=Math.max(...boxes.map(b=>b[2]))-left,height=Math.max(...boxes.map(b=>b[3]))-top;
   if(!(width>0&&height>0))throw Error('Bounding box không hợp lệ');
   const parts=[];for(const item of items){let src;if(prepare){({src}=await prepare(item.id));}else{
     // Library catalog registers ids internally; use its normal prepare route on the running local runtime via caller adapter.

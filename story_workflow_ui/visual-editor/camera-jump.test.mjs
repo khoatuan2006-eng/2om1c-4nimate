@@ -14,13 +14,17 @@ test('[C2] camera jump: the compiler keeps the eye trace, so a close on one side
   assert.deepEqual(cameraJumpChecks(plan, [cut('b1', 'close', 'tsunade', 'ots'), cut('b2', 'close', 'keeper', 'reverse')]), []);
 });
 
-test('[C2] camera jump: a subject standing at the edge of the master cannot be held by a close — warned, with the cause', () => {
+test('[C2] camera jump: a subject at the edge of the master: the medium keeps every face, so the close holds it; a slide past the limit is warned with the cause', () => {
   // far-left/far-right slots are still inside the room the close can keep, so the compiler holds them
   assert.deepEqual(cameraJumpChecks(plan, [wideSet('b1', 'medium'), wideSet('b2', 'close', 'tsunade'), wideSet('b3', 'medium', 'tsunade')]), []);
-  // past the slots, right at the set edge, no close can keep the eye trace
-  const hits = cameraJumpChecks(plan, [edge('b1', 'medium'), edge('b2', 'close', 'tsunade'), edge('b3', 'medium', 'tsunade')]);
+  // right at the set edge the medium used to zoom past the outer faces (tsunade at ~2068/1920) and the close jumped
+  // ~400 px; the medium now stops where every face still fits, so the close lands within the jump limit
+  const sequence = [edge('b1', 'medium'), edge('b2', 'close', 'tsunade'), edge('b3', 'medium', 'tsunade')];
+  assert.deepEqual(cameraJumpChecks(plan, sequence), []);
+  // the residual slide is still measured, and named with its cause once it passes a (stricter) limit
+  const hits = cameraJumpChecks(plan, sequence, { thresholdPx: 100 });
   assert.deepEqual(hits.map(h => h.slice(0, 13)), ['beat b2[0]: [', 'beat b3[0]: [']);
   assert.match(hits[0], /\[C2\] camera nhảy ngang ~\d+px .*tsunade đứng sát mép khung cut trước/);
   assert.match(hits[1], /tsunade đứng sát mép khung cut này/);
-  assert.deepEqual(cameraJumpChecks({ location: 'tavern' }, [edge('b1', 'medium'), edge('b2', 'close', 'tsunade')]), [], 'only under lockedStage');
+  assert.deepEqual(cameraJumpChecks({ location: 'tavern' }, [edge('b1', 'medium'), edge('b2', 'close', 'tsunade')], { thresholdPx: 100 }), [], 'only under lockedStage');
 });

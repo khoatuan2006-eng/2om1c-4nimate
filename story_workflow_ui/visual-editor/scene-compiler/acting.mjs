@@ -108,6 +108,10 @@ function stageLook(actor, x, positions) {
   return actor.look ?? (Number.isFinite(other) && other !== x ? (other < x ? 'left' : 'right') : undefined);
 }
 
+/** Seen in the previous cut on this set at the very mark this cut puts them on, and not walking. */
+const stoodHere = (ctx, actor, layout) => !actor.motion && !actor.path && ctx.stage.prevCutActors?.has(actor.who)
+  && Math.abs((ctx.stage.lastActorX.get(actor.who) ?? NaN) - layout.x) <= 1;
+
 function placementInputs(ctx, b, c, { actor, use, effDepth, pinned, carried }, layout, index) {
   const { flipPositions, locked, cut, from, to, ci } = c;
   const saved = pinned ? ctx.stage.stageActors.get(actor.who)?.actor.stageDepth : undefined;
@@ -138,7 +142,9 @@ function placementInputs(ctx, b, c, { actor, use, effDepth, pinned, carried }, l
     widthRatio: Math.max(...poses.map(p => p.ratio)), full: layout.framing === 'full',
     manualPlane: !explicitDepth && actor.height !== undefined && actor.yOffset !== undefined,
     look: stageLook(actor, layout.x, flipPositions), primary: layout.isPrimary,
-    enforceHead: !cut.focusProp && layout.framing === 'full' && layout.isPrimary,
+    // someone who just stood on this mark in the last cut is not shoved to fit the new frame (a jump the eye catches,
+    // C2): the camera frames them where they are
+    enforceHead: !cut.focusProp && layout.framing === 'full' && layout.isPrimary && !stoodHere(ctx, actor, layout),
     flat: locked || ctx.plan.flatCamera === true, customDepth: layout.angleCustomDepth,
     pinned: pinned || Boolean(pathStart), protected: layout.isOtsShoulder,
     fixedDepth: explicitDepth || actor.depth !== undefined,

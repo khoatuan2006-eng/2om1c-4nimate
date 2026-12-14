@@ -134,3 +134,14 @@ test('archive classified from layer layout (v2): scenery is dropped for every ne
   const crow = need(run('đàn quạ bay vút lên', a), 'crow');
   assert.deepEqual(crow.archive.map(h => [h.id, Boolean(h.template)]), [['q8', false], ['q7', true]], 'the crow first, the man in a crow mask last, the graveyard never');
 });
+
+test('real archive names: an animal beside the term is a creature, not the effect (闪电青蛙 is a lightning frog, 火焰赤龙 a fire dragon); 龙卷 is still a tornado', () => {
+  const real = [
+    { id: 'r1', name: '闪电', type: 'effects' }, { id: 'r2', name: '闪电青蛙', type: 'effects' }, { id: 'r3', name: '闪电狼', type: 'effects' },
+    { id: 'r4', name: '雷电紫鹰', type: 'effects' }, { id: 'r8', name: '雷电皮丘', type: 'effects' }, { id: 'r9', name: '雷电云', type: 'effects' }, { id: 'r10', name: '火焰赤龙', type: 'effects' }, { id: 'r11', name: '火焰', type: 'effects' }, { id: 'r5', name: '水龙卷', type: 'effects' }, { id: 'r6', name: '鲨鱼', type: 'effects' }, { id: 'r7', name: '水鲨鱼', type: 'effects' },
+  ];
+  const a = { search: q => ({ items: real.filter(i => i.name.includes(q)) }), meta: () => ({ layers: 2, top: '["元件 1"]' }) };
+  assert.deepEqual(need(run('sấm sét rạch ngang bầu trời', a), 'lightning').archive.map(h => h.name), ['闪电', '雷电云']);
+  assert.deepEqual(need(run('hỏa độn bùng lên', a), 'fire').archive.map(h => h.name), ['火焰']);
+  assert.deepEqual(need(run('Thủy Độn: dòng nước cuồn cuộn', a), 'water').archive.map(h => h.name), ['水龙卷'], 'a waterspout is water; a water shark is its own need');
+});

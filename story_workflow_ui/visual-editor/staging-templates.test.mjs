@@ -41,19 +41,19 @@ const catalog = [
   { id: 'film/forest', name: 'forest', type: 'backgrounds', collection: 'ev', canvas: [1920, 1080], groups: { layers: [item('bg')] } },
   ...NAMES.map(n => ({ id: 'film/' + n, name: n, type: 'characters', collection: 'ev', canvas: [400, 1100], groups: { poses: [{ ...item(n + 'p'), name: '站立' }, { ...item(n + 'q'), name: '指责' }], faces: [{ ...item(n + 'f'), name: '认真' }] } })),
 ];
-const prepareSelections = async rq => Object.fromEntries(Object.entries(rq).map(([k, r]) => {
-  const o = catalog.find(c => c.id === r.catalogId); const [w, h] = o.canvas;
+const prepareSelections = async (rq, cat = catalog) => Object.fromEntries(Object.entries(rq).map(([k, r]) => {
+  const o = cat.find(c => c.id === r.catalogId); const [w, h] = o.canvas;
   return [k, { name: o.name, type: o.type, width: w, height: h, parts: [{ src: `library-assets/${'a'.repeat(64)}.png`, left: 0, top: 0, width: w, height: h }] }];
 }));
 /** The expanded direction as a frame-timed plan, compiled to Stage IR (what the renderer draws). */
-async function compile(direction) {
+async function compile(direction, cat = catalog) {
   const strip = c => Object.fromEntries(Object.entries(c).filter(([k]) => !k.startsWith('_') && k !== 'sfx')); // sfx files are not in the cloud checkout
   const plan = {
-    version: 1, id: 'staging', title: 'staging', location: { asset: 'film/forest' }, persistStage: true, ...(direction.lockedStage ? { lockedStage: true } : {}),
+    version: 1, id: 'staging', title: 'staging', location: { asset: 'film/forest' }, persistStage: true, ...(direction.lockedStage ? { lockedStage: true } : {}), ...(direction.stage ? { stage: direction.stage } : {}),
     cast: Object.fromEntries(direction.cast.map(n => [n, { asset: 'film/' + n }])),
     beats: direction.beats.map(b => ({ id: b.ref, quote: QUOTES[b.ref], frames: 120, cuts: b.cuts.map(strip) })),
   };
-  const built = await buildScene(plan, { catalog, prepareSelections, includeStageIR: true });
+  const built = await buildScene(plan, { catalog: cat, prepareSelections: rq => prepareSelections(rq, cat), includeStageIR: true });
   return built.stageIR.cuts;
 }
 const guard = direction => {
@@ -236,4 +236,25 @@ test('[C15] props put on a recipe beat land in every cut the recipe makes, so th
   for (const c of b2.cuts) assert.deepEqual(c.props?.map(p => p.prop), ['bag']);
   b2.cuts[0].props[0].at = 0;
   assert.equal(b2.cuts[1].props[0].at, 760, 'each cut has its own copy');
+});
+
+test('[C2] depth staging on the exit does not shove anyone who stands still: every mark holds from cut to cut until someone moves', async () => {
+  // staging "depth" turns on depth placement for the whole scene; its frame-fitting used to slide a still figure (80 px
+  // on real art) between two cuts of the same beat
+  const exit = { ref: 'b5', recipe: 'walk_out', with: { who: 'naruto', staging: 'depth' } };
+  const { direction, errors } = expandRecipes(scene(OPENING, [...STORY.slice(0, 3), exit]), { castingLock, storyBeats });
+  assert.equal(direction.stage?.placement, 'depth');
+  assert.deepEqual(errors, []);
+  // real 路人 art is drawn wide (900 px sheets on a 1122 px figure): the frame-fit reaches for the head sooner
+  const wide = catalog.map(c => c.type === 'characters' ? { ...c, canvas: [900, 1122] } : c);
+  const ir = await compile(direction, wide);
+  const moves = new Map(flatten(direction).map(({ cut, beat }, i) => [i, new Set(cut.actors.filter(a => a.motion || a.path).map(a => a.who))]));
+  let checked = 0;
+  for (let i = 1; i < ir.length; i++) for (const a of ir[i].actors) {
+    const before = ir[i - 1].actors.find(p => p.who === a.who);
+    if (!before || moves.get(i).has(a.who) || moves.get(i - 1).has(a.who)) continue;
+    assert.equal(a.x, before.x, `${a.who} stays on the mark from ${ir[i - 1].beatId}.${ir[i - 1].cutIndex + 1} to ${ir[i].beatId}.${ir[i].cutIndex + 1}`);
+    checked++;
+  }
+  assert.ok(checked >= 6, `${checked} holds checked`);
 });
