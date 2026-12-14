@@ -126,10 +126,13 @@ test('cameraJumpChecks warns when same subject jumps, stays quiet when speaker/f
   // same subject: the compiler keeps the eye trace, so the close holds the keeper near their place in the medium
   assert.deepEqual(cameraJumpChecks(plan, [cut('b1', 'medium', { focus: 'keeper' }), cut('b2', 'close', { focus: 'keeper' })]), []);
   const edgeActors = [{ who: 'keeper', at: 200 }, { who: 'naruto', at: 'center' }, { who: 'tsunade', at: 1760 }];
-  const sameSubject = cameraJumpChecks(plan, [
+  const edgePair = [
     { beat: { id: 'b1' }, cut: { shot: 'medium', focus: 'keeper', actors: edgeActors }, label: 'beat b1[0]' },
     { beat: { id: 'b2' }, cut: { shot: 'close', focus: 'keeper', actors: edgeActors }, label: 'beat b2[0]' },
-  ]);
+  ];
+  // the medium now stops where every face fits, so the close stays inside the jump limit; a stricter limit still sees it
+  assert.deepEqual(cameraJumpChecks(plan, edgePair), []);
+  const sameSubject = cameraJumpChecks(plan, edgePair, { thresholdPx: 60 });
   assert.equal(sameSubject.length, 1);
   assert.match(sameSubject[0], /\[C2\] camera nhảy ngang ~\d+px/);
 

@@ -398,8 +398,12 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
           let direction = dirOut.direction;
           writeJson(dirFile, direction);
 
+          // the draft review (on by default) has Studio compile the draft and measures every camera key: a defect it finds
+          // goes back to the director here, before apply, capture or a vision-reviewer call is spent on it
           const runGuard = async () => {
-            const res = await stage4.main({ flags: makeFlags({ scene: sceneId }) }, { log });
+            const res = await stage4.main({ flags: makeFlags({ scene: sceneId, ...(options.draftReview !== false ? { 'draft-review': 'if-available' } : {}) }) }, { client, log });
+            const dr = res?.[0]?.draftReview;
+            if (dr) event('draft-review', { attempt, score: dr.score, errors: dr.errors.length, warnings: dr.warnings.length, rules: [...new Set(dr.findings.map(f => f.rule))] });
             const transition = res?.[0]?.transition;
             if (transition) state.continuity = { scene: sceneId, errors: transition.errors.length, warnings: transition.warnings.length, transitions: [transition] };
             process.exitCode = 0; // internal retry loop handles guard errors explicitly

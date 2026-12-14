@@ -7,6 +7,7 @@
 //   node ... --brief=S03                                                                            scenes/S03.brief.md for ONE director agent
 //   node ... --world                                                                                episode continuity report W1–W5 (read-only); --no-world skips it in brief/guard
 //   node ... --stage-ir --scene=S03                                                                  save the compiled stage as JSON (no render)
+//   node ... --draft-review [--scene=S03]                                                           score the compiled draft on every camera key (no render); blocks apply
 //   node ... --tier1 [--scene=S03] [--frames=15,60,120]                                            fast preview board (Studio, no SQLite write)
 //   node ... --apply --scene=S03 [--project=<id>] [--force-resync]                                 POST /api/scene-plans/apply
 // A scene file holds ONLY the direction (cuts, camera, acting, fx). Quotes, cast and timing are merged in from
@@ -24,6 +25,7 @@ import { directorOutputSchema } from '../agent-runtime/output-schemas.mjs';
 import { buildEpisodeWorldStates, renderWorldStateBriefSection, validateWorldTransition } from '../world-state.mjs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { draftReview } from './draft-review.mjs';
 import { StudioClient, episodePaths, fail, loadEpisodeConfig, loadSeriesBible, readJson, rel, runCli, stableStringify, writeBytes, writeJson, writeText } from './common.mjs';
 import { requireApprovedBeats, extractDialogue } from './stage1-beats.mjs';
 import { countMentions } from './stage2-casting.mjs';
@@ -1110,22 +1112,46 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
     for (const e of r.errors) log(`  ✗ ${e}`);
     for (const w of r.warnings) log(`  ⚠ ${w}`);
   }
-  const blocked = results.filter(r => r.errors.length);
+  let blocked = results.filter(r => r.errors.length);
 
   const applyMode = Boolean(flags.apply);
-  if (flags.probe || flags['stage-ir']) {
+  const wantIR = Boolean(flags['stage-ir'] || flags['draft-review']);
+  if (flags.probe || wantIR) {
     // Layout probe of the DRAFT: Studio compiles the plan (no render, no SQLite), the probe measures the compiled layers.
     client ??= new StudioClient({ base: flags.studio });
+    // 'if-available' (the agent loop): a Studio without the preview compile skips the draft review instead of failing
+    const draftOptional = flags['draft-review'] === 'if-available' && !flags.probe && !flags['stage-ir'];
     for (const r of results) {
-      if (!r.plan) continue;
-      const compiled = await client.json('/api/scene-plans/preview', { method: 'POST', body: { plan: r.plan, probe: true, ...(flags['stage-ir'] ? { stageIR: true } : {}) } });
+      if (!r.plan || (draftOptional && r.planInvalid)) continue;
+      let compiled;
+      try {
+        compiled = await client.json('/api/scene-plans/preview', { method: 'POST', body: { plan: r.plan, probe: true, ...(wantIR ? { stageIR: true } : {}) } });
+      } catch (err) {
+        if (!draftOptional) throw err;
+        r.draftReviewSkipped = String(err.message).slice(0, 200);
+        log(`  ⚠ bỏ qua chấm khung nháp ${r.scene}: Studio không biên dịch nháp được (${r.draftReviewSkipped})`);
+        continue;
+      }
+      if (draftOptional && !compiled.stageIR) { r.draftReviewSkipped = 'Studio chưa trả Stage IR'; log(`  ⚠ bỏ qua chấm khung nháp ${r.scene}: Studio chưa trả Stage IR`); continue; }
       r.warnings.push(...(compiled.warnings ?? []));
       for (const warning of compiled.warnings ?? []) log(`  ⚠ ${warning}`);
+      if (wantIR && !compiled.stageIR) fail('Studio chưa trả Stage IR — kiểm tra bản Studio đang chạy');
       if (flags['stage-ir']) {
-        if (!compiled.stageIR) fail('Studio chưa trả Stage IR — kiểm tra bản Studio đang chạy');
         r.stageIRFile = join(paths.scenesDir, '_composed', `${r.scene}.stage-ir.json`);
         writeJson(r.stageIRFile, compiled.stageIR);
         log(`✓ Stage IR ${r.scene} → ${rel(paths.episodeDir, r.stageIRFile)}`);
+      }
+      if (flags['draft-review']) {
+        // Draft review: measure the compiled draft on every camera key. A blocking defect stops apply/capture here, so a
+        // round that would fail costs no capture and no reviewer call. It never approves: frames still get reviewed.
+        r.draftReview = draftReview({ stageIR: compiled.stageIR, document: compiled.document, plan: r.plan });
+        writeJson(join(paths.scenesDir, '_composed', `${r.scene}.draft-review.json`), r.draftReview);
+        r.errors.push(...r.draftReview.errors);
+        r.warnings.push(...r.draftReview.warnings);
+        log(`${r.draftReview.errors.length ? '✗' : '✓'} khung nháp ${r.scene}: điểm ${r.draftReview.score ?? '-'} · ${r.draftReview.errors.length} lỗi chặn, ${r.draftReview.warnings.length} cảnh báo (chưa phải duyệt: vẫn phải chụp và xem)`);
+        for (const e of r.draftReview.errors) log(`  ✗ ${e}`);
+        for (const w of r.draftReview.warnings) log(`  ⚠ ${w}`);
+        appendMetric(paths, { event: 'stage4_draft_review', series: flags.series, episode: flags.episode, scene: r.scene, score: r.draftReview.score, errorsCount: r.draftReview.errors.length, warningsCount: r.draftReview.warnings.length, ruleCodes: extractRuleCodes([...r.draftReview.errors, ...r.draftReview.warnings]) });
       }
       if (!flags.probe) continue;
       r.layout = await probeDocument(compiled.document, { beatIds: r.plan.beats.map(b => b.id), mediaDirectory: flags.media ?? DEFAULT_MEDIA, overlays: [...(compiled.overlays ?? []), ...(compiled.speech ?? []).map(p => ({ kind: 'speech', ...p }))] });
@@ -1133,7 +1159,11 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
       if (flags.verbose) for (const c of r.layout.cuts) log(`    ${c.label.padEnd(14)} ${c.actors.map(a => `${a.who}@${a.cx}`).join("  ")}`);
       for (const f of r.layout.findings) log(`  ⚠ ${f.message}`);
     }
-    if (!flags.tier1 && !applyMode) return results;
+    blocked = results.filter(r => r.errors.length);
+    if (!flags.tier1 && !applyMode) {
+      if (blocked.length) process.exitCode = 1;
+      return results;
+    }
   }
   if (flags.tier1 || applyMode) {
     client ??= new StudioClient({ base: flags.studio });

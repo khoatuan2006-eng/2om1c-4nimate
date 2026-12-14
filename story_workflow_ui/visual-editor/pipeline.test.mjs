@@ -335,6 +335,27 @@ test('stage 4 composes a plan from direction + locks, runs Auto-Guard, compiles 
     }});
     assert.deepEqual(readJson(stageResult.stageIRFile),JSON.parse(JSON.stringify(scene.stageIR)));
 
+    // Draft review: the same preview compile, measured on every camera key; a cut face blocks apply before any capture.
+    const bad=structuredClone(scene.stageIR),planCuts=new Map(plan.beats.flatMap(b=>(b.cuts??[b]).map((c,i)=>[`${b.id}.${i+1}`,{...b,...c}])));
+    const target=bad.cuts.find(c=>{const pc=planCuts.get(`${c.beatId}.${c.cutIndex+1}`);return c.actors?.length&&(pc?.focus?c.actors.some(a=>a.who===[pc.focus].flat()[0]):c.shot!=='close');});
+    const who=planCuts.get(`${target.beatId}.${target.cutIndex+1}`)?.focus??target.actors[0].who,victim=target.actors.find(a=>a.who===[who].flat()[0]);
+    const edge={x:Math.round(1.6*(victim.x-960)-960),y:0,scale:1.6};target.camera={a:edge,b:edge,midKeys:[]};
+    const draftClient=ir=>({async json(path,{body}){assert.equal(path,'/api/scene-plans/preview');assert.equal(body.stageIR,true);return {stageIR:ir,document:scene.document};}});
+    const [drBad]=await stage4.main(ctx.args({scene:'S01','draft-review':true}),{log:out.log,client:draftClient(bad)});
+    assert.equal(drBad.draftReview.verdict,'fix-before-capture');assert.equal(drBad.draftReview.approves,false);
+    assert.ok(drBad.errors.some(e=>/\(khung nháp\) mặt ".+" bị mép khung cắt/.test(e)),drBad.errors.join('\n'));
+    assert.ok(existsSync(join(ctx.paths.scenesDir,'_composed','S01.draft-review.json')));
+    process.exitCode=0;
+    const applyCalls=[];
+    await assert.rejects(()=>stage4.main(ctx.args({scene:'S01','draft-review':true,apply:true,project:'qa-project'}),{log:out.log,client:{async json(path,opts){if(path==='/api/scene-plans/apply')applyCalls.push(path);return draftClient(bad).json(path,opts);}}}),/Auto-Guard chặn S01/);
+    assert.equal(applyCalls.length,0,'a draft defect never reaches apply');
+    const [drGood]=await stage4.main(ctx.args({scene:'S01','draft-review':true}),{log:out.log,client:draftClient(scene.stageIR)});
+    assert.equal(drGood.draftReview.verdict,'ready-for-capture');assert.deepEqual(drGood.errors,[]);
+    // the agent loop asks for it 'if-available': a Studio without the preview compile skips it, it does not fail the guard
+    const [drSkip]=await stage4.main(ctx.args({scene:'S01','draft-review':'if-available'}),{log:out.log,client:{async json(){throw Object.assign(Error('404 not found'),{details:{status:404}});}}});
+    assert.match(drSkip.draftReviewSkipped,/404/);assert.deepEqual(drSkip.errors,[]);
+    process.exitCode=0;
+
     // Tier-1 board + apply go through Studio's existing HTTP API.
     await stage4.main(ctx.args({scene:'S01',tier1:true}),{client:studio.client,log:out.log});
     assert.ok(existsSync(join(ctx.paths.boardsDir,'S01-tier1.jpg')));

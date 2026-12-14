@@ -52,6 +52,15 @@ export function validateStageIR(ir) {
   return ir;
 }
 
+/** Where the face sits on a figure, as fractions of its height: [centre offset from the figure's centre line (before
+ * flipX), half width, top and bottom above the feet]. From the face part of the selection; null without one. */
+export function faceBoxOf(sel) {
+  const f = sel?.parts?.length > 1 ? sel.parts.at(-1) : null;
+  if (!f || !(sel.height > 0) || !(f.width > 0)) return null;
+  const r = v => +(v / sel.height).toFixed(4);
+  return [r(f.left + f.width / 2 - sel.width / 2), r(f.width / 2), r(sel.height - f.top), r(sel.height - f.top - f.height)];
+}
+
 // Stage-space placement before motion and projection. Bubble rectangles are already in screen space.
 export function snapshotStageCut(cut, beatId, selections, attachments) {
   const { ci, from, to, seg, S, camSpan, cutActorLayers, cutPropPlacements } = cut;
@@ -66,6 +75,7 @@ export function snapshotStageCut(cut, beatId, selections, attachments) {
     actors: cutActorLayers.map(a => ({
       who: a.who, x: a.x, y: a.y, h: a.h, z: a.z, flipX: a.flipX, depth: a.depth, framing: a.framing,
       pose: a.pieces[0].use.pose, face: a.pieces[0].use.face ?? null,
+      ...(faceBoxOf(selections?.[a.pieces[0].use.key]) ? { faceBox: faceBoxOf(selections[a.pieces[0].use.key]) } : {}),
       pieces: a.pieces.map(p => ({
         layerId: p.layer, from: p.from, to: p.to, x: p.x, w: spriteWidth(selections[p.use.key], a.h),
         pose: p.use.pose, face: p.use.face ?? null,
