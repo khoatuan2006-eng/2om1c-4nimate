@@ -131,3 +131,24 @@ test('the reviewer label "layer không được neo" (frozen ep08/S01): the five
   assert.deepEqual(report.slips, []);
   assert.deepEqual(report.fixedInRender.map(f => f.cutId), snap.labels.defects.map(d => d.cutId));
 });
+
+test('a bystander kept in a close keeps a wide face (big-headed art) fully in frame, not half on the edge', async () => {
+  // real passer-by PSDs (Drive, 2026-12): the face layer is ~0.37 of the figure height wide, not the 0.24 the camera assumed
+  const wide = async rq => Object.fromEntries(Object.entries(rq).map(([k, r]) => {
+    const o = catalog.find(c => c.id === r.catalogId); const [w, h] = o.canvas, src = `library-assets/${'a'.repeat(64)}.png`;
+    return [k, { name: o.name, type: o.type, width: w, height: h, parts: o.type === 'characters'
+      ? [{ src, left: 0, top: 0, width: w, height: h }, { src, left: 0, top: 80, width: 400, height: 400 }]
+      : [{ src, left: 0, top: 0, width: w, height: h }] }];
+  }));
+  const row = [at('naruto', 'left'), at('sakura', 'center'), at('sasuke', 'right')], held = NAMES.map(keep);
+  const plan = { version: 1, id: 'face', title: 'face', location: { asset: 'film/forest' }, persistStage: true, lockedStage: true,
+    cast: Object.fromEntries(NAMES.map(n => [n, { asset: 'film/' + n }])),
+    beats: [{ id: 'b1', quote: 'x', frames: 90, cuts: [{ shot: 'medium', actors: row }, { shot: 'close', focus: 'sasuke', actors: held.map(a => a.who === 'sasuke' ? { ...a, look: 'left' } : a) }] }] };
+  const { stageIR } = await buildScene(plan, { catalog, prepareSelections: wide, includeStageIR: true });
+  const close = stageIR.cuts[1], cam = close.camera.a, others = close.actors.filter(a => a.who !== 'sasuke');
+  assert.ok(others.length, 'the person sasuke looks at stays in the close');
+  for (const a of others) {
+    const c = screen(cam, a.x), half = a.h * (200 / 1100) * cam.scale;
+    for (const edge of [0, 1920]) assert.ok(!(c - half < edge && c + half > edge), `${a.who}'s face straddles x=${edge} (${Math.round(c - half)}..${Math.round(c + half)})`);
+  }
+});

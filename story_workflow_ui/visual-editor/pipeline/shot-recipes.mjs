@@ -173,6 +173,11 @@ export const SHOT_RECIPES = Object.freeze({
       const xw = x(r.who), plane = depth?.(r.who) ?? 'near';
       const inWay = side => cast.filter(w => w !== r.who && (depth?.(w) ?? 'near') === plane && (side === 'left' ? x(w) < xw : x(w) > xw)).length;
       const nearer = xw < 960 ? 'left' : 'right', farther = nearer === 'left' ? 'right' : 'left';
+      if (!r.exit && inWay('left') && inWay('right')) {
+        // boxed in on both sides (after a blow the attacker often ends between the others): either edge walks through someone
+        const by = side => cast.filter(w => w !== r.who && (depth?.(w) ?? 'near') === plane && (side === 'left' ? x(w) < xw : x(w) > xw)).join(', ');
+        throw new RecipeRefusal(`${r.who} bị chắn đường cả hai phía (${by('left')} bên trái, ${by('right')} bên phải), lối nào cũng đi xuyên qua người — thêm with.staging "depth" để người còn lại lùi ra lớp sâu, hoặc ghi with.exit nếu cố ý đi ngang qua`);
+      }
       const side = r.exit ?? (inWay(nearer) > inWay(farther) ? farther : nearer);
       const watch = Object.fromEntries(cast.filter(w => w !== r.who).map(w => [w, { faceTo: r.who }]));
       return [{ shot: 'wide', camera: 'off', actors: all({ ...watch, [r.who]: { look: side, motion: { type: `walk-in-${side}`, toX: walkExitX(side) } } }), sfx: 'footsteps' }];
@@ -441,8 +446,13 @@ function expandOnce(direction, { castingLock = null, storyBeats = null, prevStat
     }
     const ratios = beat.ratios ?? (recipe.ratios?.length === cuts.length ? recipe.ratios : cuts.map(() => +(1 / cuts.length).toFixed(3)));
     const intent = beat._intent ?? '';
-    beat.cuts = cuts.map((c, i) => clean({ _intent: `${intent ? intent + ' · ' : ''}${name} ${i + 1}/${cuts.length}: ${recipe.purpose}`, ratio: ratios[i], ...c, ...(beat.set ?? {}) }));
+    // props the director puts on a recipe beat (a money bag the narration names: C15) join every cut the recipe makes;
+    // the compiler reads a beat's own props only when it has no cuts, so they used to vanish
+    const beatProps = Array.isArray(beat.props) ? beat.props : [];
+    beat.cuts = cuts.map((c, i) => clean({ _intent: `${intent ? intent + ' · ' : ''}${name} ${i + 1}/${cuts.length}: ${recipe.purpose}`, ratio: ratios[i], ...c,
+      ...(beatProps.length ? { props: [...(c.props ?? []), ...structuredClone(beatProps)] } : {}), ...(beat.set ?? {}) }));
     for (const k of RECIPE_KEYS) delete beat[k];
+    delete beat.props;
     delete beat._intent;
     for (const c of beat.cuts) remember(c.actors);
     if (name === 'walk_out') placed.delete(r.who);

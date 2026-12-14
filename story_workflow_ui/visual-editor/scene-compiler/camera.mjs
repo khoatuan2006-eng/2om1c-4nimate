@@ -31,11 +31,18 @@ export function parseCamera(cam, where) {
  * A bystander whose face would sit half on a frame edge in a close shot (layout probe L2) is pushed fully out instead:
  * returns a horizontal shift (≤ maxShift px) for the screen anchor, 0 when nobody is cut.
  */
+/** Half a face's width as a fraction of figure height: the face layer's own box when its art is wider than the default
+ * 0.12 (big-headed figures, face art drawn on a wide sheet), so a bystander's face is never left half on a frame edge. */
+export const faceHalfRatio = sel => {
+  const f = sel?.parts?.length > 1 ? sel.parts.at(-1) : null;
+  return f && sel.height > 0 ? Math.max(0.12, Math.min(0.25, f.width / 2 / sel.height)) : 0.12;
+};
+
 export function edgeFaceNudge({ X, tx, scale, others = [], maxShift = 140 }) {
   let shift = 0;
   for (const e of others) {
     if (!Number.isFinite(e.x) || !Number.isFinite(e.h)) continue;
-    const sx = tx + shift + scale * (e.x - X), w = e.h * 0.12 * scale;
+    const sx = tx + shift + scale * (e.x - X), w = e.h * (e.face ?? 0.12) * scale;
     if (sx > -w && sx < w) shift -= sx + w;                     // left edge: push out to the left
     else if (sx > 1920 - w && sx < 1920 + w) shift += 1920 + w - sx; // right edge: push out to the right
   }
@@ -127,7 +134,7 @@ export function keepEyeTrace(fr, previous, { sameShot = false, list = [], look, 
   if (room[0] > room[1]) return { fr, camera };
   const band = span(lone ? (look === 'right' ? [480, 1100] : look === 'left' ? [820, 1440] : [560, 1360]) : [150, 1770]);
   // a bystander's face never sits half on a frame edge (layout probe L2): fully in or fully out
-  const faces = others.filter(e => Number.isFinite(e.x) && Number.isFinite(e.h)).map(e => ({ at: k(e.x), w: e.h * 0.12 * s }));
+  const faces = others.filter(e => Number.isFinite(e.x) && Number.isFinite(e.h)).map(e => ({ at: k(e.x), w: e.h * (e.face ?? 0.12) * s }));
   const halfFace = x => faces.some(({ at, w }) => { const sx = at - x; return (sx > -w && sx < w) || (sx > 1920 - w && sx < 1920 + w); });
   const dist = (r, x) => x < r[0] ? r[0] - x : x > r[1] ? x - r[1] : 0;
   const clip = x => Math.round(Math.max(room[0], Math.min(room[1], x)));
@@ -407,6 +414,7 @@ export function cutCamera(ctx, b, c) {
       who: a.who, x: beatPositions.get(a.who), y: S.groundY + (a.yOffset ?? 0),
       look: a.look ?? (stableStage && beatPositions.has(a.faceTo) ? (beatPositions.get(a.faceTo) < beatPositions.get(a.who) ? 'left' : 'right') : undefined),
       h: a.height ?? Math.round(lockedH * S.depth[effDepth] * (characterMetaFor(use.asset, registry)?.heightScale ?? 1) * (plan.cast[a.who]?.scale ?? 1) * (a.scale ?? 1)),
+      face: faceHalfRatio(ctx.selections?.[use?.key]),
     }));
     const spId = cut.focusProp ?? (focusSet ? null : effectiveSpeech?.prop), sp = spId ? (cut.props ?? []).find(p => (p.id ?? `${p.prop}:${p.item ?? 0}`) === spId) ?? state.stageProps.get(spId)?.p : null;
     if (cut.focusProp && !sp) fail(`${cutLabel}: focusProp "${cut.focusProp}" không có trong cut`);

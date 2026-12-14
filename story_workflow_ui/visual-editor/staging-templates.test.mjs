@@ -158,7 +158,10 @@ test('fuzz: random blocking — every melee expands to a clean staged blow or an
     const result = r.pick([undefined, 'knockback', 'fall']);
     const direction = { version: 1, scene: 'S01', location: 'forest', persistStage: true, ...(r.chance(0.7) ? { lockedStage: true } : {}), cast: opening.map(a => a.who),
       beats: [{ ref: 'b1', cuts: [{ shot: 'wide', actors: opening }] }, { ref: 'b4', recipe: 'melee_knockback', with: { attacker: p, target, ...(result ? { result } : {}) } }, { ref: 'b5', recipe: 'walk_out', with: { who: p } }] };
-    const res = expandRecipes(direction, { castingLock, storyBeats });
+    let res = expandRecipes(direction, { castingLock, storyBeats });
+    // boxed in after the blow: the exit is refused, and the refusal's own remedy (others step back a plane) must stage it
+    const boxed = res.errors.length === 1 && /walk_out — \S+ bị chắn đường cả hai phía/.test(res.errors[0]);
+    if (boxed) { direction.beats[2].with.staging = 'depth'; res = expandRecipes(direction, { castingLock, storyBeats }); assert.deepEqual(res.errors, [], 'staging depth clears a boxed-in exit'); }
     if (res.errors.length) { assert.ok(res.errors.every(e => REFUSAL_RE.test(e)), JSON.stringify({ opening, p, target, errors: res.errors })); refused++; continue; }
     ran++;
     const label = JSON.stringify({ opening, p, target, result });
@@ -181,8 +184,8 @@ test('fuzz: random blocking — every melee expands to a clean staged blow or an
     }
     const out = actor(cutsOf(res.direction, 'b5')[0], p).motion.type === 'walk-in-left' ? 'left' : 'right';
     const blockers = opening.filter(a => a.who !== p && (out === 'left' ? xs.get(a.who) < xs.get(p) : xs.get(a.who) > xs.get(p)));
-    const other = opening.filter(a => a.who !== p && (out === 'left' ? xs.get(a.who) > xs.get(p) : xs.get(a.who) < xs.get(p)));
-    assert.ok(blockers.length <= other.length, `${label}: walked out ${out} through ${blockers.map(b => b.who)}`);
+    if (boxed) assert.deepEqual(bodyPathChecks({ ...res.direction, location: { asset: 'forest' } }, flatten(res.direction)), [], `${label}: depth-staged exit is clear`);
+    else assert.deepEqual(blockers.map(b => b.who), [], `${label}: walked out ${out} through ${blockers.map(b => b.who)}`);
   }
   assert.ok(ran > 150, `most random blockings stage a blow (${ran} ran, ${refused} refused)`);
 });
@@ -207,4 +210,30 @@ test('[C16] guard: a hand-written entrance, exit or knockback through a still bo
   // the recipes themselves never trip it
   const { direction } = expandRecipes(scene(OPENING, STORY), { castingLock, storyBeats });
   assert.deepEqual(bodyPathChecks({ ...direction, location: { asset: 'forest' } }, flatten(direction)), []);
+});
+
+test('walk_out: boxed in on both sides on one plane is refused (either edge walks through someone); staging depth or an explicit exit stages it', () => {
+  // real-data case: after a blow the attacker stands between the other two, both on the near plane
+  const boxed = [{ who: 'naruto', at: 'far-left', pose: '站立' }, { who: 'sasuke', at: 'center', pose: '站立' }, { who: 'sakura', at: 'far-right', pose: '站立' }];
+  const refused = expandRecipes(scene(boxed, [{ ref: 'b5', recipe: 'walk_out', with: { who: 'sasuke' } }]), { castingLock, storyBeats });
+  assert.match(refused.errors[0] ?? '', /sasuke bị chắn đường cả hai phía \(naruto bên trái, sakura bên phải\)/);
+  assert.match(refused.errors[0], REFUSAL_RE);
+  const deep = expandRecipes(scene(boxed, [{ ref: 'b5', recipe: 'walk_out', with: { who: 'sasuke', staging: 'depth' } }]), { castingLock, storyBeats });
+  assert.deepEqual(deep.errors, []);
+  assert.deepEqual(bodyPathChecks({ ...deep.direction, location: { asset: 'forest' } }, flatten(deep.direction)), [], 'the others step back to a deeper plane: the exit is clear');
+  const told = expandRecipes(scene(boxed, [{ ref: 'b5', recipe: 'walk_out', with: { who: 'sasuke', exit: 'right' } }]), { castingLock, storyBeats });
+  assert.equal(actor(cutsOf(told.direction, 'b5')[0], 'sasuke').motion.type, 'walk-in-right', 'an explicit exit is the director\'s call');
+});
+
+test('[C15] props put on a recipe beat land in every cut the recipe makes, so the narration\'s prop is on screen', () => {
+  const lock = { ...castingLock, props: { bag: { asset: 'film/bag', assetName: 'Túi tiền' } } };
+  const beat = { ...STORY[0], props: [{ prop: 'bag', at: 760, height: 120 }] };
+  const { direction, errors } = expandRecipes(scene(OPENING, [beat]), { castingLock: lock, storyBeats });
+  assert.deepEqual(errors, []);
+  const b2 = direction.beats.find(b => b.ref === 'b2');
+  assert.equal(b2.props, undefined, 'moved onto the cuts, not left on the beat where the compiler ignores it');
+  assert.ok(b2.cuts.length > 1);
+  for (const c of b2.cuts) assert.deepEqual(c.props?.map(p => p.prop), ['bag']);
+  b2.cuts[0].props[0].at = 0;
+  assert.equal(b2.cuts[1].props[0].at, 760, 'each cut has its own copy');
 });
