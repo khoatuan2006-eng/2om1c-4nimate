@@ -1,6 +1,8 @@
 // Deterministic repairs applied before spending an LLM call. Only for guard errors whose fix is mechanical and
-// cannot change the story: today that is the same-location position jump ("nhảy vị trí đột ngột"), fixed by pinning
-// the actor with at:"keep" in the cut the guard named. Everything else still goes to the director-repair model.
+// cannot change the story: the same-location position jump ("nhảy vị trí đột ngột"), fixed by pinning the actor with
+// at:"keep" in the cut the guard named; and a `stage` written inside a beat or cut that only repeats the layout already
+// set (root stage, or the actors' own at). Everything else still goes to the director-repair model.
+import { nestedStageExtra } from './dsl-repair-hint.mjs';
 
 const JUMP_RE = /^beat ([\w-]+)(?:\[(\d+)\])?: (\S+) nhảy vị trí đột ngột/;
 const MOVE_RE = /step-in|dash|run|slide-in/;
@@ -13,7 +15,10 @@ function cutsAfter(direction, beat, target) {
   return i < 0 ? [] : all.slice(i + 1);
 }
 
-/** Returns { direction, fixed: [{ref, cutIndex, who}] }. The input direction is never mutated. */
+const NESTED_STAGE_RE = /trường lạ: stage\b/;
+
+/** Returns { direction, fixed: [{ref, cutIndex, who}] }. The input direction is never mutated. Running it again on its
+ *  own result changes nothing. */
 export function autoFixDirection(direction, guardErrors = []) {
   const next = structuredClone(direction ?? {});
   const fixed = [];
@@ -56,6 +61,18 @@ export function autoFixDirection(direction, guardErrors = []) {
       delete cut.actors;
       cut.act = act;
       fixed.push({ ref: beat.ref, cutIndex: i, who: '*actors→act' });
+    }
+  }
+  // a `stage` inside a beat or cut (the scene's stage belongs to the root): drop it only when every part of it repeats
+  // what is already set, so nothing is lost; one with its own layout stays for the director, with the repair hint
+  if (guardErrors.some(e => NESTED_STAGE_RE.test(String(e?.message ?? e ?? '')))) {
+    for (const beat of next.beats ?? []) {
+      for (const [node, cutIndex] of [[beat, null], ...(Array.isArray(beat?.cuts) ? beat.cuts.map((c, i) => [c, i]) : [])]) {
+        if (!node || typeof node !== 'object' || !Object.hasOwn(node, 'stage')) continue;
+        if (nestedStageExtra(node.stage, next, node).length) continue;
+        delete node.stage;
+        fixed.push({ ref: beat.ref ?? null, cutIndex, who: '*stage', field: 'stage', reason: 'redundant' });
+      }
     }
   }
   return { direction: next, fixed };
