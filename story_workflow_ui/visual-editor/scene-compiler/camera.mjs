@@ -79,7 +79,9 @@ export function lockedFraming({ shot = 'medium', angle = 'standard', entities, t
   // every face is fully in frame (never past a wide); a tight group keeps 1.42
   const faceSpan = Math.max(...entities.map(e => e.x + e.h * (e.face ?? 0.12))) - Math.min(...entities.map(e => e.x - e.h * (e.face ?? 0.12)));
   const fit = entities.length > 1 ? (1920 - 2 * MEDIUM_FACE_MARGIN) / faceSpan : Infinity;
-  return { X: (Math.max(...ax) + Math.min(...ax)) / 2, Y: feet - eh * 0.66, tx: 960, ty: 470, scale: Math.max(1, Math.min(angle === 'hero-low' ? 1.55 : 1.42, fit)) };
+  // faces: frameSpan keeps them in frame on every key of a camera move (push-in, whip, pan) laid over this framing
+  const faces = entities.length > 1 ? entities.map(e => ({ x: e.x, half: e.h * (e.face ?? 0.12) })) : undefined;
+  return { X: (Math.max(...ax) + Math.min(...ax)) / 2, Y: feet - eh * 0.66, tx: 960, ty: 470, scale: Math.max(1, Math.min(angle === 'hero-low' ? 1.55 : 1.42, fit)), ...(faces ? { faces } : {}) };
 }
 
 /** Room kept between an outer face and the frame edge in a group medium (the head outline runs past the features). */
@@ -312,13 +314,36 @@ export function limitCameraCut(span, previous, sameShot) {
   return { ...span, a, midKeys: [{ frame: settle, ...point, easing: 'smooth' }, ...span.midKeys] };
 }
 export function frameSpan(span, fr, margin = 0) {
-  const put = pt => {
-    const s = +Math.min(MAX_CAMERA_SCALE, Math.max(1, pt.scale * fr.scale)).toFixed(4); // Studio rejects camera scale > 2 (parallax.mjs)
-    const c = (v, half) => { const m = Math.max(0, Math.floor(half * (s - 1)) - margin); return Math.max(-m, Math.min(m, Math.round(v))); };
-    return { ...pt, scale: s, x: c(960 + s * (fr.X - 960) - fr.tx + pt.x, 960), y: c(540 + s * (fr.Y - 540) - fr.ty + pt.y, 540) };
+  const put = pt => frameSpan.put(fr, pt, margin);
+  // a group medium (fr.faces): a move laid on top (push-in, whip, pan) may zoom past or swing off the faces the framing
+  // fits. First pull the whole cut back toward a wider medium so the move keeps its full swing; only if even that is
+  // not enough, ease the keys that still cut a face back toward the plain framing (the move keeps its direction)
+  if (!fr.faces?.length) return { ...span, a: put(span.a), b: put(span.b), midKeys: (span.midKeys ?? []).map(put) };
+  const fits = cam => fr.faces.every(f => { const sx = 960 + cam.scale * (f.x - 960) - cam.x, w = f.half * cam.scale; return sx - w >= MEDIUM_FACE_MARGIN - 1 && sx + w <= 1920 - MEDIUM_FACE_MARGIN + 1; });
+  const all = [span.a, span.b, ...(span.midKeys ?? [])];
+  const at = base => all.every(pt => fits(frameSpan.put({ ...fr, scale: base }, pt, margin)));
+  let base = fr.scale;
+  if (!at(base)) {
+    let lo = 1, hi = fr.scale;
+    for (let n = 0; n < 12; n++) { const mid = (lo + hi) / 2; if (at(mid)) lo = mid; else hi = mid; }
+    base = lo;
+  }
+  const f = { ...fr, scale: base }, place = pt => frameSpan.put(f, pt, margin);
+  const keep = pt => {
+    if (fits(place(pt))) return place(pt);
+    const towards = t => place({ ...pt, x: pt.x * t, y: pt.y * t, scale: 1 + (pt.scale - 1) * t });
+    let lo = 0, hi = 1;
+    for (let n = 0; n < 12; n++) { const mid = (lo + hi) / 2; if (fits(towards(mid))) lo = mid; else hi = mid; }
+    return towards(lo);
   };
-  return { ...span, a: put(span.a), b: put(span.b), midKeys: (span.midKeys ?? []).map(put) };
+  return { ...span, a: keep(span.a), b: keep(span.b), midKeys: (span.midKeys ?? []).map(keep) };
 }
+/** One camera key of a framed cut: the preset move laid over the framing, inside the set and Studio's scale range. */
+frameSpan.put = (fr, pt, margin = 0) => {
+  const s = +Math.min(MAX_CAMERA_SCALE, Math.max(1, pt.scale * fr.scale)).toFixed(4); // Studio rejects camera scale > 2 (parallax.mjs)
+  const c = (v, half) => { const m = Math.max(0, Math.floor(half * (s - 1)) - margin); return Math.max(-m, Math.min(m, Math.round(v))); };
+  return { ...pt, scale: s, x: c(960 + s * (fr.X - 960) - fr.tx + pt.x, 960), y: c(540 + s * (fr.Y - 540) - fr.ty + pt.y, 540) };
+};
 
 export function cameraSpan(spec, from, to, offset = null) {
   const k = spec.intensity ?? 1, endFrame = Math.max(from, to - 1), snap = Math.min(endFrame, from + 8);
