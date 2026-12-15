@@ -4,7 +4,9 @@
 // - JSON: the existing parser (extractJsonObject) is tried first. Only a syntax slip that cannot change meaning is
 //   repaired: a trailing comma outside a string, before } or ]. Nothing else is guessed: no dialogue is edited, no beat
 //   added, a cut-off answer is not closed. What cannot be read is BAD_LLM_JSON with where it broke and status
-//   "unscored" (never a pass).
+//   "unscored" (never a pass). A caller may re-ask the model with the diagnosis (nextJsonReask/withJsonReask below):
+//   cut at the output-token limit → resend more compactly; JSON that does not parse → resend valid JSON; at most
+//   MAX_JSON_REASKS of each kind per round, and the unreadable text is never sent back.
 // - PATCH: every patch is checked against the direction it applies to (ref, cutIndex, the targets of set/remove, the
 //   level of each field). A patch aimed at a cut that does not exist is not applied (it never lands on the beat), a
 //   remove of a field that is not there says where the field really is, and a patch that changes nothing is reported.
@@ -82,7 +84,10 @@ export function parseDirectorJson(text, primary) {
     try { JSON.parse(candidate); } catch (e) { parseErr = e; }
     const where = jsonErrorPosition(candidate, parseErr);
     const at = where.position === null ? '' : ` (vị trí ${where.position}, dòng ${where.line}, cột ${where.column})`;
-    fail(`LLM không trả JSON hợp lệ${scan.truncated ? ', JSON bị cắt giữa chừng' : ''}${at}: ${parseErr?.message ?? 'JSON phải là object'}`, {
+    // V8 quotes the answer in some messages ('Unexpected token …, "<text>" is not valid JSON'): the quote is dropped, so
+    // the answer's text never reaches a log, a report or a re-ask
+    const why = parseErr ? String(parseErr.message).replace(/,\s*"[\s\S]*" is not valid JSON$/, ' (JSON không hợp lệ)') : 'JSON phải là object';
+    fail(`LLM không trả JSON hợp lệ${scan.truncated ? ', JSON bị cắt giữa chừng' : ''}${at}: ${why}`, {
       code: 'BAD_LLM_JSON', details: { ...where, truncated: scan.truncated, status: 'unscored', length: candidate.length },
     });
   }
@@ -200,3 +205,56 @@ export function acceptAutoFix(before, after) {
   if (errs(after).length >= errs(before).length) return { accepted: false, reason: 'bản sửa bằng code không giảm lỗi' };
   return { accepted: true, reason: `giảm lỗi ${errs(before).length} → ${errs(after).length}` };
 }
+
+// ── re-ask: an answer that could not be read gets a second chance, with the diagnosis ───────────────────────────────
+// (after OpenWorker's engine: a reply cut at the output-token limit and a reply whose JSON does not parse need different
+// cures, so the note says which one happened; the unreadable text itself is never sent back to the model.)
+
+/** Re-asks allowed per kind of failure, per director round. */
+export const MAX_JSON_REASKS = 2;
+
+/** A provider stop reason that means "cut at the output-token limit": OpenAI-compatible/DeepSeek `length`,
+ *  Anthropic `max_tokens`, Gemini `MAX_TOKENS`. */
+export const isLengthStop = reason => ['length', 'max_tokens'].includes(String(reason ?? '').toLowerCase());
+
+/** Which re-ask a failed director call can get: 'truncated' (the provider says the answer stopped at the output-token
+ *  limit), 'malformed' (JSON that cannot be read), or null for any other failure (HTTP, timeout, budget: no re-ask). */
+export function jsonFailureKind(err) {
+  if (err?.code === 'PROVIDER_TRUNCATED') return 'truncated';
+  if (err?.code === 'BAD_LLM_JSON') return isLengthStop(err.details?.finishReason) ? 'truncated' : 'malformed';
+  return null;
+}
+
+/**
+ * The next re-ask for a failed director call, or null when there is none: not a JSON failure, or `max` re-asks of that
+ * kind already made in this round (`counts` is per round and is updated here). Carries only the diagnosis: kind, the
+ * provider's stop reason and where the JSON broke. Never the answer's text.
+ */
+export function nextJsonReask(err, counts, max = MAX_JSON_REASKS) {
+  const kind = jsonFailureKind(err);
+  if (!kind || (counts[kind] ?? 0) >= max) return null;
+  counts[kind] = (counts[kind] ?? 0) + 1;
+  const d = err.details ?? {};
+  return { kind, n: counts[kind], max, finishReason: d.finishReason ?? null, position: d.position ?? null, line: d.line ?? null, column: d.column ?? null, truncated: Boolean(d.truncated) };
+}
+
+/** The note appended to the director prompt on a re-ask: what went wrong and what to send instead. */
+export function jsonReaskNote(reask, { isRepair = false } = {}) {
+  if (!reask?.kind) return '';
+  const head = `JSON_RESEND (hỏi lại lần ${reask.n}/${reask.max}):`;
+  if (reask.kind === 'truncated') return [
+    `${head} câu trả lời trước bị cắt vì chạm giới hạn token đầu ra${reask.finishReason ? ` (${reask.finishReason})` : ''}, nên không đọc được và không dùng được phần nào.`,
+    'Gửi lại cùng nội dung nhưng GỌN hơn: JSON trên một dòng, không thụt lề, không _note, không giải thích, bỏ trường tuỳ chọn không cần, dùng recipe thay cho cuts viết tay khi được. Không lặp lại lập luận dài.',
+    isRepair
+      ? 'Ở chế độ PATCH: chỉ gửi patches cho đúng các lỗi, mỗi patch chỉ set trường cần đổi, không gửi lại cả file. Nếu vẫn dài, sửa trước các lỗi đầu danh sách; vòng sau sẽ sửa phần còn lại.'
+      : 'Vẫn phải là MỘT JSON object đầy đủ cho cảnh, nhưng viết ngắn nhất có thể.',
+  ].join('\n');
+  const where = reask.position === null ? '' : ` ở vị trí ${reask.position} (dòng ${reask.line}, cột ${reask.column})`;
+  return [
+    `${head} câu trả lời trước không phải JSON hợp lệ (BAD_LLM_JSON${where}${reask.truncated ? ', kết thúc khi còn ngoặc/chuỗi chưa đóng' : ''}).`,
+    `Gửi lại DUY NHẤT một JSON object hợp lệ đúng DSL ở trên (${isRepair ? 'chế độ PATCH: {"sceneSet"?:{...},"patches":[...]}' : 'object đầy đủ cho scenes/<sceneId>.json'}): mọi khoá và chuỗi trong dấu ngoặc kép, không dấu phẩy thừa, không chú thích, không văn bản ngoài JSON, đóng đủ mọi ngoặc.`,
+  ].join('\n');
+}
+
+/** The director prompt with the re-ask note appended (unchanged when there is no re-ask). */
+export const withJsonReask = (prompt, reask, opts) => reask?.kind ? `${prompt}\n\n${jsonReaskNote(reask, opts)}` : prompt;

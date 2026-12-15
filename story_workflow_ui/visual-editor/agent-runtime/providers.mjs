@@ -4,10 +4,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { fail, fetchWithRetry } from '../pipeline/common.mjs';
+import { fail, fetchWithRetry, PipelineError } from '../pipeline/common.mjs';
 import { compactStoryboard } from '../pipeline/storyboard.mjs';
 import { dslStructureHint, structureErrorsForPrompt } from './dsl-repair-hint.mjs';
-import { checkDirectionPatches, parseDirectorJson, patchCheckSummary } from './director-response.mjs';
+import { checkDirectionPatches, isLengthStop, parseDirectorJson, patchCheckSummary, withJsonReask } from './director-response.mjs';
 import { compactSchema, directorPatchSchema, geminiSchemaConfig, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema, SCHEMA_LEVELS } from './output-schemas.mjs';
 
 /** Pick the response schema for a director call: full-scene schema, or its PATCH variant on repair rounds. */
@@ -117,6 +117,21 @@ function directorResult(input, isRepair, res) {
     ...(check ? { patchCheck: patchCheckSummary(check) } : {}),
     ...(res.recovered?.length ? { jsonRecovered: res.recovered } : {}),
   };
+}
+
+/** An answer that could not be read, with what the provider said about it: its stop reason and the call's usage (the
+ *  call was billed, so a run log can count it). Stopped at the output-token limit (OpenAI-compatible/DeepSeek
+ *  finish_reason "length", Gemini finishReason "MAX_TOKENS") is PROVIDER_TRUNCATED, as on the Anthropic path; any other
+ *  unreadable answer stays BAD_LLM_JSON. A readable answer never comes here, whatever its stop reason. */
+function unreadableAnswer(err, { finishReason = null, usage = null } = {}) {
+  if (err?.code !== 'BAD_LLM_JSON') return err;
+  const details = { ...(err.details ?? {}), finishReason, ...(usage ? { usage } : {}) };
+  if (isLengthStop(finishReason)) {
+    const { raw, ...kept } = details; // no answer text on the error
+    return new PipelineError(`Model dừng vì chạm giới hạn token đầu ra (${finishReason}) — JSON bị cắt`, { code: 'PROVIDER_TRUNCATED', details: { ...kept, truncated: true, status: 'unscored' } });
+  }
+  err.details = details;
+  return err;
 }
 
 /** Connection attempts made before a call failed, carried on the error so a run log can record them. */
@@ -338,16 +353,17 @@ export function createGeminiProvider({
         if (res.ok) {
           const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
           const usageMeta = data?.usageMetadata ?? {};
+          const usage = {
+            inputTokens: usageMeta.promptTokenCount ?? 0,
+            outputTokens: usageMeta.candidatesTokenCount ?? 0,
+            cachedInputTokens: usageMeta.cachedContentTokenCount ?? 0,
+            thoughtsTokens: usageMeta.thoughtsTokenCount ?? 0, // billed as output, not included in candidatesTokenCount
+          };
           let parsed;
-          try { parsed = parse(text); } catch (err) { throw withAttempts(err, attempts); }
+          try { parsed = parse(text); } catch (err) { throw withAttempts(unreadableAnswer(err, { finishReason: data?.candidates?.[0]?.finishReason ?? null, usage: { ...usage, model: m } }), attempts); }
           return {
             ...parsed,
-            usage: {
-              inputTokens: usageMeta.promptTokenCount ?? 0,
-              outputTokens: usageMeta.candidatesTokenCount ?? 0,
-              cachedInputTokens: usageMeta.cachedContentTokenCount ?? 0,
-              thoughtsTokens: usageMeta.thoughtsTokenCount ?? 0, // billed as output, not included in candidatesTokenCount
-            },
+            usage,
             durationMs: Date.now() - t0,
             attempts,
             model: m,
@@ -385,7 +401,7 @@ export function createGeminiProvider({
     async directScene(input) {
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
-      const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
+      const prompt = withJsonReask(isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input), input.jsonReask, { isRepair });
       const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ inlineData: { mimeType: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : [])], schema, parse: parseDirectorAnswer }), isRepair ? 'patch' : 'director');
       return { ...directorResult(input, isRepair, res), usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
     },
@@ -439,17 +455,18 @@ export function createOpenAICompatibleProvider({
       fail(`OpenAI-compatible HTTP ${res.status}: ${message}`, { code: schema && isSchemaRejection(res.status, message) ? 'SCHEMA_REJECTED' : 'PROVIDER_HTTP', details: { status: res.status, attempts: attempts + 1 } });
     }
     const text = data?.choices?.[0]?.message?.content ?? '';
-    const usage = data?.usage ?? {};
+    const u = data?.usage ?? {};
+    const usage = {
+      inputTokens: u.prompt_tokens ?? 0,
+      outputTokens: u.completion_tokens ?? 0, // already includes reasoning tokens
+      cachedInputTokens: u.prompt_tokens_details?.cached_tokens ?? 0,
+      thoughtsTokens: 0,
+    };
     let parsed;
-    try { parsed = parse(text); } catch (err) { throw withAttempts(err, attempts + 1); }
+    try { parsed = parse(text); } catch (err) { throw withAttempts(unreadableAnswer(err, { finishReason: data?.choices?.[0]?.finish_reason ?? null, usage: { ...usage, model: activeModel } }), attempts + 1); }
     return {
       ...parsed,
-      usage: {
-        inputTokens: usage.prompt_tokens ?? 0,
-        outputTokens: usage.completion_tokens ?? 0, // already includes reasoning tokens
-        cachedInputTokens: usage.prompt_tokens_details?.cached_tokens ?? 0,
-        thoughtsTokens: 0,
-      },
+      usage,
       durationMs: Date.now() - t0,
       attempts: attempts + 1,
       model: activeModel,
@@ -464,7 +481,7 @@ export function createOpenAICompatibleProvider({
     async directScene(input) {
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
-      const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
+      const prompt = withJsonReask(isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input), input.jsonReask, { isRepair });
       // director schema keeps rare effect fields open and keys optional, so it cannot use strict mode
       const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image_url', image_url: { url: `data:${img.mimeType ?? 'image/jpeg'};base64,${img.base64}` } })) : [])], schema, parse: parseDirectorAnswer }), isRepair ? 'patch' : 'director');
       return { ...directorResult(input, isRepair, res), usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
@@ -508,18 +525,20 @@ export function createAnthropicCompatibleProvider({
     const data = await res.json().catch(() => ({}));
     if (!res.ok) fail(`Anthropic-compatible HTTP ${res.status}: ${data?.error?.message ?? JSON.stringify(data).slice(0, 200)}`, { code: 'PROVIDER_HTTP', details: { status: res.status, attempts: attempts + 1 } });
     const text = (data?.content ?? []).filter(c => c?.type === 'text').map(c => c.text).join('');
-    if (data?.stop_reason === 'max_tokens') fail(`Model dừng vì hết max_tokens (${maxTokens}) — JSON bị cắt`, { code: 'PROVIDER_TRUNCATED', details: { attempts: attempts + 1 } });
-    const usage = data?.usage ?? {};
+    const u = data?.usage ?? {};
+    const usage = {
+      inputTokens: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+      outputTokens: u.output_tokens ?? 0,
+      cachedInputTokens: u.cache_read_input_tokens ?? 0,
+      thoughtsTokens: 0,
+    };
+    const billed = { ...usage, model: data?.model ?? activeModel };
+    if (data?.stop_reason === 'max_tokens') fail(`Model dừng vì hết max_tokens (${maxTokens}) — JSON bị cắt`, { code: 'PROVIDER_TRUNCATED', details: { attempts: attempts + 1, finishReason: 'max_tokens', truncated: true, status: 'unscored', usage: billed } });
     let parsed;
-    try { parsed = parse(text); } catch (err) { throw withAttempts(err, attempts + 1); }
+    try { parsed = parse(text); } catch (err) { throw withAttempts(unreadableAnswer(err, { finishReason: data?.stop_reason ?? null, usage: billed }), attempts + 1); }
     return {
       ...parsed,
-      usage: {
-        inputTokens: (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
-        outputTokens: usage.output_tokens ?? 0,
-        cachedInputTokens: usage.cache_read_input_tokens ?? 0,
-        thoughtsTokens: 0,
-      },
+      usage,
       durationMs: Date.now() - t0,
       attempts: attempts + 1,
       model: data?.model ?? activeModel,
@@ -534,7 +553,7 @@ export function createAnthropicCompatibleProvider({
     async directScene(input) {
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
-      const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
+      const prompt = withJsonReask(isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input), input.jsonReask, { isRepair });
       const res = await callMessages({ activeModel, systemPrompt: directorSystemPrompt(input), content: [...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : []), { type: 'text', text: prompt }], parse: parseDirectorAnswer });
       return { ...directorResult(input, isRepair, res), usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: 'off' };
     },

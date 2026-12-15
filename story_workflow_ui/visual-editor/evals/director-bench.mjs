@@ -10,6 +10,9 @@
 //              is better, never counted as the model's own success or as a model call; off by default)
 //            · --log=<file.jsonl> (every round appended as it ends, keys redacted; a model run logs by default next to
 //              its saved file, so an HTTP error, a timeout, bad JSON or a stopped run still leaves what was done)
+//            · --json-reasks=0|1|2 (default 2: an answer cut at the output-token limit, or JSON that cannot be read, is
+//              asked again in the same round with the diagnosis, at most this many times per kind; each re-ask is a model
+//              call: it counts against the call limit and the cost, and is logged; 0 turns re-asks off)
 //
 // Each case runs the director loop of agent:run without Studio: brief → direction → compose → Auto-Guard → compile
 // (Stage IR, stand-in art) → guard on the compiled stage (critic) → draft review on every camera key → repair with the
@@ -36,7 +39,7 @@ import { directorOutputSchema } from '../agent-runtime/output-schemas.mjs';
 import { castPalettes, resolveProvider } from '../agent-runtime/providers.mjs';
 import { keepBestAttempt } from '../agent-runtime/orchestrator.mjs';
 import { autoFixDirection } from '../agent-runtime/auto-fix.mjs';
-import { acceptAutoFix } from '../agent-runtime/director-response.mjs';
+import { acceptAutoFix, MAX_JSON_REASKS, nextJsonReask } from '../agent-runtime/director-response.mjs';
 import { BudgetTracker, estimateCostUsd, loadModelRates } from '../agent-runtime/budget.mjs';
 import { fail, nowIso, readJson, runCli, writeJson } from '../pipeline/common.mjs';
 import { DIRECTOR_BENCH_CASES, DIRECTOR_BENCH_CASTING, DIRECTOR_BENCH_CATALOG, directorBenchSelections } from './director-bench-cases.mjs';
@@ -195,6 +198,9 @@ export function roundError(err) {
     code: err?.code ?? 'ERROR', message: String(err?.message ?? err).slice(0, 400),
     ...(d.status !== undefined ? { status: d.status } : {}),
     ...(err?.code === 'BAD_LLM_JSON' ? { position: d.position ?? null, line: d.line ?? null, column: d.column ?? null, truncated: Boolean(d.truncated), scoring: 'unscored' } : {}),
+    ...(err?.code === 'PROVIDER_TRUNCATED' ? { truncated: true, scoring: 'unscored' } : {}),
+    ...(d.finishReason ? { finishReason: d.finishReason } : {}),
+    ...(d.reaskStopped ? { reaskStopped: d.reaskStopped } : {}),
   };
 }
 
@@ -203,7 +209,53 @@ const rollbackReason = (best, cur) => best.evalRes.compiled && !cur.evalRes.comp
   : `bản lượt ${cur.attempt} nhiều lỗi hơn (${cur.evalRes.errors.length} > ${best.evalRes.errors.length}), giữ lượt ${best.attempt}`;
 
 /** Runs one case: the director loop (up to `rounds` attempts), then the traps on the final scene. */
-export async function runCase(c, { director = 'gold', provider = null, model, rounds = 2, budget, workDir, rates, autoFix = false, runLog = null, commit = UNKNOWN }) {
+/** Tokens a failed call was billed for, when the provider said so (an unreadable answer); otherwise none are invented. */
+const failedUsage = err => {
+  const u = err?.details?.usage;
+  return u ? { inputTokens: u.inputTokens ?? 0, outputTokens: u.outputTokens ?? 0, cachedInputTokens: u.cachedInputTokens ?? 0, thoughtsTokens: u.thoughtsTokens ?? 0 } : null;
+};
+
+/**
+ * One director round's model call, with the JSON re-asks: an answer cut at the output-token limit, or JSON that cannot
+ * be read, is asked again in the same round (same input + a diagnosis note, never the unreadable text), at most
+ * `maxReasks` times per kind. Every call that failed this way is a model call: recorded on the budget (call count and,
+ * when the provider gave usage, cost), in `calls` and in the run log, before the next one is made. A re-ask that would
+ * pass the call or cost limit is not made: the round ends with the last failure (`reaskStopped`). Returns the answer
+ * and the re-asks made; throws the last error when no answer could be read (the caller records that call).
+ */
+async function directWithReasks({ dir, input, maxReasks, budget, scene, role, model, director, attempt, calls, log, onMs }) {
+  const counts = {}, reasks = [];
+  let jsonReask = null;
+  for (;;) {
+    const t = Date.now();
+    try {
+      const out = await dir.direct(jsonReask ? { ...input, jsonReask } : input);
+      return { out, reasks, startedAt: t };
+    } catch (err) {
+      const next = maxReasks > 0 ? nextJsonReask(err, counts, Math.min(maxReasks, MAX_JSON_REASKS)) : null;
+      err.reasks = reasks; err.startedAt = t;
+      if (!next) throw err;
+      // the failed call is recorded first (it was billed), then the re-ask must still fit the call and cost limits
+      const ms = Date.now() - t;
+      const usage = failedUsage(err);
+      const call = budget.recordCall({ role, scene, model: err?.details?.usage?.model ?? err?.details?.model ?? model ?? director, ...(usage ?? {}), durationMs: ms });
+      try { budget.assertWithinBudget(scene); } catch (stop) {
+        if (stop?.code !== 'BUDGET_EXCEEDED') throw stop;
+        err.details = { ...(err.details ?? {}), reaskStopped: stop.details?.reason ?? 'budget' };
+        err.recordedCall = call; // the caller records the round, not this call a second time
+        throw err;
+      }
+      onMs(ms);
+      const error = roundError(err);
+      calls.push({ attempt, model: call.model, inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd, ms, failed: error.code, reaskNext: next.kind });
+      reasks.push({ kind: next.kind, n: next.n, after: error });
+      log({ kind: 'reask', attempt, role: attempt === 1 ? 'write' : 'repair', modelCall: true, failedCall: { error, ms, tokens: usage ? { input: call.inputTokens, output: call.outputTokens } : UNKNOWN, costUsd: usage ? call.costUsd : UNKNOWN }, next: { kind: next.kind, n: next.n, max: next.max } });
+      jsonReask = next;
+    }
+  }
+}
+
+export async function runCase(c, { director = 'gold', provider = null, model, rounds = 2, budget, workDir, rates, autoFix = false, runLog = null, commit = UNKNOWN, jsonReasks = MAX_JSON_REASKS }) {
   const env = caseEnv(c, workDir), t0 = Date.now();
   const offline = OFFLINE_DIRECTORS.includes(director);
   if (offline && !c.gold && !(director === 'replay' && c.replayPlan)) return { id: c.id, skipped: director === 'replay' ? 'không có bản để phát lại' : 'chỉ có bản đã duyệt để phát lại (--director=replay) hoặc chạy model thật' };
@@ -225,23 +277,27 @@ export async function runCase(c, { director = 'gold', provider = null, model, ro
       const t = Date.now(), role = attempt === 1 ? 'director' : 'director-repair';
       // the repair gets what the production loop gives it: the best direction so far, its exact errors, palettes, quotes
       const repairFrom = best?.attempt ?? null, sentErrors = attempt === 1 ? [] : best.evalRes.errors;
-      let out;
+      let out, reasks = [], callStart = t;
       try {
-        out = await dir.direct({ briefMarkdown: brief, ragContext: null, outputSchema, currentDirection: best?.direction ?? null, guardErrors: sentErrors, attempt, round: attempt, palettes: castPalettes(best?.direction, env.castingLock), storyQuotes });
+        ({ out, reasks, startedAt: callStart } = await directWithReasks({ dir, input: { briefMarkdown: brief, ragContext: null, outputSchema, currentDirection: best?.direction ?? null, guardErrors: sentErrors, attempt, round: attempt, palettes: castPalettes(best?.direction, env.castingLock), storyQuotes },
+          maxReasks: jsonReasks, budget, scene: c.id, role, model, director, attempt, calls, log, onMs: ms => { modelMs += ms; } }));
       } catch (err) {
-        // HTTP error, timeout, JSON that cannot be read: the round is recorded and the loop stops; the best direction so
-        // far (if any) is kept. The call counts against the call limit; no tokens or cost are invented for it.
-        const ms = Date.now() - t;
+        // HTTP error, timeout, JSON still unreadable after its re-asks: the round is recorded and the loop stops; the best
+        // direction so far (if any) is kept. The call counts against the call limit; its tokens and cost only when the
+        // provider reported them (an unreadable answer), never invented.
+        const ms = err.recordedCall?.durationMs ?? (Date.now() - (err.startedAt ?? t));
         modelMs += ms;
-        const call = budget.recordCall({ role, scene: c.id, model: err?.details?.model ?? model ?? director, durationMs: ms });
+        const usage = failedUsage(err);
+        const call = err.recordedCall ?? budget.recordCall({ role, scene: c.id, model: err?.details?.usage?.model ?? err?.details?.model ?? model ?? director, ...(usage ?? {}), durationMs: ms });
         const error = roundError(err);
-        failure = { attempt, ...error };
-        calls.push({ attempt, model: call.model, inputTokens: 0, outputTokens: 0, costUsd: 0, ms, failed: error.code });
-        roundLog.push({ attempt, from: repairFrom, mode: attempt === 1 ? 'full' : 'patch', status: 'error', sentErrors, raw: null, error, ...(best ? { keptAttempt: best.attempt } : {}) });
-        log({ kind: 'round', attempt, role: attempt === 1 ? 'write' : 'repair', modelCall: true, modelRequested: model ?? null, model: err?.details?.model ?? UNKNOWN, status: 'error', error, connectAttempts: err?.details?.attempts ?? UNKNOWN, ms, tokens: UNKNOWN, costUsd: UNKNOWN, ...(best ? { keptAttempt: best.attempt } : { scoring: 'unscored' }) });
+        reasks = err.reasks ?? [];
+        failure = { attempt, ...error, ...(reasks.length ? { reasks: reasks.length } : {}) };
+        calls.push({ attempt, model: call.model, inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd, ms, failed: error.code });
+        roundLog.push({ attempt, from: repairFrom, mode: attempt === 1 ? 'full' : 'patch', status: 'error', sentErrors, raw: null, error, ...(reasks.length ? { reasks } : {}), ...(best ? { keptAttempt: best.attempt } : {}) });
+        log({ kind: 'round', attempt, role: attempt === 1 ? 'write' : 'repair', modelCall: true, modelRequested: model ?? null, model: err?.details?.usage?.model ?? err?.details?.model ?? UNKNOWN, status: 'error', error, ...(reasks.length ? { reasks: reasks.length } : {}), connectAttempts: err?.details?.attempts ?? UNKNOWN, ms, tokens: usage ? { input: call.inputTokens, output: call.outputTokens } : UNKNOWN, costUsd: usage ? call.costUsd : UNKNOWN, ...(best ? { keptAttempt: best.attempt } : { scoring: 'unscored' }) });
         break;
       }
-      const ms = out.durationMs || (Date.now() - t);
+      const ms = out.durationMs || (Date.now() - callStart);
       modelMs += ms;
       const call = budget.recordCall({ role, scene: c.id, model: out.model ?? model ?? director, ...(out.usage ?? {}), durationMs: ms });
       direction = out.direction;
@@ -268,17 +324,17 @@ export async function runCase(c, { director = 'gold', provider = null, model, ro
       const cur = { attempt, errors: chosen.evalRes.errors, direction: chosen.direction, evalRes: chosen.evalRes, planInvalid: !chosen.evalRes.compiled, source: chosen.source };
       const step = keepBestAttempt(best && { ...best, planInvalid: !best.evalRes.compiled }, cur);
       const reason = step.regressed ? rollbackReason(best, cur) : null;
-      calls.push({ attempt, model: call.model, inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd, ms, errors: res.errors.length, compiled: res.compiled, ...(step.regressed ? { regressed: true } : {}), ...(noop ? { noop: true } : {}) });
+      calls.push({ attempt, model: call.model, inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd, ms, errors: res.errors.length, compiled: res.compiled, ...(step.regressed ? { regressed: true } : {}), ...(noop ? { noop: true } : {}), ...(reasks.length ? { afterReasks: reasks.length } : {}) });
       // what the model wrote this round (its JSON as returned: the full direction, or the patch on a repair), what it was
       // given to fix, and what came out: the record needed to see where a model writes the DSL wrong. The model's own
       // result (direction, errors), the engine's fix (autoFix) and what was kept are separate.
       roundLog.push({ attempt, from: repairFrom, mode: out.mode ?? (attempt === 1 ? 'full' : 'patch'), status: noop ? 'noop' : step.regressed ? 'regressed' : 'ok', sentErrors, raw: out.raw ?? null, direction: structuredClone(direction), compiled: res.compiled, errors: res.errors, warnings: res.warnings,
-        ...(out.patchCheck ? { patch: out.patchCheck } : {}), ...(out.jsonRecovered ? { jsonRecovered: out.jsonRecovered } : {}), ...(fix ? { autoFix: fix } : {}),
+        ...(out.patchCheck ? { patch: out.patchCheck } : {}), ...(out.jsonRecovered ? { jsonRecovered: out.jsonRecovered } : {}), ...(reasks.length ? { reasks } : {}), ...(fix ? { autoFix: fix } : {}),
         kept: { attempt: step.best.attempt, source: step.best.source ?? 'model' }, ...(step.regressed ? { regressed: true, keptAttempt: step.best.attempt, rollbackReason: reason } : {}) });
       if (step.regressed) regressions.push({ attempt, errors: chosen.evalRes.errors.length, compiled: chosen.evalRes.compiled, keptAttempt: step.best.attempt, keptErrors: step.best.errors.length, reason, sample: chosen.evalRes.errors.slice(0, 3) });
       const usageKnown = Boolean(out.usage);
       log({ kind: 'round', attempt, role: attempt === 1 ? 'write' : 'repair', modelCall: true, modelRequested: model ?? null, model: out.model ?? UNKNOWN, mode: out.mode ?? null, status: noop ? 'noop' : step.regressed ? 'regressed' : 'ok', compiled: res.compiled, errors: res.errors.length, errorSample: res.errors.slice(0, 3), warnings: res.warnings.length,
-        ...(out.patchCheck ? { patchIssues: out.patchCheck.issues } : {}), ...(out.jsonRecovered ? { jsonRecovered: out.jsonRecovered } : {}), connectAttempts: out.attempts ?? UNKNOWN, ms,
+        ...(out.patchCheck ? { patchIssues: out.patchCheck.issues } : {}), ...(out.jsonRecovered ? { jsonRecovered: out.jsonRecovered } : {}), ...(reasks.length ? { reasks: reasks.length } : {}), connectAttempts: out.attempts ?? UNKNOWN, ms,
         tokens: usageKnown ? { input: call.inputTokens, output: call.outputTokens } : UNKNOWN, costUsd: usageKnown ? call.costUsd : UNKNOWN, keptAttempt: step.best.attempt, ...(reason ? { rollbackReason: reason } : {}), raw: out.raw ?? null });
       if (fix) log({ kind: 'auto-fix', attempt, modelCall: false, fixed: fix.fixed, accepted: fix.accepted, reason: fix.reason, before: fix.before, after: fix.after ?? null });
       best = step.best;
@@ -323,16 +379,16 @@ export async function runCase(c, { director = 'gold', provider = null, model, ro
 
 // ---------- the run ----------
 
-export async function runDirectorBench({ director = 'gold', providerName, model, repairModel, apiKey, baseUrl, cases = allCases(), rounds = 2, maxCostUsd = 1, provider = null, fetchImpl, autoFix = false, runLog = null, commit = gitCommit() } = {}) {
+export async function runDirectorBench({ director = 'gold', providerName, model, repairModel, apiKey, baseUrl, cases = allCases(), rounds = 2, maxCostUsd = 1, provider = null, fetchImpl, autoFix = false, runLog = null, commit = gitCommit(), jsonReasks = MAX_JSON_REASKS } = {}) {
   const rates = loadModelRates();
   const offline = OFFLINE_DIRECTORS.includes(director);
   const prov = offline ? null : provider ?? resolveProvider({ provider: providerName ?? director, model, repairModel, apiKey, baseUrl, fetchImpl });
   const budget = new BudgetTracker({ maxCostUsd, maxTotalCalls: Math.max(10, cases.length * (rounds + 1)), rates });
   const workDir = mkdtempSync(join(tmpdir(), 'director-bench-'));
   const t0 = Date.now(), results = [];
-  runLog?.write({ kind: 'run-start', commit, director, provider: offline ? 'offline' : (prov?.name ?? providerName ?? director), modelRequested: model ?? null, repairModelRequested: repairModel ?? null, rounds, autoFix: Boolean(autoFix), cases: cases.map(c => c.id) });
+  runLog?.write({ kind: 'run-start', commit, director, provider: offline ? 'offline' : (prov?.name ?? providerName ?? director), modelRequested: model ?? null, repairModelRequested: repairModel ?? null, rounds, autoFix: Boolean(autoFix), jsonReasks, cases: cases.map(c => c.id) });
   try {
-    for (const c of cases) results.push(await runCase(c, { director, provider: prov, model, rounds, budget, workDir, rates, autoFix, runLog, commit }));
+    for (const c of cases) results.push(await runCase(c, { director, provider: prov, model, rounds, budget, workDir, rates, autoFix, runLog, commit, jsonReasks }));
   } catch (err) {
     // a run stopped midway (budget, an unexpected error) still leaves every finished round in the log, and says why
     runLog?.write({ kind: 'run-stopped', commit, finishedCases: results.map(r => r.id), error: roundError(err) });
@@ -352,6 +408,9 @@ export async function runDirectorBench({ director = 'gold', providerName, model,
       ...(autoFix ? { fixedByEngine: ran.filter(r => r.fixedByEngine).length, autoFixTried: sum(r => r.rounds.filter(x => x.autoFix?.fixed?.length).length), autoFixKept: sum(r => r.rounds.filter(x => x.autoFix?.accepted).length) } : {}),
       unscored: ran.filter(r => r.status === 'unscored').length,
       failedCalls: sum(r => r.calls.filter(x => x.failed).length),
+      // re-asks after an unreadable answer (each one a model call), and rounds a re-ask saved (an answer read after it)
+      jsonReasks: sum(r => r.rounds.reduce((n, x) => n + (x.reasks?.length ?? 0), 0)),
+      jsonReaskSaved: sum(r => r.rounds.filter(x => x.reasks?.length && x.status !== 'error').length),
       noopPatches: sum(r => r.calls.filter(x => x.noop).length),
       score: ran.length ? Math.round(sum(r => r.score) / ran.length) : null,
       notCompiled: ran.filter(r => !r.compiled).length,
@@ -411,7 +470,7 @@ export function compareDirectorBench(current, baseline) {
 export function formatDirectorBench(report, comparison = null) {
   const s = report.summary, sec = ms => `${(ms / 1000).toFixed(1)}s`;
   const L = [`# Bench đạo diễn — ${report.director}${report.model ? ` (${report.model})` : ''}${report.autoFix ? ' · --auto-fix' : ''}`, '',
-    `Điểm ${s.score}/100 · ${s.clean}/${s.cases} cảnh sạch${report.autoFix ? ` (model tự sạch ${s.nativeClean}, nhờ sửa bằng code ${s.fixedByEngine})` : ''}${s.unscored ? ` · ${s.unscored} ca chưa chấm (lượt đầu lỗi)` : ''}${s.failedCalls ? ` · ${s.failedCalls} lượt gọi lỗi` : ''}${s.noopPatches ? ` · ${s.noopPatches} bản vá không đổi gì` : ''}${s.notCompiled ? ` · ${s.notCompiled} cảnh không biên dịch được (0 điểm)` : ''} · bẫy dính ${s.trapsSprung}/${s.trapsTotal}${s.trapsUnmeasured ? `, chưa đo ${s.trapsUnmeasured}` : ''} (lọt qua guard ${s.slipped}) · ${s.attempts} lượt${s.regressions ? ` (${s.regressions} lượt sửa tệ hơn, đã giữ bản trước)` : ''} · $${s.costUsd.toFixed(4)} · ${sec(s.ms.total)} (model ${sec(s.ms.model)}, dựng ${sec(s.ms.compile)}, kiểm ${sec(s.ms.checks)})`,
+    `Điểm ${s.score}/100 · ${s.clean}/${s.cases} cảnh sạch${report.autoFix ? ` (model tự sạch ${s.nativeClean}, nhờ sửa bằng code ${s.fixedByEngine})` : ''}${s.unscored ? ` · ${s.unscored} ca chưa chấm (lượt đầu lỗi)` : ''}${s.failedCalls ? ` · ${s.failedCalls} lượt gọi lỗi` : ''}${s.jsonReasks ? ` · ${s.jsonReasks} lần hỏi lại vì JSON hỏng/bị cắt (cứu được ${s.jsonReaskSaved} lượt)` : ''}${s.noopPatches ? ` · ${s.noopPatches} bản vá không đổi gì` : ''}${s.notCompiled ? ` · ${s.notCompiled} cảnh không biên dịch được (0 điểm)` : ''} · bẫy dính ${s.trapsSprung}/${s.trapsTotal}${s.trapsUnmeasured ? `, chưa đo ${s.trapsUnmeasured}` : ''} (lọt qua guard ${s.slipped}) · ${s.attempts} lượt${s.regressions ? ` (${s.regressions} lượt sửa tệ hơn, đã giữ bản trước)` : ''} · $${s.costUsd.toFixed(4)} · ${sec(s.ms.total)} (model ${sec(s.ms.model)}, dựng ${sec(s.ms.compile)}, kiểm ${sec(s.ms.checks)})`,
     `Ước tính một lượt chạy thật: ${Object.entries(s.estimate).map(([m, v]) => `${m} ~$${v.toFixed(4)}`).join(' · ')}`, '',
     '| Ca | Sạch | Điểm | Bẫy dính | Lọt | Lượt | Lỗi đầu → cuối | Khung nháp | $ | Thời gian |', '|---|---|---|---|---|---|---|---|---|---|'];
   for (const r of report.results) {
@@ -465,6 +524,13 @@ export function historyRow(report) {
   return { at: report.at, director: report.director, model: report.model, ...(report.autoFix ? { autoFix: true, fixedByEngine: s.fixedByEngine, nativeClean: s.nativeClean } : {}), ...(s.unscored ? { unscored: s.unscored } : {}), score: s.score, clean: s.clean, cases: s.cases, notCompiled: s.notCompiled, regressions: s.regressions, trapsSprung: s.trapsSprung, slipped: s.slipped, attempts: s.attempts, costUsd: s.costUsd, ms: s.ms.total, perCase: Object.fromEntries(report.results.filter(r => !r.skipped).map(r => [r.id, { score: r.score, costUsd: r.costUsd, ms: r.ms.total }])) };
 }
 
+/** --json-reasks=N: 0 to MAX_JSON_REASKS; anything else is refused (the limit is never raised silently). */
+export function jsonReasksFlag(v) {
+  const n = Number(v === true ? MAX_JSON_REASKS : v);
+  if (!Number.isInteger(n) || n < 0 || n > MAX_JSON_REASKS) fail(`--json-reasks phải là số nguyên 0..${MAX_JSON_REASKS} (nhận "${v}")`, { code: 'BAD_FLAG' });
+  return n;
+}
+
 export async function main({ flags }, { log = console.log, provider = null } = {}) {
   const director = typeof flags.director === 'string' ? flags.director : typeof flags.provider === 'string' ? flags.provider : 'gold';
   let cases = allCases();
@@ -485,7 +551,7 @@ export async function main({ flags }, { log = console.log, provider = null } = {
   const startedAt = nowIso();
   const logFile = typeof flags.log === 'string' ? resolve(flags.log) : !offline && !flags['no-save'] ? join(DIRECTOR_BENCH_OUT_DIR, `${startedAt.replace(/[:.]/g, '-')}-${String(flags.model ?? director).replace(/[^\w.-]+/g, '_')}.rounds.jsonl`) : null;
   const runLog = createRunLog(logFile, { extra: [flags['api-key']] });
-  const report = await runDirectorBench({ director, model: flags.model, repairModel: flags['repair-model'], baseUrl: flags['base-url'], cases, rounds: flags.rounds ? Number(flags.rounds) : 2, maxCostUsd, provider, autoFix: Boolean(flags['auto-fix']), runLog });
+  const report = await runDirectorBench({ director, model: flags.model, repairModel: flags['repair-model'], baseUrl: flags['base-url'], cases, rounds: flags.rounds ? Number(flags.rounds) : 2, maxCostUsd, provider, autoFix: Boolean(flags['auto-fix']), runLog, ...(flags['json-reasks'] !== undefined ? { jsonReasks: jsonReasksFlag(flags['json-reasks']) } : {}) });
   if (runLog) report.logTo = runLog.file;
   const baseline = flags.compare ? readJson(resolve(String(flags.compare)), null) : null;
   const comparison = compareDirectorBench(report, baseline);

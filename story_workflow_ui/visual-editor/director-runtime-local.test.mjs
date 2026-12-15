@@ -10,9 +10,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { composePlan, guardDirection, guardScene } from './pipeline/stage4-direct.mjs';
 import { autoFixDirection } from './agent-runtime/auto-fix.mjs';
-import { applyDirectionPatches, createOpenAICompatibleProvider, extractJsonObject, parseDirectorAnswer } from './agent-runtime/providers.mjs';
-import { acceptAutoFix, checkDirectionPatches, parseDirectorJson, scanJsonText } from './agent-runtime/director-response.mjs';
-import { createRunLog, formatDirectorBench, main, readRunLog, runDirectorBench, withInventory } from './evals/director-bench.mjs';
+import { applyDirectionPatches, createAnthropicCompatibleProvider, createGeminiProvider, createMockProvider, createOpenAICompatibleProvider, extractJsonObject, parseDirectorAnswer } from './agent-runtime/providers.mjs';
+import { acceptAutoFix, checkDirectionPatches, jsonFailureKind, jsonReaskNote, MAX_JSON_REASKS, nextJsonReask, parseDirectorJson, scanJsonText } from './agent-runtime/director-response.mjs';
+import { createRunLog, formatDirectorBench, jsonReasksFlag, main, readRunLog, runDirectorBench, withInventory } from './evals/director-bench.mjs';
 import { DIRECTOR_BENCH_CASTING, DIRECTOR_BENCH_CATALOG } from './evals/director-bench-cases.mjs';
 
 const castingLock = withInventory(DIRECTOR_BENCH_CASTING, DIRECTOR_BENCH_CATALOG);
@@ -371,4 +371,185 @@ test('default behaviour without the new flags: no log, no auto-fix, the report k
   assert.equal(fixed.report.autoFix, true);
   assert.ok(fixed.report.results[0].calls.length <= 2);
   assert.match(lines.at(-1), /--auto-fix/);
+});
+
+// ── 6. re-ask with a diagnosis when the JSON is cut off or broken (after OpenWorker's engine) ──────────────────────
+// DeepSeek-style = an OpenAI-compatible answer with finish_reason "length"; Gemini-style = finishReason "MAX_TOKENS".
+const chat = (content, finish = 'stop', usage = { prompt_tokens: 100, completion_tokens: 40 }) => () => new Response(JSON.stringify({ choices: [{ message: { content }, finish_reason: finish }], usage }), { status: 200, headers: { 'content-type': 'application/json' } });
+const gem = (text, finishReason = 'STOP') => () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason }], usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 8000 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+function deepseekProvider(steps, seen = []) {
+  let n = 0;
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    seen.push({ prompt: body.messages[1].content[0].text, headers: init.headers });
+    return steps[Math.min(n++, steps.length - 1)](body);
+  };
+  const provider = createOpenAICompatibleProvider({ apiKey: FAKE_KEY, baseUrl: 'http://fake.invalid/v1', model: 'deepseek-chat', repairModel: 'deepseek-chat', fetchImpl, retry: { attempts: 1, sleep: async () => {} }, structuredOutput: false });
+  return { provider, seen, calls: () => n };
+}
+function geminiProvider(steps, seen = []) {
+  let n = 0;
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    seen.push({ prompt: body.contents[0].parts[0].text, url });
+    return steps[Math.min(n++, steps.length - 1)](body);
+  };
+  const provider = createGeminiProvider({ apiKeys: [FAKE_KEY], model: 'gemini-test', repairModel: 'gemini-test', fallbackModels: [], fetchImpl, retry: { attempts: 1, sleep: async () => {} }, structuredOutput: false, overloadWaitsMs: [] });
+  return { provider, seen, calls: () => n };
+}
+const firstInput = { briefMarkdown: '# brief', currentDirection: null, guardErrors: [], attempt: 1, round: 1 };
+
+test('the stop reason is read on every provider: cut at the output limit is PROVIDER_TRUNCATED, a readable answer is kept', async () => {
+  const d = ep08First(), cutText = asText(d).slice(0, 90);
+  // DeepSeek-style (OpenAI-compatible): finish_reason "length"
+  await assert.rejects(deepseekProvider([chat(cutText, 'length')]).provider.directScene(firstInput), e => e.code === 'PROVIDER_TRUNCATED' && e.details.finishReason === 'length' && e.details.truncated === true && e.details.status === 'unscored' && e.details.usage.outputTokens === 40 && !('raw' in e.details) && !JSON.stringify(e.details).includes(cutText));
+  // broken but not cut by the limit: stays BAD_LLM_JSON, with the stop reason and the billed usage
+  await assert.rejects(deepseekProvider([chat('{"version":1 "beats":[]}', 'stop')]).provider.directScene(firstInput), e => e.code === 'BAD_LLM_JSON' && e.details.finishReason === 'stop' && e.details.usage.inputTokens === 100);
+  // a readable answer is kept as before, whatever the stop reason says
+  assert.deepEqual((await deepseekProvider([chat(asText(d), 'length')]).provider.directScene(firstInput)).direction, d);
+  // Gemini-style: finishReason "MAX_TOKENS"
+  await assert.rejects(geminiProvider([gem(cutText, 'MAX_TOKENS')]).provider.directScene(firstInput), e => e.code === 'PROVIDER_TRUNCATED' && e.details.finishReason === 'MAX_TOKENS' && e.details.usage.outputTokens === 8000 && e.details.usage.model === 'gemini-test');
+  assert.deepEqual((await geminiProvider([gem(asText(d))]).provider.directScene(firstInput)).direction, d);
+  // Anthropic path (already read stop_reason) now carries the same details
+  const anth = createAnthropicCompatibleProvider({ apiKey: FAKE_KEY, baseUrl: 'http://fake.invalid', model: 'deepseek-v4.1-flash', fetchImpl: async () => new Response(JSON.stringify({ content: [{ type: 'text', text: cutText }], stop_reason: 'max_tokens', usage: { input_tokens: 10, output_tokens: 16000 } }), { status: 200 }), retry: { attempts: 1, sleep: async () => {} } });
+  await assert.rejects(anth.directScene(firstInput), e => e.code === 'PROVIDER_TRUNCATED' && e.details.finishReason === 'max_tokens' && e.details.usage.outputTokens === 16000);
+});
+
+test('nextJsonReask: two kinds, at most 2 each per round, never for HTTP/timeouts; the note never carries the answer', () => {
+  const bad = Object.assign(new Error('x'), { code: 'BAD_LLM_JSON', details: { position: 12, line: 1, column: 13, truncated: false, finishReason: 'stop' } });
+  const cut = Object.assign(new Error('y'), { code: 'PROVIDER_TRUNCATED', details: { finishReason: 'length', truncated: true } });
+  const cutAsBad = Object.assign(new Error('z'), { code: 'BAD_LLM_JSON', details: { finishReason: 'MAX_TOKENS', truncated: true } });
+  assert.deepEqual([bad, cut, cutAsBad, { code: 'PROVIDER_HTTP' }, { code: 'PROVIDER_NETWORK' }, null].map(jsonFailureKind), ['malformed', 'truncated', 'truncated', null, null, null]);
+  const counts = {};
+  const got = [bad, bad, bad, cut, cut, cut].map(e => nextJsonReask(e, counts)?.n ?? null);
+  assert.deepEqual(got, [1, 2, null, 1, 2, null]);
+  assert.equal(MAX_JSON_REASKS, 2);
+  const m = jsonReaskNote(nextJsonReask(bad, {}), { isRepair: false });
+  assert.match(m, /BAD_LLM_JSON ở vị trí 12 \(dòng 1, cột 13\)/);
+  assert.match(m, /JSON object hợp lệ đúng DSL/);
+  const t = jsonReaskNote(nextJsonReask(cut, {}), { isRepair: true });
+  assert.match(t, /giới hạn token đầu ra \(length\)/);
+  assert.match(t, /GỌN hơn/);
+  assert.match(t, /chỉ gửi patches cho đúng các lỗi/);
+  assert.equal(jsonReaskNote(null), '');
+});
+
+test('DeepSeek-style answer cut at the limit: re-asked with the diagnosis, the round goes on, the call is counted', async () => {
+  const d = ep08First(), cutText = asText(d).slice(0, 120);
+  const s = deepseekProvider([chat(cutText, 'length', { prompt_tokens: 900, completion_tokens: 16000 }), chat(asText(d))]);
+  const report = await runDirectorBench({ director: 'fake-model', model: 'deepseek-chat', provider: s.provider, cases: [benchCase('REASK-cut', LONG)], rounds: 1 });
+  const r = report.results[0];
+  assert.equal(r.status, 'scored');
+  assert.equal(r.compiled, true);
+  assert.equal(s.calls(), 2);
+  assert.equal(r.rounds.length, 1, 'a re-ask is not a new round');
+  assert.equal(r.rounds[0].status, 'ok');
+  assert.deepEqual(r.rounds[0].reasks.map(x => [x.kind, x.n, x.after.code]), [['truncated', 1, 'PROVIDER_TRUNCATED']]);
+  assert.match(s.seen[1].prompt, /JSON_RESEND \(hỏi lại lần 1\/2\)/);
+  assert.match(s.seen[1].prompt, /giới hạn token đầu ra \(length\)/);
+  assert.ok(!s.seen[1].prompt.includes(cutText), 'the cut answer is never sent back');
+  assert.ok(s.seen[1].prompt.startsWith(s.seen[0].prompt), 'same input, the note appended');
+  assert.doesNotMatch(s.seen[0].prompt, /JSON_RESEND/);
+  // both calls are model calls: the cut one with the tokens the provider billed
+  assert.equal(r.calls.length, 2);
+  assert.deepEqual([r.calls[0].failed, r.calls[0].reaskNext, r.calls[0].outputTokens], ['PROVIDER_TRUNCATED', 'truncated', 16000]);
+  assert.ok(r.calls[0].costUsd > 0);
+  assert.equal(r.calls[1].afterReasks, 1);
+  assert.equal(report.summary.jsonReasks, 1);
+  assert.equal(report.summary.jsonReaskSaved, 1);
+  assert.equal(report.summary.failedCalls, 1);
+  assert.match(formatDirectorBench(report), /1 lần hỏi lại vì JSON hỏng\/bị cắt \(cứu được 1 lượt\)/);
+});
+
+test('Gemini-style answer cut at MAX_TOKENS: re-asked, then read', async () => {
+  const d = ep08First();
+  const s = geminiProvider([gem(asText(d).slice(0, 80), 'MAX_TOKENS'), gem(asText(d))]);
+  const r = (await runDirectorBench({ director: 'fake-model', model: 'gemini-test', provider: s.provider, cases: [benchCase('REASK-gem', LONG)], rounds: 1 })).results[0];
+  assert.equal(r.status, 'scored');
+  assert.equal(s.calls(), 2);
+  assert.equal(r.rounds[0].reasks[0].kind, 'truncated');
+  assert.equal(r.rounds[0].reasks[0].after.finishReason, 'MAX_TOKENS');
+  assert.match(s.seen[1].prompt, /\(MAX_TOKENS\)/);
+  assert.ok(!s.seen.some(x => String(x.url).includes(FAKE_KEY)), 'key never in the URL');
+});
+
+test('malformed JSON, then fixed on the re-ask: the note gives where it broke, the repair round uses PATCH words', async () => {
+  const d = ep08First();
+  const s = deepseekProvider([chat(asText(d)), chat('{"patches":[{"ref":"b1" "set":{}}]}'), chat(asText(ep08CutsPatch))]);
+  const r = (await runDirectorBench({ director: 'fake-model', provider: s.provider, cases: [benchCase('REASK-bad', LONG)], rounds: 2 })).results[0];
+  assert.equal(s.calls(), 3);
+  assert.equal(r.rounds.length, 2);
+  assert.equal(r.rounds[1].reasks[0].kind, 'malformed');
+  assert.notEqual(r.rounds[1].status, 'error');
+  assert.match(s.seen[2].prompt, /BAD_LLM_JSON ở vị trí \d+ \(dòng 1, cột \d+\)/);
+  assert.match(s.seen[2].prompt, /chế độ PATCH/);
+  assert.ok(!s.seen[2].prompt.includes('"ref":"b1" "set"'));
+});
+
+test('malformed twice more: BAD_LLM_JSON, unscored, exactly 3 calls; mixed failures stop at 2 per kind, no loop', async () => {
+  const s = deepseekProvider([chat('{"version":1 "beats":[]}')]);
+  const report = await runDirectorBench({ director: 'fake-model', provider: s.provider, cases: [benchCase('REASK-never', SHORT, [{ rule: 'C12', what: 'x' }])], rounds: 3 });
+  const r = report.results[0];
+  assert.equal(s.calls(), 1 + MAX_JSON_REASKS);
+  assert.equal(r.status, 'unscored');
+  assert.equal(r.score, 0);
+  assert.equal(r.failure.code, 'BAD_LLM_JSON');
+  assert.equal(r.failure.scoring, 'unscored');
+  assert.equal(r.failure.reasks, 2);
+  assert.deepEqual(r.traps.map(t => t.measured), [false]);
+  assert.equal(report.summary.failedCalls, 3);
+  assert.equal(report.summary.jsonReaskSaved, 0);
+  // cut, broken, cut, broken, ...: two of each, then the round ends (5 calls, never more)
+  let i = 0;
+  const mixed = deepseekProvider([() => (i++ % 2 ? chat('{"a" 1}') : chat('{"version":1,"beats":[', 'length'))()]);
+  const rm = (await runDirectorBench({ director: 'fake-model', provider: mixed.provider, cases: [benchCase('REASK-mixed', SHORT)], rounds: 1 })).results[0];
+  assert.equal(mixed.calls(), 5);
+  assert.deepEqual(rm.rounds[0].reasks.map(x => `${x.kind}${x.n}`), ['truncated1', 'malformed1', 'truncated2', 'malformed2']);
+});
+
+test('re-asks stay inside the limits: a cost cap stops the re-ask, --json-reasks=0 keeps the old behaviour, bad values refused', async () => {
+  const d = ep08First();
+  const big = deepseekProvider([chat(asText(d).slice(0, 50), 'length', { prompt_tokens: 5_000_000, completion_tokens: 1_000_000 }), chat(asText(d))]);
+  const r = (await runDirectorBench({ director: 'fake-model', model: 'gpt-4.1', provider: big.provider, cases: [benchCase('REASK-cap', LONG)], rounds: 1, maxCostUsd: 0.01 })).results[0];
+  assert.equal(big.calls(), 1, 'no re-ask past the cost cap');
+  assert.equal(r.failure.code, 'PROVIDER_TRUNCATED');
+  assert.equal(r.failure.reaskStopped, 'maxCostUsd');
+  assert.equal(r.calls.length, 1, 'the failed call is recorded once');
+  const off = deepseekProvider([chat(asText(d).slice(0, 50), 'length'), chat(asText(d))]);
+  const ro = (await runDirectorBench({ director: 'fake-model', provider: off.provider, cases: [benchCase('REASK-off', LONG)], rounds: 1, jsonReasks: 0 })).results[0];
+  assert.equal(off.calls(), 1);
+  assert.equal(ro.status, 'unscored');
+  assert.equal(jsonReasksFlag('1'), 1);
+  assert.equal(jsonReasksFlag(true), 2);
+  for (const v of ['3', '-1', 'x', '1.5']) assert.throws(() => jsonReasksFlag(v), e => e.code === 'BAD_FLAG', v);
+  // the mock provider sees the re-ask in its input (offline directors and gold never re-ask)
+  let k = 0;
+  const mock = createMockProvider({ onDirect: input => { if (k++ === 0) throw Object.assign(new Error('cut'), { code: 'PROVIDER_TRUNCATED', details: { finishReason: 'length' } }); assert.equal(input.jsonReask.kind, 'truncated'); return d; } });
+  const rmock = (await runDirectorBench({ director: 'fake-model', provider: mock, cases: [benchCase('REASK-mock', LONG)], rounds: 1 })).results[0];
+  assert.equal(rmock.status, 'scored');
+  assert.equal(k, 2);
+});
+
+test('re-asks are logged as model calls; the fake key never reaches the log, the report or the prompts', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'director-reask-'));
+  try {
+    const d = ep08First();
+    const s = deepseekProvider([chat(`${asText(d).slice(0, 70)} ${FAKE_KEY}`, 'length'), chat(`{"a":${FAKE_KEY}}`), chat(asText(d))]);
+    const logFile = join(dir, 'rounds.jsonl');
+    const report = await runDirectorBench({ director: 'fake-model', model: 'deepseek-chat', provider: s.provider, cases: [benchCase('REASK-log', LONG)], rounds: 1, runLog: createRunLog(logFile), commit: 'abc1234' });
+    const text = readFileSync(logFile, 'utf8');
+    assert.ok(!text.includes(FAKE_KEY), 'key in log');
+    assert.ok(!JSON.stringify(report).includes(FAKE_KEY), 'key in report');
+    assert.ok(!s.seen.some(x => x.prompt.includes(FAKE_KEY)), 'answer text (with the key) sent back to the model');
+    const log = readRunLog(logFile);
+    const reasks = log.events.filter(e => e.kind === 'reask');
+    assert.deepEqual(reasks.map(e => [e.modelCall, e.failedCall.error.code, e.next.kind, e.next.n]), [[true, 'PROVIDER_TRUNCATED', 'truncated', 1], [true, 'BAD_LLM_JSON', 'malformed', 1]]);
+    assert.deepEqual(reasks[0].failedCall.tokens, { input: 100, output: 40 });
+    assert.equal(log.rounds[0].status, 'ok');
+    assert.equal(log.rounds[0].reasks, 2);
+    assert.equal(log.start.jsonReasks, 2);
+    assert.equal(report.summary.jsonReasks, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
