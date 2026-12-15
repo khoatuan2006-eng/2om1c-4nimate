@@ -10,7 +10,7 @@ import { expandRecipes, RECIPE_KEYS, SHOT_RECIPES } from './shot-recipes.mjs';
 import {
   ACT_FIELDS, BLOCKING_OBJECT_KEYS, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, L1_STAGE_KEYS, MOVE_OBJECT_KEYS, STAGE_KEYS,
   STAGE_PROP_LIST_SLOTS,
-  forbiddenFieldMessage, misplacedRecipeMessage,
+  forbiddenFieldMessage, misplacedRecipeMessage, normalizeDslEnums,
 } from './dsl-spec.mjs';
 
 // The DSL's field lists live in dsl-spec.mjs (one place for the compiler, the schema, the brief and the repair hints).
@@ -505,9 +505,13 @@ function stageShapeErrors(raw, stage, castingLock) {
 
 /** Lower the scene-level stage and per-cut decisions to ScenePlan v1 fields. */
 export function expandStagedDirection(raw, { castingLock = {}, storyBeats, sceneId, resolveSpeaker, registry = loadSemanticRegistry() } = {}) {
+  // a value from a closed list written a little differently ("far right", "slow-drift") is read as the value it means;
+  // one that means none or several stops below with the list (dsl-spec DSL_ENUM_FIELDS)
+  const enums = isRecord(raw) ? normalizeDslEnums(raw) : { direction: raw, warnings: [], errors: [] };
+  raw = enums.direction;
   let { stage, ...rest } = raw;
   const direction = { ...rest, scene: raw.scene ?? sceneId, version: raw.version ?? 1, location: stage?.location, lockedStage: true, persistStage: true, flatCamera: true, cast: [], beats: [] };
-  const errors = [], warnings = [], rawMarks = new Set();
+  const errors = [...enums.errors], warnings = [...enums.warnings], rawMarks = new Set();
   const result = { direction, errors, warnings, rawMarks, planStage: undefined };
   if (isRecord(stage) && Array.isArray(stage.props)) {
     const listed = propsListToMap(stage.props, stage.blocking);

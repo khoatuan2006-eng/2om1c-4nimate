@@ -14,6 +14,7 @@
 // The older actors[] form (no stage, every cut lists actors: [{who, at, …}]) still compiles for files written before;
 // it is never taught to the model.
 import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS } from '../scene-compiler/validate.mjs';
+import { terms } from '../ontology/index.mjs';
 
 /** Fields of one actor's change in a cut: `act: {alias: {…}}`. */
 export const ACT_FIELDS = Object.freeze(['pose', 'face', 'look', 'faceTo', 'emote', 'depth', 'stageDepth', 'motion', 'path']);
@@ -161,4 +162,108 @@ export function dslFieldLines({ recipeMenuShown = false } = {}) {
     `- Cut: \`shot\` + \`on\`, và chỉ khai thay đổi: \`act: {alias: "pose / face" | {${ACT_FIELDS.join(', ')}}}\`, \`move: {alias: "<chỗ>" | {${MOVE_OBJECT_KEYS.join(', ')}}}\`, \`exit: {alias: "left"|"right"}\`.`,
     `- KHÔNG viết ${DSL_FORBIDDEN_FIELDS.map(f => `\`${f}\``).join('/')} trong beat hay cut (thay bằng ${DSL_FORBIDDEN_FIELDS.map(f => DSL_FORBIDDEN_SHORT[f]).join(', ')}).`,
   ];
+}
+
+// ── Values from a closed list ──
+// The model writes a value the DSL knows in a slightly different spelling ("far right", "Close", "slow-drift"). What it
+// means is plain, so the compiler reads it as the listed value and says so; a spelling that could be two values is an
+// error that lists them all. Every place the DSL takes a value from a list is written here once.
+
+/** The lists a DSL value comes from. Same terms as the output schema (ontology), plus the DSL's own extras. */
+export function dslEnumValues(list) {
+  if (list === 'side') return ['left', 'right'];
+  if (list === 'shot') return [...terms('shot'), 'two-shot'];
+  return terms(list);
+}
+/** Where the stage DSL takes a value from a list: [path, list]. `*` is each key of an alias map, `name[]` each item of
+ *  an array. A path whose value is an object (camera {type}, move {to}, blocking {at}) has its own `.field` entry. */
+export const DSL_ENUM_FIELDS = Object.freeze([
+  ['stage.blocking.*', 'slot'], ['stage.blocking.*.at', 'slot'], ['stage.blocking.*.depth', 'depth'],
+  ['stage.props.*', 'slot'], ['stage.props.*.at', 'slot'],
+  ['camera', 'camera'], ['camera.type', 'camera'],
+  ...['beats[]', 'beats[].cuts[]'].flatMap(at => [
+    [`${at}.shot`, 'shot'], [`${at}.angle`, 'angle'], [`${at}.camera`, 'camera'], [`${at}.camera.type`, 'camera'],
+  ]),
+  ['beats[].cuts[].move.*', 'slot'], ['beats[].cuts[].move.*.to', 'slot'],
+  ['beats[].cuts[].exit.*', 'side'],
+  // a look that names no side ("rival") is left to the act check, whose message points to faceTo with the actor's own example
+  ['beats[].cuts[].act.*.look', 'side', 'act'], ['beats[].cuts[].act.*.depth', 'depth'],
+  ['beats[].cuts[].act.*.motion', 'motion'], ['beats[].cuts[].act.*.motion.type', 'motion'],
+  ['beats[].with.exit', 'side'],
+].map(Object.freeze));
+/** Marks a blocking value may carry besides a slot ("under:diceTable", "behind:diceTable"); only the word is read. */
+const PROP_MARK = /^\s*(under|behind)\s*:\s*(\S+)\s*$/i;
+/** The marker of the error a value outside its list gets, so a repair hint can find it again. */
+export const DSL_ENUM_ERROR_MARK = 'không thuộc danh sách';
+
+/** A spelling reduced to the DSL's form: lower case, camelCase split, spaces and underscores as hyphens. */
+export const dslEnumForm = value => String(value).trim().replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+  .replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+const runIn = (tokens, run) => tokens.some((_, i) => run.every((t, k) => tokens[i + k] === t));
+
+/**
+ * Read one value against its list. {value} when it is listed as written; {value, read} when its spelling differs but it
+ * means exactly one listed value (same words in the DSL's form; or the words of exactly one value inside it, "slow-drift"
+ * → "drift"; or the start of exactly one value, "zoom" → "zoom-punch"); {candidates} when it matches none or several.
+ */
+export function readDslEnum(value, values) {
+  if (typeof value !== 'string') return { value };
+  if (values.includes(value)) return { value };
+  const form = dslEnumForm(value);
+  if (values.includes(form)) return { value: form, read: true };
+  const tokens = form.split('-').filter(Boolean);
+  if (!tokens.length) return { candidates: [] };
+  let hits = values.filter(v => { const vt = v.split('-'); return runIn(tokens, vt) || (tokens.length < vt.length && tokens.every((t, i) => vt[i] === t)); });
+  // the most specific reading: "far-right-side" holds both "far-right" and "right"; it means "far-right"
+  hits = hits.filter(v => !hits.some(o => o !== v && runIn(o.split('-'), v.split('-'))));
+  return hits.length === 1 ? { value: hits[0], read: true } : { candidates: hits };
+}
+
+function eachAt(node, segments, path, visit) {
+  if (!segments.length) return visit(node, path);
+  if (!node || typeof node !== 'object' || Array.isArray(node)) return;
+  const [seg, ...rest] = segments;
+  if (seg === '*') {
+    for (const key of Object.keys(node)) rest.length ? eachAt(node[key], rest, `${path}.${key}`, visit) : visit(node[key], `${path}.${key}`, node, key);
+    return;
+  }
+  if (seg.endsWith('[]')) {
+    const key = seg.slice(0, -2), list = node[key];
+    if (Array.isArray(list)) list.forEach((item, i) => eachAt(item, rest, `${path ? `${path}.` : ''}${key}[${i}]`, visit));
+    return;
+  }
+  if (!Object.hasOwn(node, seg)) return;
+  if (!rest.length) return visit(node[seg], path ? `${path}.${seg}` : seg, node, seg);
+  eachAt(node[seg], rest, path ? `${path}.${seg}` : seg, visit);
+}
+
+/**
+ * Every DSL_ENUM_FIELDS value of a staged direction read against its list. Returns a copy with each plain misspelling
+ * replaced by the value it means, a warning per replacement (the value as written and as read), and an error per value
+ * that means none or several listed values (with the whole list). Values that are not strings are left to the shape
+ * checks; blocking may also be "under:<prop>"/"behind:<prop>".
+ */
+export function normalizeDslEnums(direction) {
+  const out = structuredClone(direction), warnings = [], errors = [];
+  for (const [pattern, list, checkedBy] of DSL_ENUM_FIELDS) {
+    const values = dslEnumValues(list);
+    eachAt(out, pattern.split('.'), '', (value, path, parent, key) => {
+      if (typeof value !== 'string' || !parent) return;
+      if (list === 'slot' && pattern.startsWith('stage.blocking')) {
+        const mark = PROP_MARK.exec(value);
+        if (mark) {
+          const fixed = `${mark[1].toLowerCase()}:${mark[2]}`;
+          if (fixed !== value) { parent[key] = fixed; warnings.push(`${path}: viết "${value}", đã đọc thành "${fixed}"`); }
+          return;
+        }
+      }
+      const read = readDslEnum(value, values);
+      if (read.read) { parent[key] = read.value; warnings.push(`${path}: viết "${value}", đã đọc thành "${read.value}"`); return; }
+      if (read.candidates && !checkedBy) {
+        const near = read.candidates.length ? ` (có thể là: ${read.candidates.join(', ')})` : '';
+        errors.push(`${path}: "${value}" ${DSL_ENUM_ERROR_MARK} ${list}${near} — chọn một trong: ${values.join(', ')}`);
+      }
+    });
+  }
+  return { direction: out, warnings, errors };
 }
