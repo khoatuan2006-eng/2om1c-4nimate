@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fail, fetchWithRetry } from '../pipeline/common.mjs';
 import { compactStoryboard } from '../pipeline/storyboard.mjs';
 import { dslStructureHint, structureErrorsForPrompt } from './dsl-repair-hint.mjs';
+import { checkDirectionPatches, parseDirectorJson, patchCheckSummary } from './director-response.mjs';
 import { compactSchema, directorPatchSchema, geminiSchemaConfig, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema, SCHEMA_LEVELS } from './output-schemas.mjs';
 
 /** Pick the response schema for a director call: full-scene schema, or its PATCH variant on repair rounds. */
@@ -94,35 +95,34 @@ export function compactPacketForPrompt(packet) {
   return { ...rest, ...(compactStats ? { stats: compactStats } : {}) };
 }
 
-/** Apply minimal `{ sceneSet, patches }` onto `direction`, with safe full-object fallback if LLM returned a full `beats[]` doc. */
-/** Merge plain objects recursively; arrays and scalars replace; null deletes the key. */
-function mergePatch(target, patch) {
-  for (const [k, v] of Object.entries(patch)) {
-    if (v === null) delete target[k];
-    else if (v && typeof v === 'object' && !Array.isArray(v) && target[k] && typeof target[k] === 'object' && !Array.isArray(target[k])) mergePatch(target[k], v);
-    else target[k] = v;
-  }
-  return target;
+/** Apply minimal `{ sceneSet, patches }` onto `direction`, with safe full-object fallback if LLM returned a full `beats[]` doc.
+ *  sceneSet merges deeply (null deletes a key); a patch's set replaces fields, remove deletes them. Each patch is checked
+ *  first (checkDirectionPatches): one aimed at a beat or cut the direction does not have is skipped, never written on
+ *  the beat. Same signature as before; the check itself is returned by directScene as `patchCheck`. */
+export function applyDirectionPatches(direction, payload) {
+  return checkDirectionPatches(direction, payload).direction;
 }
 
-export function applyDirectionPatches(direction, payload) {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return direction;
-  if (Array.isArray(payload.beats) && !Array.isArray(payload.patches)) return payload;
+/** Director answers: the existing parser first, then only a certain syntax repair (trailing comma); else BAD_LLM_JSON. */
+export const parseDirectorAnswer = text => parseDirectorJson(text, extractJsonObject);
+const parsePlain = text => ({ json: extractJsonObject(text), recovered: [] });
 
-  const next = structuredClone(direction ?? {});
-  if (payload.sceneSet && typeof payload.sceneSet === 'object' && !Array.isArray(payload.sceneSet)) {
-    mergePatch(next, payload.sceneSet); // deep: {stage:{props}} must not wipe stage.blocking
-  }
-  for (const p of payload.patches ?? []) {
-    if (!p || typeof p !== 'object') continue;
-    const beat = (next.beats ?? []).find(b => b.ref === p.ref);
-    if (!beat) continue;
-    const target = p.cutIndex !== undefined && Array.isArray(beat.cuts) ? beat.cuts[p.cutIndex] : beat;
-    if (!target || typeof target !== 'object') continue;
-    if (p.set && typeof p.set === 'object' && !Array.isArray(p.set)) Object.assign(target, p.set);
-    for (const k of p.remove ?? []) delete target[k];
-  }
-  return next;
+/** The director result shared by every provider: full JSON on the first round, a checked PATCH on a repair. */
+function directorResult(input, isRepair, res) {
+  const check = isRepair ? checkDirectionPatches(input.currentDirection, res.json) : null;
+  return {
+    direction: check ? check.direction : res.json,
+    raw: res.json,
+    mode: check ? (check.mode === 'full' ? 'full' : 'patch') : 'full',
+    ...(check ? { patchCheck: patchCheckSummary(check) } : {}),
+    ...(res.recovered?.length ? { jsonRecovered: res.recovered } : {}),
+  };
+}
+
+/** Connection attempts made before a call failed, carried on the error so a run log can record them. */
+function withAttempts(err, attempts) {
+  if (err && typeof err === 'object') err.details = { ...(err.details ?? {}), attempts: err.details?.attempts ?? attempts };
+  return err;
 }
 
 export function buildDirectorPrompt({ briefMarkdown, currentDirection, guardErrors = [] }) {
@@ -311,7 +311,7 @@ export function createGeminiProvider({
     return { res, data, attempts: attempts + 1 };
   }
 
-  async function callGemini({ activeModel, systemPrompt, parts, schema = null }) {
+  async function callGemini({ activeModel, systemPrompt, parts, schema = null, parse = parsePlain }) {
     const t0 = Date.now();
     const models = [activeModel, ...fallbackModels.filter(m => m !== activeModel)];
     const tried = [];
@@ -338,8 +338,10 @@ export function createGeminiProvider({
         if (res.ok) {
           const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
           const usageMeta = data?.usageMetadata ?? {};
+          let parsed;
+          try { parsed = parse(text); } catch (err) { throw withAttempts(err, attempts); }
           return {
-            json: extractJsonObject(text),
+            ...parsed,
             usage: {
               inputTokens: usageMeta.promptTokenCount ?? 0,
               outputTokens: usageMeta.candidatesTokenCount ?? 0,
@@ -359,7 +361,7 @@ export function createGeminiProvider({
         if (res.status === 429) { pool.park(entry.index); continue; }                                    // next key
         if ([401, 403].includes(res.status) || (res.status === 400 && INVALID_KEY_RE.test(message))) { pool.park(entry.index, { invalid: true }); continue; }
         if ([404, 503].includes(res.status)) break;                                                        // next model
-        fail(`Gemini HTTP ${res.status}: ${message}`, { code: 'PROVIDER_HTTP', details: { model: m, keyIndex: entry.index } });
+        fail(`Gemini HTTP ${res.status}: ${message}`, { code: 'PROVIDER_HTTP', details: { model: m, keyIndex: entry.index, status: res.status, attempts } });
       }
       if (keys.every(k => deadKeys.has(k))) break; // no valid key left at all
     }
@@ -371,7 +373,7 @@ export function createGeminiProvider({
     }
     const last = [...tried].reverse().find(t => t.model !== '*');
     fail(`Gemini: hết đường gọi (${tried.map(t => `${t.model}#k${t.keyIndex}→${t.status}`).join(', ') || 'không còn key dùng được'})`, {
-      code: last?.status === 429 || !last ? 'PROVIDER_QUOTA' : last.status === 'network' ? 'PROVIDER_NETWORK' : 'PROVIDER_HTTP', details: { tried, keys: poolFor(activeModel).status() },
+      code: last?.status === 429 || !last ? 'PROVIDER_QUOTA' : last.status === 'network' ? 'PROVIDER_NETWORK' : 'PROVIDER_HTTP', details: { tried, keys: poolFor(activeModel).status(), attempts },
     });
   }
 
@@ -384,9 +386,8 @@ export function createGeminiProvider({
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
-      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ inlineData: { mimeType: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : [])], schema }), isRepair ? 'patch' : 'director');
-      const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, raw: res.json, mode: isRepair ? 'patch' : 'full', usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ inlineData: { mimeType: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : [])], schema, parse: parseDirectorAnswer }), isRepair ? 'patch' : 'director');
+      return { ...directorResult(input, isRepair, res), usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
     },
     async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
       const parts = [{ text: buildReviewerPrompt({ packet, boardImages, validationErrors, recheck }) }];
@@ -416,7 +417,7 @@ export function createOpenAICompatibleProvider({
   if (!apiKey) fail('Thiếu OPENAI_API_KEY cho provider "openai"', { code: 'MISSING_API_KEY' });
   const endpoint = `${String(baseUrl).replace(/\/$/, '')}/chat/completions`;
 
-  async function callChat({ activeModel, systemPrompt, content, schema = null, strict = false }) {
+  async function callChat({ activeModel, systemPrompt, content, schema = null, strict = false, parse = parsePlain }) {
     const t0 = Date.now();
     let attempts = 0;
     const res = await fetchWithRetry(fetchImpl, endpoint, {
@@ -431,16 +432,18 @@ export function createOpenAICompatibleProvider({
           { role: 'user', content },
         ],
       }),
-    }, { ...retry, onRetry: () => { attempts++; } });
+    }, { ...retry, onRetry: () => { attempts++; } }).catch(err => { throw withAttempts(err, attempts + 1); });
     const data = await res.json();
     if (!res.ok) {
       const message = data?.error?.message ?? JSON.stringify(data).slice(0, 200);
-      fail(`OpenAI-compatible HTTP ${res.status}: ${message}`, { code: schema && isSchemaRejection(res.status, message) ? 'SCHEMA_REJECTED' : 'PROVIDER_HTTP' });
+      fail(`OpenAI-compatible HTTP ${res.status}: ${message}`, { code: schema && isSchemaRejection(res.status, message) ? 'SCHEMA_REJECTED' : 'PROVIDER_HTTP', details: { status: res.status, attempts: attempts + 1 } });
     }
     const text = data?.choices?.[0]?.message?.content ?? '';
     const usage = data?.usage ?? {};
+    let parsed;
+    try { parsed = parse(text); } catch (err) { throw withAttempts(err, attempts + 1); }
     return {
-      json: extractJsonObject(text),
+      ...parsed,
       usage: {
         inputTokens: usage.prompt_tokens ?? 0,
         outputTokens: usage.completion_tokens ?? 0, // already includes reasoning tokens
@@ -463,9 +466,8 @@ export function createOpenAICompatibleProvider({
       const activeModel = isRepair ? repairModel : model;
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
       // director schema keeps rare effect fields open and keys optional, so it cannot use strict mode
-      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image_url', image_url: { url: `data:${img.mimeType ?? 'image/jpeg'};base64,${img.base64}` } })) : [])], schema }), isRepair ? 'patch' : 'director');
-      const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, raw: res.json, mode: isRepair ? 'patch' : 'full', usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image_url', image_url: { url: `data:${img.mimeType ?? 'image/jpeg'};base64,${img.base64}` } })) : [])], schema, parse: parseDirectorAnswer }), isRepair ? 'patch' : 'director');
+      return { ...directorResult(input, isRepair, res), usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
     },
     async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
       const content = [{ type: 'text', text: buildReviewerPrompt({ packet, boardImages, validationErrors, recheck }) }];
@@ -495,21 +497,23 @@ export function createAnthropicCompatibleProvider({
   if (!apiKey) fail('Thiếu ANTHROPIC_API_KEY (hoặc OPENAI_API_KEY) cho provider "anthropic"', { code: 'MISSING_API_KEY' });
   const endpoint = `${String(baseUrl).replace(/\/$/, '').replace(/\/v1$/, '')}/v1/messages`;
 
-  async function callMessages({ activeModel, systemPrompt, content }) {
+  async function callMessages({ activeModel, systemPrompt, content, parse = parsePlain }) {
     const t0 = Date.now();
     let attempts = 0;
     const res = await fetchWithRetry(fetchImpl, endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey, authorization: `Bearer ${apiKey}`, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: activeModel, max_tokens: maxTokens, temperature: 0.3, system: systemPrompt, messages: [{ role: 'user', content }] }),
-    }, { ...retry, onRetry: () => { attempts++; } });
+    }, { ...retry, onRetry: () => { attempts++; } }).catch(err => { throw withAttempts(err, attempts + 1); });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) fail(`Anthropic-compatible HTTP ${res.status}: ${data?.error?.message ?? JSON.stringify(data).slice(0, 200)}`, { code: 'PROVIDER_HTTP' });
+    if (!res.ok) fail(`Anthropic-compatible HTTP ${res.status}: ${data?.error?.message ?? JSON.stringify(data).slice(0, 200)}`, { code: 'PROVIDER_HTTP', details: { status: res.status, attempts: attempts + 1 } });
     const text = (data?.content ?? []).filter(c => c?.type === 'text').map(c => c.text).join('');
-    if (data?.stop_reason === 'max_tokens') fail(`Model dừng vì hết max_tokens (${maxTokens}) — JSON bị cắt`, { code: 'PROVIDER_TRUNCATED' });
+    if (data?.stop_reason === 'max_tokens') fail(`Model dừng vì hết max_tokens (${maxTokens}) — JSON bị cắt`, { code: 'PROVIDER_TRUNCATED', details: { attempts: attempts + 1 } });
     const usage = data?.usage ?? {};
+    let parsed;
+    try { parsed = parse(text); } catch (err) { throw withAttempts(err, attempts + 1); }
     return {
-      json: extractJsonObject(text),
+      ...parsed,
       usage: {
         inputTokens: (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
         outputTokens: usage.output_tokens ?? 0,
@@ -531,9 +535,8 @@ export function createAnthropicCompatibleProvider({
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
       const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
-      const res = await callMessages({ activeModel, systemPrompt: directorSystemPrompt(input), content: [...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : []), { type: 'text', text: prompt }] });
-      const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, raw: res.json, mode: isRepair ? 'patch' : 'full', usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: 'off' };
+      const res = await callMessages({ activeModel, systemPrompt: directorSystemPrompt(input), content: [...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : []), { type: 'text', text: prompt }], parse: parseDirectorAnswer });
+      return { ...directorResult(input, isRepair, res), usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: 'off' };
     },
     async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
       const content = boardImages.map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } }));
