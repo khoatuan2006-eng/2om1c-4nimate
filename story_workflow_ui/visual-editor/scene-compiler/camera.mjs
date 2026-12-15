@@ -291,20 +291,44 @@ function bakeGrammarShake(keyMaps, spans) {
   }
 }
 
-/** Bound the projected displacement at the edit, then reach the current framing within the cut. */
-export function limitCameraCut(span, previous, sameShot) {
+/** Share of a face's width a cut's first frame may leave past the frame edge: half of what the draft review already
+ *  calls a cut face (FACE_CUT_MIN 0.1 in pipeline/draft-review.mjs), so a start the review reads as clean stays as it is. */
+export const CUT_START_FACE_SLACK = 0.05;
+/** True when every face in `faces` ({x, h, face?}: world x, figure height, half face width as a share of height) is
+ *  inside the frame of camera {x, scale}, at most CUT_START_FACE_SLACK of its width past an edge. */
+export const facesFitCamera = (faces, camera) => faces.every(f => {
+  const sx = cameraScreenX(camera, f.x), w = camera.scale * f.h * (f.face ?? 0.12), slack = 2 * w * CUT_START_FACE_SLACK;
+  return sx - w >= -slack && sx + w <= 1920 + slack;
+});
+
+/**
+ * Bound the projected displacement at the edit, then reach the current framing within the cut. The bounded start is a
+ * blend of the previous cut's last framing and this cut's own, so it shows part of the old view; `keep` are the faces
+ * this cut is about ({x, h, face?}), and the start never leaves one of them cut by the frame edge: the blend moves on
+ * toward this cut's framing until they all fit (all the way when they only fit there).
+ */
+export function limitCameraCut(span, previous, sameShot, keep = []) {
   if (!previous) return span;
   const start = span.a;
   const zoom = Math.abs(start.scale - previous.scale);
   const shift = Math.max(Math.abs(start.x - previous.x) + 960 * zoom, Math.abs(start.y - previous.y) + 540 * zoom);
   const limit = sameShot ? CAMERA_DRIFT_SAME_SHOT_PX : CAMERA_JUMP_PX;
   if (shift <= limit) return span;
-  const t = (limit - 2) / shift;
   const blend = (a, b, ratio) => a + (b - a) * ratio;
   const mix = (a, b, ratio) => ({
     x: blend(a.x, b.x, ratio), y: blend(a.y, b.y, ratio),
     scale: blend(a.scale, b.scale, ratio),
   });
+  let t = (limit - 2) / shift;
+  const fits = ratio => facesFitCamera(keep, mix(previous, start, ratio));
+  if (keep.length && !fits(t)) {
+    // the faces fit at this cut's own framing (or nowhere: then the cut simply starts on its framing)
+    if (!fits(1)) return span;
+    let lo = t, hi = 1;
+    for (let n = 0; n < 16; n++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    if (hi >= 0.999) return span;
+    t = hi;
+  }
   const a = mix(previous, start, t);
   // An early preset key already brings the camera to the new framing.
   const settle = Math.min(span.from + 12, span.endFrame, span.midKeys[0]?.frame ?? Infinity);
@@ -429,6 +453,15 @@ export function angleFraming(c, state) {
   return { camOffset, otsShoulderSide, primaryFacesRight, primaryOnRight };
 }
 
+/** Who a locked-stage cut is about: its focus; else its speaker (and, in a wider shot, everyone with them); else the
+ *  person a close frames; else everyone on stage. Entities are {who, x, h, face}. */
+export function cutSubjects(entities, { focusSet = null, speaker = null, closeUp = false, primaryWho = null } = {}) {
+  if (focusSet) return entities.filter(e => focusSet.has(e.who) || (!closeUp && e.who === speaker));
+  if (speaker && entities.some(e => e.who === speaker)) return entities.filter(e => e.who === speaker);
+  if (closeUp) return entities.filter(e => e.who === primaryWho);
+  return entities;
+}
+
 /** Camera span of one cut: preset move, then (lockedStage) framed on its targets and limited against the previous cut. */
 export function cutCamera(ctx, b, c) {
   const { plan, registry, defaultCam, stage: state } = ctx, { beat } = b;
@@ -483,8 +516,10 @@ export function cutCamera(ctx, b, c) {
     }
     camSpan = { ...frameSpan(camSpan, framing, cut.cameraShake ? 24 : 0), eye: { ...eye, shot: cut.shot ?? 'medium' } };
     if (stableStage) {
+      // bounded against the previous cut, never with the people this cut is about off the edge at its first frame
       const previous = seg.camSpans.at(-1), shot = cut.shot ?? 'medium';
-      camSpan = { ...limitCameraCut(camSpan, (previous?.faceBaseSpan ?? previous)?.b, previous?.shot === shot), shot };
+      const keep = cutSubjects(entities, { focusSet, speaker: c.speechWho, closeUp, primaryWho });
+      camSpan = { ...limitCameraCut(camSpan, (previous?.faceBaseSpan ?? previous)?.b, previous?.shot === shot, keep), shot };
     }
   }
   const edgePan = ctx.faceEdgePans?.get(from);

@@ -12,6 +12,7 @@ import {valueAt} from './model.mjs';
 import {STAGE_IR_VERSION} from './ir-versions.mjs';
 import {SWARM_EXITS,swarmPaths} from './bug-swarm.mjs';
 import {composePlan,guardScene} from './pipeline/stage4-direct.mjs';
+import {FACE_CUT_MIN,faceCutShare,faceOnScreen} from './pipeline/draft-review.mjs';
 
 const h=c=>c.repeat(64),part=(w,h2)=>({src:'library-assets/'+h('a')+'.png',left:0,top:0,width:w,height:h2});
 const item=(id,name,extra={})=>({id:h(id),name,width:100,height:100,bbox:[0,0,100,100],...extra});
@@ -464,7 +465,11 @@ test('director DSL carries marks and acting, bounds camera cuts, and lowers move
   const at=frame=>valueAt({base:cam.base,keys:cam.keys},frame);
   const leap=(from,to)=>Math.abs(at(to).x-at(from).x)+960*Math.abs(at(to).scale-at(from).scale);
   assert.ok(leap(29,30)<=120,'same-size cut stays inside the displacement bound');
-  assert.ok(leap(59,60)<=250,'size change stays inside the displacement bound');
+  // the close on Nhật Thành at 1810 can't stay inside the 250 px bound and show him (the bounded start used to leave
+  // him fully off the edge: C1), so it starts on his framing; the same-size cut above keeps its bound
+  const {stageIR}=await build({...p,timing:undefined,beats:p.beats.map(b=>({...b,frames:timingLock.beats[b.id].frames}))},{includeStageIR:true});
+  const close=stageIR.cuts.find(c=>c.beatId==='b2');
+  assert.ok(faceCutShare(faceOnScreen(close.actors.find(a=>a.who==='hero'),close.camera.a))<FACE_CUT_MIN,'the close shows its subject from its first frame');
   const exitLayer=layers['ep01-S01/shot-105/op-b2c0-hero'];
   assert.ok(exitLayer.keys.x.at(-1).value-exitLayer.keys.x[0].value>400,'exit starts on the existing mark and walks offstage');
 });
