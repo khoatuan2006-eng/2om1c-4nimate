@@ -9,6 +9,7 @@ import { expandRecipes, RECIPE_KEYS, SHOT_RECIPES } from './shot-recipes.mjs';
 
 import {
   ACT_FIELDS, BLOCKING_OBJECT_KEYS, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, L1_STAGE_KEYS, MOVE_OBJECT_KEYS, STAGE_KEYS,
+  STAGE_PROP_LIST_SLOTS,
   forbiddenFieldMessage, misplacedRecipeMessage,
 } from './dsl-spec.mjs';
 
@@ -445,14 +446,77 @@ function castMap(value, actors, where, errors, failed = new Set()) {
   });
 }
 
+const kindOf = v => v === null ? 'null' : Array.isArray(v) ? 'mảng' : typeof v === 'object' ? 'object' : typeof v;
+const preview = v => { const s = JSON.stringify(v) ?? String(v); return s.length > 80 ? `${s.slice(0, 77)}…` : s; };
+const aliasOr = (table, i, fallback) => Object.keys(table ?? {})[i] ?? fallback;
+
+/**
+ * stage.props written as a list where the DSL has an alias map: `["diceTable", "sakeCup"]`, or items `{prop|id, at?, …}`.
+ * What it means is plain, so it becomes `{alias: slot | {…}}`; an item with no place of its own takes the next slot of
+ * STAGE_PROP_LIST_SLOTS that no one in `blocking` stands on. Returns {props, warning}, or {error} when an item names no
+ * alias (then the intent is not plain and nothing is guessed).
+ */
+export function propsListToMap(list, blocking) {
+  const taken = new Set(Object.values(isRecord(blocking) ? blocking : {}).map(m => (isRecord(m) ? m.at : m)));
+  const free = STAGE_PROP_LIST_SLOTS.filter(slot => !taken.has(slot));
+  const order = free.length ? free : STAGE_PROP_LIST_SLOTS;
+  const props = {};
+  let next = 0;
+  for (const [i, item] of list.entries()) {
+    const alias = typeof item === 'string' ? item : isRecord(item) ? (item.prop ?? item.id) : undefined;
+    if (typeof alias !== 'string' || !alias.trim()) {
+      return { error: `stage.props[${i}]: ${preview(item)} không phải alias đạo cụ` };
+    }
+    if (Object.hasOwn(props, alias)) continue;
+    const slot = () => order[next++ % order.length];
+    if (typeof item === 'string') { props[alias] = slot(); continue; }
+    const { prop, ...spec } = item;
+    if (spec.id === alias) delete spec.id;
+    const placed = spec.at !== undefined || spec.attach !== undefined || spec.path !== undefined;
+    props[alias] = placed ? spec : (Object.keys(spec).length ? { ...spec, at: slot() } : slot());
+  }
+  return { props, warning: `stage.props: viết dạng mảng, đã đọc thành ${preview(props)} — đổi chỗ trong object này nếu cần` };
+}
+
+/** Why `raw` is not a staged direction the compiler can read: one message per field, each with its path, what it got,
+ *  what it needs and a short valid example built from the casting lock's own aliases. */
+function stageShapeErrors(raw, stage, castingLock) {
+  const a = aliasOr(castingLock.cast, 0, '<alias A>'), b = aliasOr(castingLock.cast, 1, '<alias B>');
+  const named = [].concat(isRecord(stage) ? stage.props ?? [] : []).find(v => typeof v === 'string' && Object.hasOwn(castingLock.props ?? {}, v));
+  const prop = named ?? aliasOr(castingLock.props, 0, '<alias đạo cụ>');
+  const blocking = { [a]: 'left', [b]: 'right' };
+  const errors = [];
+  if (!isRecord(stage)) {
+    errors.push(`stage: cần object {location, blocking, props?}, nhận được ${kindOf(stage)} — vd "stage": ${JSON.stringify({ location: aliasOr(castingLock.locations, 0, '<khóa bối cảnh>'), blocking })}`);
+  } else {
+    if (!isRecord(stage.blocking)) {
+      errors.push(`stage.blocking: cần object {alias: "<chỗ>"}, nhận được ${kindOf(stage.blocking)}${stage.blocking === undefined ? '' : ` ${preview(stage.blocking)}`} — vd "blocking": ${JSON.stringify(blocking)}`);
+    }
+    if (stage.props !== undefined && !isRecord(stage.props)) {
+      errors.push(`stage.props: cần object {alias: "<chỗ>" | {at, …}}, nhận được ${kindOf(stage.props)} ${preview(stage.props)} — vd "props": ${JSON.stringify({ [prop]: 'center' })}`);
+    }
+  }
+  if (!Array.isArray(raw.beats)) {
+    const inside = isRecord(stage) && stage.beats !== undefined ? ' (đang nằm trong stage: đưa ra gốc, cùng cấp với stage)' : '';
+    errors.push(`beats: cần mảng beat ở gốc direction, nhận được ${kindOf(raw.beats)}${inside} — vd "beats": [{"ref":"b1","cuts":[…]}]`);
+  }
+  return errors;
+}
+
 /** Lower the scene-level stage and per-cut decisions to ScenePlan v1 fields. */
 export function expandStagedDirection(raw, { castingLock = {}, storyBeats, sceneId, resolveSpeaker, registry = loadSemanticRegistry() } = {}) {
-  const { stage, ...rest } = raw;
+  let { stage, ...rest } = raw;
   const direction = { ...rest, scene: raw.scene ?? sceneId, version: raw.version ?? 1, location: stage?.location, lockedStage: true, persistStage: true, flatCamera: true, cast: [], beats: [] };
   const errors = [], warnings = [], rawMarks = new Set();
   const result = { direction, errors, warnings, rawMarks, planStage: undefined };
-  if (!isRecord(stage) || !isRecord(stage.blocking) || !isRecord(stage.props ?? {}) || !Array.isArray(raw.beats)) {
-    errors.push('direction cần stage với blocking/props theo alias và mảng beats');
+  if (isRecord(stage) && Array.isArray(stage.props)) {
+    const listed = propsListToMap(stage.props, stage.blocking);
+    if (listed.error) errors.push(listed.error);
+    else { stage = { ...stage, props: listed.props }; warnings.push(listed.warning); }
+  }
+  const shapeErrors = stageShapeErrors(raw, stage, castingLock);
+  if (shapeErrors.length || errors.length) {
+    errors.push(...shapeErrors);
     return result;
   }
   for (const key of Object.keys(stage)) if (!STAGE_KEYS.includes(key)) errors.push(`stage.${key}: trường lạ`);

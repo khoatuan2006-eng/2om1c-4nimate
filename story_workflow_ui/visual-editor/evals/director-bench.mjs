@@ -119,7 +119,7 @@ export function withInventory(castingLock, catalog) {
   return { ...castingLock, cast };
 }
 
-function caseEnv(c, workDir) {
+export function caseEnv(c, workDir) {
   const sceneId = c.sceneId ?? 'S01', episode = c.episode ?? 'ep01';
   const storyBeats = { episode, scenes: [{ id: sceneId, beats: Object.entries(c.quotes).map(([id, quote]) => ({ id, quote })) }] };
   const frames = id => c.timingLock?.beats?.[id]?.frames ?? 120;

@@ -6,7 +6,8 @@
 //   • the deterministic fix (agent-runtime/auto-fix.mjs) — where an actors[] field goes when a cut is rewritten
 // Change the DSL here; dsl-spec.test.mjs fails when one of those places drifts from it.
 //
-// The DSL in one paragraph: the scene sets its stage once, `stage: {location, blocking: {alias: slot}, props?}`. Each
+// The DSL in one paragraph: the scene sets its stage once, `stage: {location, blocking: {alias: slot}, props?: {alias:
+// slot | {at, …}}}`. Each
 // beat has EITHER `cuts: [...]` OR a recipe (`recipe` + `with`), never both. A cut picks a `shot` and its subject `on`,
 // and names only what changes: `act: {alias: "pose / face" | {pose, face, faceTo, …}}`, `move: {alias: slot}`,
 // `exit: {alias: side}`. The compiler places everyone, keeps their state from cut to cut and writes the plan's actors.
@@ -37,6 +38,10 @@ export const RECIPE_KEYS = Object.freeze(['recipe', 'with', 'poses', 'ratios', '
 export const STAGE_KEYS = Object.freeze(['location', 'blocking', 'props', 'placement', 'layout']);
 /** Stage flags of an unstaged (actors[]) plan: `stage: {placement?, layout?, continuity?}`. */
 export const L1_STAGE_KEYS = Object.freeze(['placement', 'layout', 'continuity']);
+/** A props LIST (`"props": ["diceTable", "sakeCup"]`) is not the DSL, but what it means is plain, so the compiler reads
+ *  it as the alias map and warns: each prop without a place of its own gets the next of these slots that no one in
+ *  stage.blocking stands on. The schema and the brief still teach the map only. */
+export const STAGE_PROP_LIST_SLOTS = Object.freeze(['center', 'center-left', 'center-right', 'left', 'right', 'far-left', 'far-right']);
 export const BLOCKING_OBJECT_KEYS = Object.freeze(['at', 'depth', 'stageDepth']);
 export const MOVE_OBJECT_KEYS = Object.freeze(['to', 'toDepth', 'frames']);
 /** Notes for the author: kept in the file, dropped before compiling. */
