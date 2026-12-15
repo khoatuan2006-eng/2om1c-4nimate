@@ -7,20 +7,16 @@ import { ATTACH_KEYS, ATTACH_OFFSET_MAX, ATTACH_PIVOTS, PROP_ANCHOR_POINTS } fro
 import { ANCHOR_POINTS } from '../pose-anchors.mjs';
 import { expandRecipes, RECIPE_KEYS, SHOT_RECIPES } from './shot-recipes.mjs';
 
-export const ACT_FIELDS = Object.freeze(['pose', 'face', 'look', 'faceTo', 'emote', 'depth', 'stageDepth', 'motion', 'path']);
-/** Cut fields only the stage DSL has (the rest of a staged cut is the plan's own cut fields, minus DSL_FORBIDDEN_FIELDS). */
-export const DSL_CUT_FIELDS = Object.freeze(['on', 'act', 'move', 'exit', 'at']);
-/** Plan fields a staged beat or cut must not carry: the cast is set in stage and changed with act/move/exit. */
-export const DSL_FORBIDDEN_FIELDS = Object.freeze(['actors', 'location', 'solo', 'leave']);
-/** Beat fields of a staged beat besides its cuts (a beat has either cuts or a recipe: RECIPE_KEYS in shot-recipes). */
-export const DSL_BEAT_FIELDS = Object.freeze(['ref', 'cuts', 'speech', 'panel']);
+import {
+  ACT_FIELDS, BLOCKING_OBJECT_KEYS, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, L1_STAGE_KEYS, MOVE_OBJECT_KEYS, STAGE_KEYS,
+  forbiddenFieldMessage, misplacedRecipeMessage,
+} from './dsl-spec.mjs';
+
+// The DSL's field lists live in dsl-spec.mjs (one place for the compiler, the schema, the brief and the repair hints).
+export { ACT_FIELDS, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS };
 const DEPTH_LEVELS = Object.freeze(['near', 'mid', 'far']);
 const ACTOR_MOTION_KEYS = Object.freeze(['type', 'at', 'frames', 'toX', 'fromYOffset', 'distance', 'toDepth']);
 const CHAIN_STEP_KEYS = Object.freeze(['type', 'at', 'frames', 'toX', 'fromYOffset', 'distance']);
-const MOVE_OBJECT_KEYS = Object.freeze(['to', 'toDepth', 'frames']);
-const BLOCKING_OBJECT_KEYS = Object.freeze(['at', 'depth', 'stageDepth']);
-const STAGE_KEYS = Object.freeze(['location', 'blocking', 'props', 'placement', 'layout']);
-const L1_STAGE_KEYS = Object.freeze(['placement', 'layout', 'continuity']);
 const STAGE_PROP_OBJECT_KEYS = Object.freeze(['prop', 'id', 'item', 'at', 'y', 'height', 'z', 'depth', 'flip', 'enter', 'exit', 'motion', 'path', 'trail', 'attach', 'ambientGrade', 'contactShadow', 'wound']);
 const isRecord = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const sides = ['left', 'right'];
@@ -504,7 +500,8 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
     const storyBeat = story.get(beat.ref);
     const quoted = extractQuotedDialogueSegments(storyBeat?.quote).filter(line => line.quoted);
     const lowered = { ...beatFields, cuts: [] };
-    if (beat.location || beat.solo || beat.actors || beat.leave) errors.push(`beat ${beat.ref}: dàn cảnh ở stage và thay đổi bằng act/move/exit trong cut`);
+    const beatForbidden = DSL_FORBIDDEN_FIELDS.filter(k => beat[k] !== undefined && beat[k] !== false);
+    if (beatForbidden.length) errors.push(forbiddenFieldMessage(`beat ${beat.ref}`, beatForbidden));
     if (quoted.length && speech && !cuts.some(cut => cut?.speech !== undefined)) lowered.speech = speech;
     if (panel && (panel.style !== 'speech' || quoted.length)) lowered.panel = panel;
     if (!quoted.length && (speech || panel?.style === 'speech')) warnings.push(`beat ${beat.ref}: bỏ bong bóng trên lời dẫn`);
@@ -520,10 +517,11 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
       const fromRecipe = Boolean(authoredRecipe);
       const misplacedRecipe = RECIPE_KEYS.filter(k => k in visual);
       if (misplacedRecipe.length) {
-        errors.push(`${label}: ${misplacedRecipe.join('/')} thuộc cấp beat, thay cho cuts — viết {"ref":"${beat.ref}","recipe":"<tên>","with":{…}} và bỏ "cuts" của beat này`);
+        errors.push(misplacedRecipeMessage(label, misplacedRecipe, beat.ref));
         for (const k of misplacedRecipe) delete visual[k];
       }
-      if (solo || location || leave || (recipeActors && !fromRecipe)) errors.push(`${label}: dùng stage và act/move/exit để thay đổi diễn viên`);
+      const cutForbidden = [...(recipeActors && !fromRecipe ? ['actors'] : []), ...(location ? ['location'] : []), ...(solo ? ['solo'] : []), ...(leave ? ['leave'] : [])];
+      if (cutForbidden.length) errors.push(forbiddenFieldMessage(label, cutForbidden));
       if (visual.ratio !== undefined && visual.ratio !== 'auto' && (!Number.isFinite(visual.ratio) || visual.ratio <= 0)) {
         errors.push(`${label}.ratio: phải là số > 0 hoặc "auto"`);
       }

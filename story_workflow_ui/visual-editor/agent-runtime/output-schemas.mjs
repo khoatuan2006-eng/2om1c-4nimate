@@ -2,18 +2,21 @@
 //   • Director (full scene / repair patch): built per scene from the ontology (shot, angle, camera, motion, slot,
 //     depth, sfx, bgm, ambience) + the casting lock (cast aliases, locations, props) + the
 //     scene's beat refs. Object keys are closed to the validator's own key lists; rare effect fields stay free-form.
+//     The default form is the stage DSL only (pipeline/dsl-spec.mjs): root `stage` required, a beat is cuts OR a recipe
+//     (two closed branches, so both at once fails), and a cut has no actors/location/solo/leave. form:'legacy' builds
+//     the older actors[] schema for files written before the DSL; it is never sent with a new brief.
 //   • Reviewer: a small, fully closed schema (every key required) that OpenAI can enforce in strict mode.
 // A schema is a decoding aid, not a replacement for validatePlanAll / Auto-Guard / visual QA: those still run.
 import { rules, terms } from '../ontology/index.mjs';
 import { RECIPE_NAMES, EMOTIONS, THROW_RESULTS } from '../pipeline/shot-recipes.mjs';
-import { ACT_FIELDS } from '../pipeline/direction-dsl.mjs';
+import { ACT_FIELDS, DSL_BEAT_KEYS, DSL_CUT_KEYS, DSL_RECIPE_BEAT_KEYS, DSL_SCENE_FIELDS, MOVE_OBJECT_KEYS, BLOCKING_OBJECT_KEYS, STAGE_KEYS, L1_STAGE_KEYS } from '../pipeline/dsl-spec.mjs';
 import { ANCHOR_POINTS } from '../pose-anchors.mjs';
 import { ATTACH_KEYS, ATTACH_PIVOTS, PROP_ANCHOR_POINTS } from '../scene-compiler/attachment.mjs';
 import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS, PROP_KEYS, SPEECH_KEYS } from '../scene-compiler/validate.mjs';
 
 /** Enums longer than this become plain strings (provider schema size limits; the guard still checks the value). */
 export const MAX_ENUM_VALUES = 150;
-const DIRECTION_TOP_KEYS = Object.freeze(['version', 'scene', '_understanding', 'planId', 'title', 'location', 'stage', 'captionStyle', 'persistStage', 'flatCamera', 'lockedStage', 'camera', 'transitions', 'bgm', 'ambience', 'ambientGrade', 'cast', 'beats']);
+const LEGACY_TOP_KEYS = Object.freeze(['version', 'scene', '_understanding', 'planId', 'title', 'location', 'stage', 'captionStyle', 'persistStage', 'flatCamera', 'lockedStage', 'camera', 'transitions', 'bgm', 'ambience', 'ambientGrade', 'cast', 'beats']);
 const FORBIDDEN_BEAT_KEYS = new Set(['id', 'quote', 'frames']);
 export const MIN_INTENT_CHARS = 8;
 
@@ -31,8 +34,13 @@ const closed = (keys, typed = {}, required = []) => ({
   additionalProperties: false,
 });
 
-/** Per-scene JSON Schema for the director's full direction file (scenes/<id>.json). */
-export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) {
+export const DIRECTION_FORMS = Object.freeze(['dsl', 'legacy']);
+/** Which form a director schema is: the DSL schema requires a root `stage`, the actors[] one does not. */
+export const schemaForm = schema => (Array.isArray(schema?.required) && schema.required.includes('stage') ? 'dsl' : 'legacy');
+
+/** Per-scene JSON Schema for the director's full direction file (scenes/<id>.json), in the stage DSL by default. */
+export function directorOutputSchema({ sceneId, storyBeats, castingLock = {}, form = 'dsl' }) {
+  if (!DIRECTION_FORMS.includes(form)) throw new Error(`directorOutputSchema: form "${form}" (có: ${DIRECTION_FORMS.join(', ')})`);
   const scene = storyBeats?.scenes?.find(s => s.id === sceneId);
   const beatIds = (scene?.beats ?? []).map(b => b.id);
   const cast = castingLock.cast ?? {};
@@ -45,21 +53,21 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) 
   const blockingEntry = {
     anyOf: [
       blockingMark,
-      closed(['at', 'depth', 'stageDepth'], {
+      closed(BLOCKING_OBJECT_KEYS, {
         at: blockingMark,
         depth: depthTerm,
         stageDepth: { type: 'number', minimum: 0, maximum: 1 },
       }, ['at']),
     ],
   };
-  const dslStage = closed(['location', 'blocking', 'props', 'placement', 'layout'], {
+  const dslStage = closed(STAGE_KEYS, {
     location: str(locations),
     blocking: aliasMap(aliases, blockingEntry),
     props: aliasMap(props, { anyOf: [slot, OBJ] }),
     placement: str(['depth']),
     layout: str(['solve']),
   }, ['location', 'blocking']);
-  const stageFlags = closed(['placement', 'layout', 'continuity'], {
+  const stageFlags = closed(L1_STAGE_KEYS, {
     placement: str(['depth']),
     layout: str(['solve']),
     continuity: str(['episode']),
@@ -142,7 +150,7 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) 
     solo: { type: 'boolean' },
   };
   const target = str([...aliases, ...props]);
-  const cut = closed(['_intent', ...CUT_KEYS, 'on', 'act', 'move', 'exit', 'at'], {
+  const dslCutTyped = {
     ...visual,
     on: { anyOf: [target, { type: 'array', minItems: 1, items: target }] },
     act: aliasMap(aliases, {
@@ -158,7 +166,7 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) 
     move: aliasMap(aliases, {
       anyOf: [
         slot,
-        closed(['to', 'toDepth', 'frames'], {
+        closed(MOVE_OBJECT_KEYS, {
           to: slot,
           toDepth: { type: 'number', minimum: 0, maximum: 1 },
           frames: { type: 'integer', minimum: 1 },
@@ -166,42 +174,66 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) 
       ],
     }),
     exit: aliasMap(aliases, side), at: aliasMap(aliases, { type: 'number' }),
-  }, ['_intent']);
-  const beatKeys = ['ref', '_intent', '_quote', '_durationSec', '_speechNote', 'recipe', 'with', 'poses', 'ratios', 'cutAtWords', ...BEAT_KEYS.filter(k => !FORBIDDEN_BEAT_KEYS.has(k))];
+  };
   const aliasStr = aliases.length ? str(aliases) : { type: 'string' };
   const recipeWith = { type: 'object', properties: { speaker: aliasStr, listener: aliasStr, reactor: aliasStr, who: aliasStr, caster: aliasStr, victim: aliasStr, attacker: aliasStr, target: aliasStr, thrower: aliasStr, defender: aliasStr, prop: { type: 'string' }, propB: { type: 'string' }, result: str(THROW_RESULTS), size: { type: 'number' }, exit: side, emotion: str(EMOTIONS), staging: str(['depth']), others: { type: 'array', items: aliasStr }, table: { type: 'string' }, speech: { type: 'boolean' }, lines: { type: 'array', items: aliasStr } } };
-  const beat = closed(beatKeys, { ...visual, ref: str(beatIds), cuts: { type: 'array', minItems: 1, items: cut }, recipe: str(RECIPE_NAMES), with: recipeWith, poses: OBJ, ratios: { type: 'array', items: { type: 'number' } }, cutAtWords: { type: 'array', items: { type: 'string' } } }, ['ref']);
+  const beatTyped = cut => ({ ...visual, ref: str(beatIds), cuts: { type: 'array', minItems: 1, items: cut }, recipe: str(RECIPE_NAMES), with: recipeWith, poses: OBJ, ratios: { type: 'array', items: { type: 'number' } }, cutAtWords: { type: 'array', items: { type: 'string' } } });
+  const beatsOf = beat => ({ type: 'array', items: beat, ...(beatIds.length ? { minItems: beatIds.length, maxItems: beatIds.length } : {}) });
+  const rootTyped = {
+    version: { type: 'integer', enum: [1] },
+    scene: { type: 'string', enum: [sceneId] },
+    planId: { type: 'string' },
+    title: { type: 'string' },
+    location, _understanding: str(),
+    persistStage: { type: 'boolean' }, flatCamera: { type: 'boolean' }, lockedStage: { type: 'boolean' },
+    camera,
+    bgm: audio('bgm'), ambience: audio('ambience'),
+    cast: { type: 'array', items: str(aliases) },
+  };
 
+  if (form === 'dsl') {
+    // the stage DSL: one closed shape per level, field lists from dsl-spec.mjs
+    const cut = closed(DSL_CUT_KEYS, dslCutTyped, ['_intent']);
+    const typed = beatTyped(cut);
+    const beat = { anyOf: [closed(DSL_BEAT_KEYS, typed, ['ref', 'cuts']), closed(DSL_RECIPE_BEAT_KEYS, typed, ['ref', 'recipe'])] };
+    return {
+      title: `scene_direction_${sceneId}`,
+      ...closed(DSL_SCENE_FIELDS, { ...rootTyped, stage: dslStage, beats: beatsOf(beat) }, ['version', 'scene', 'stage', 'beats']),
+    };
+  }
+
+  // legacy actors[] form (files written before the DSL): cuts list their actors, no stage DSL fields
+  const cut = closed(['_intent', ...CUT_KEYS], visual, ['_intent']);
+  const beatKeys = ['ref', '_intent', '_quote', '_durationSec', '_speechNote', 'recipe', 'with', 'poses', 'ratios', 'cutAtWords', ...BEAT_KEYS.filter(k => !FORBIDDEN_BEAT_KEYS.has(k))];
+  const beat = closed(beatKeys, beatTyped(cut), ['ref']);
   return {
     title: `scene_direction_${sceneId}`,
-    ...closed(DIRECTION_TOP_KEYS, {
-      version: { type: 'integer', enum: [1] },
-      scene: { type: 'string', enum: [sceneId] },
-      planId: { type: 'string' },
-      title: { type: 'string' },
-      location, stage, _understanding: str(),
-      persistStage: { type: 'boolean' }, flatCamera: { type: 'boolean' }, lockedStage: { type: 'boolean' },
-      camera,
-      bgm: audio('bgm'), ambience: audio('ambience'),
-      cast: { type: 'array', items: str(aliases) },
-      beats: { type: 'array', items: beat, ...(beatIds.length ? { minItems: beatIds.length, maxItems: beatIds.length } : {}) },
-    }, ['version', 'scene', 'beats']),
+    ...closed(LEGACY_TOP_KEYS, { ...rootTyped, stage: stageFlags, beats: beatsOf(beat) }, ['version', 'scene', 'beats']),
   };
 }
+
+/** The object branches of a node (a closed object, or an anyOf of them). */
+const objectBranches = node => (node?.anyOf ?? [node]).filter(b => b?.type === 'object' && b.properties);
+/** Properties of every object branch, merged (first definition wins). */
+const mergedProperties = node => Object.assign({}, ...objectBranches(node).map(b => b.properties).reverse());
 
 /** Repair-round (PATCH mode) schema derived from the full direction schema: {sceneSet?, patches:[{ref, cutIndex?, set?, remove?}]}. */
 export function directorPatchSchema(fullSchema) {
   const top = fullSchema?.properties ?? {};
-  const beat = top.beats?.items?.properties ?? {};
-  const cut = beat.cuts?.items?.properties ?? {};
+  const beat = mergedProperties(top.beats?.items);
+  const cut = mergedProperties(beat.cuts?.items);
   const settable = { ...cut, ...beat };
-  delete settable.ref; delete settable.cuts;
-  const sceneSetKeys = Object.keys(top).filter(k => !['version', 'scene', 'beats'].includes(k));
+  delete settable.ref;
+  // a whole cuts array can be set on a beat (recipe → cuts); a missing or misordered beat is fixed by sending the
+  // whole beats array in sceneSet (the patch applier replaces arrays), so beats stays settable at the root
+  const sceneSetKeys = Object.keys(top).filter(k => !['version', 'scene'].includes(k));
+  // sceneSet.beats is the rare whole-array repair: kept light (each beat needs its ref; the guard checks the rest)
+  const sceneSetTyped = { ...top, beats: { type: 'array', items: { type: 'object', properties: { ref: beat.ref ?? { type: 'string' } }, required: ['ref'] } } };
   return {
     title: `${fullSchema?.title ?? 'scene_direction'}_patch`,
     type: 'object',
     properties: {
-      sceneSet: { type: 'object', properties: Object.fromEntries(sceneSetKeys.map(k => [k, top[k]])), additionalProperties: false },
+      sceneSet: { type: 'object', properties: Object.fromEntries(sceneSetKeys.map(k => [k, sceneSetTyped[k]])), additionalProperties: false },
       patches: {
         type: 'array',
         items: {
@@ -306,7 +338,9 @@ export function validateAgainstSchema(value, schema, path = '$') {
  *    level 1 — enums > 40 values become strings; no length/size/number bounds
  *    level 2 — also enums > 12 become strings
  *    level 3 — core only: objects list just their required keys + CORE_KEYS and stay open for the rare effect
- *              fields (additionalProperties allowed), anyOf collapsed to its first branch
+ *              fields (additionalProperties allowed); an anyOf of objects (a DSL beat: cuts | recipe) becomes one
+ *              object with the keys of every branch and only the keys all branches require, any other anyOf its
+ *              first branch
  *  The guard + validatePlanAll still check every dropped constraint after decoding. */
 export const SCHEMA_LEVELS = 4;
 export const CORE_KEYS = Object.freeze(['ref', '_intent', 'recipe', 'with', 'poses', 'ratio', 'shot', 'angle', 'camera', 'location', 'speech', 'sfx', 'actors', 'props', 'cuts', 'stage', 'blocking', 'on', 'act', 'move', 'exit', 'at',
@@ -319,7 +353,12 @@ export function compactSchema(schema, level = 0) {
   const walk = node => {
     if (Array.isArray(node)) return node.map(walk);
     if (!node || typeof node !== 'object') return node;
-    if (level >= 3 && node.anyOf) return walk(node.anyOf[0]);
+    if (level >= 3 && node.anyOf) {
+      const objects = objectBranches(node);
+      if (objects.length < 2 || objects.length !== node.anyOf.length) return walk(node.anyOf[0]);
+      const required = objects.map(b => b.required ?? []).reduce((a, b) => a.filter(k => b.includes(k)));
+      return walk({ type: 'object', properties: mergedProperties(node), ...(required.length ? { required } : {}) });
+    }
     const out = {};
     for (const [k, v] of Object.entries(node)) {
       if (BOUND_KEYS.includes(k)) continue;

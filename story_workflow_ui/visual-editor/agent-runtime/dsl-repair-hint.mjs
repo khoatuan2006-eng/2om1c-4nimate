@@ -3,10 +3,12 @@
 // values are spelled out here, taken from the compiler's own lists (they cannot drift from what the compiler accepts).
 import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS, PLAN_KEYS, misplacedFieldLevel } from '../scene-compiler/validate.mjs';
 import { DEFAULT_STAGE, MOTION_PRESETS } from '../scene-compiler/constants.mjs';
-import { ACT_FIELDS, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, isDslStage } from '../pipeline/direction-dsl.mjs';
-import { RECIPE_KEYS, RECIPE_NAMES } from '../pipeline/shot-recipes.mjs';
+import { isDslStage } from '../pipeline/direction-dsl.mjs';
+import { ACT_FIELDS, DSL_BEAT_KEYS, DSL_CUT_FIELDS, DSL_CUT_KEYS, DSL_SCENE_FIELDS, DSL_FORBIDDEN_FIELDS, DSL_FORBIDDEN_INSTEAD, FORBIDDEN_FIELD_MARK, RECIPE_KEYS, RECIPE_LEVEL_RULE, RECIPE_MISPLACED_MARK, dslCutExample, recipeBeatExample } from '../pipeline/dsl-spec.mjs';
+import { RECIPE_NAMES } from '../pipeline/shot-recipes.mjs';
 import { structureGuardMessage } from '../pipeline/structured-errors.mjs';
 
+const escapeRe = t => t.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const STRUCTURE_PATTERNS = [
   /^Kế hoạch cảnh: \[/,                         // validatePlanAll (UNKNOWN_FIELD, INVALID_VALUE, INVALID_PLAN)
   /trường lạ/,                                  // any unknown field (direction, stage, beat, cut, actor)
@@ -19,10 +21,9 @@ const STRUCTURE_PATTERNS = [
   /chưa có trong casting-lock/,
   /^biên dịch hỏng/,
   /^không dựng được kế hoạch/,
-  /dàn cảnh ở stage và thay đổi bằng act/,
-  /dùng stage và act\/move\/exit/,
+  new RegExp(escapeRe(FORBIDDEN_FIELD_MARK)),   // actors/location/solo/leave in a staged beat or cut
   /^beat [\w-]+(?:\[\d+\])?\.(?:act|move|exit|on|at|with)\b/,
-  /thuộc cấp beat, thay cho cuts/,               // recipe/with written inside a cut
+  new RegExp(escapeRe(RECIPE_MISPLACED_MARK)),  // recipe/with written inside a cut
   /^beat [\w-]+: (?:recipe|with\.|dùng recipe|[a-z_]+ cần)/, // recipe expansion
   /(?:pose|face) "[^"]*" không có ở /,           // resource check: a name the character does not have
   /đạo cụ "[^"]*" chưa có trong casting-lock/,
@@ -33,13 +34,13 @@ const text = e => String(e?.message ?? e ?? '');
 /** A structure error: the direction did not become a valid, compilable plan (no rule was checked yet). */
 export const isStructureError = e => STRUCTURE_PATTERNS.some(re => re.test(text(e)));
 
-const DSL_ONLY = ['act', 'move', 'exit', 'on'];
+const DSL_ONLY = DSL_CUT_FIELDS; // fields only a staged cut has (on, act, move, exit, at)
 
 /** The act shape, with a cut built from the file's own aliases: the most common structure error in stage-DSL files. */
 function actShapeLines(direction) {
   const cast = Object.keys(direction?.stage?.blocking ?? {});
   const [a = '<alias A>', b = '<alias B>'] = cast;
-  const example = { _intent: 'Trung cảnh, ' + a + ' nói với ' + b, shot: 'medium', on: a, act: { [a]: { pose: '<pose của ' + a + '>', face: '<face của ' + a + '>', faceTo: b }, [b]: { faceTo: a } } };
+  const example = dslCutExample({ a, b });
   return [
     `- \`act\` = đối tượng {alias: giá trị}; giá trị là chuỗi "pose" / "pose / face", HOẶC đối tượng chỉ gồm ${ACT_FIELDS.join(', ')}. Hướng nhìn: \`faceTo: "<alias người khác trên sân khấu>"\` HOẶC \`look: "left"|"right"\`, không cả hai. Lời thoại thuộc \`speech\` của cut, không đặt trong act; tên pose/face lấy trong POSE_FACE_PALETTE.`,
     `- Một cut hợp lệ tối thiểu: ${JSON.stringify(example)}`,
@@ -228,12 +229,11 @@ const NOT_AUTHORED = new Set(['id', 'quote', 'frames']);
  * so the reminder cannot drift from what the compiler accepts. `recipe` is a beat-level alternative to `cuts`.
  */
 export function dslFieldLists(staged) {
-  const forbidden = new Set(staged ? DSL_FORBIDDEN_FIELDS : []);
-  const beat = staged
-    ? ['_intent', ...DSL_BEAT_FIELDS, ...BEAT_KEYS.filter(k => !NOT_AUTHORED.has(k) && !forbidden.has(k) && !DSL_BEAT_FIELDS.includes(k))]
-    : ['ref', '_intent', ...BEAT_KEYS.filter(k => !NOT_AUTHORED.has(k))];
-  const cut = ['_intent', ...(staged ? DSL_CUT_FIELDS : []), ...CUT_KEYS.filter(k => !forbidden.has(k))];
-  return { beat: [...new Set(beat)], recipe: [...RECIPE_KEYS], cut: [...new Set(cut)], actor: staged ? [] : [...ACTOR_KEYS], act: staged ? [...ACT_FIELDS] : [] };
+  // staged: the spec's own lists (the same the output schema is built from)
+  if (staged) return { beat: [...DSL_BEAT_KEYS], recipe: [...RECIPE_KEYS], cut: [...DSL_CUT_KEYS], actor: [], act: [...ACT_FIELDS] };
+  const beat = ['ref', '_intent', ...BEAT_KEYS.filter(k => !NOT_AUTHORED.has(k))];
+  const cut = ['_intent', ...CUT_KEYS];
+  return { beat: [...new Set(beat)], recipe: [...RECIPE_KEYS], cut: [...new Set(cut)], actor: [...ACTOR_KEYS], act: [] };
 }
 
 /** The DSL reminder for a repair round with structure errors, or null when every error is a rule check. */
@@ -245,17 +245,17 @@ export function dslStructureHint(guardErrors, currentDirection) {
   const lines = [
     `DSL_STRUCTURE (${structural.length} lỗi cấu trúc: cảnh CHƯA biên dịch được nên các luật khác như C12, C2 chưa được kiểm; sửa hết các lỗi này trước, mỗi lỗi một patch, đừng đổi chỗ đang đúng):`,
     staged
-      ? '- File dùng KIỂU SÂN KHẤU: `stage: {location, blocking: {alias: "left"}}`, mỗi beat có `cuts: [...]` HOẶC một recipe; mỗi cut chọn `shot` + `on`, đổi diễn viên bằng `act: {alias: {' + ACT_FIELDS.join(', ') + '}}`, `move: {alias: "right"}`, `exit: {alias: "left"}`. KHÔNG dùng ' + DSL_FORBIDDEN_FIELDS.map(k => '`' + k + '`').join('/') + ' trong beat hay cut.\n' + actShapeLines(currentDirection)
+      ? '- File dùng KIỂU SÂN KHẤU: `stage: {location, blocking: {alias: "left"}}`, mỗi beat có `cuts: [...]` HOẶC một recipe; mỗi cut chọn `shot` + `on`, đổi diễn viên bằng `act: {alias: {' + ACT_FIELDS.join(', ') + '}}`, `move: {alias: "right"}`, `exit: {alias: "left"}`. KHÔNG dùng ' + DSL_FORBIDDEN_FIELDS.map(k => '`' + k + '` (thay bằng ' + DSL_FORBIDDEN_INSTEAD[k] + ')').join(', ') + ' trong beat hay cut.\n' + actShapeLines(currentDirection)
       : '- File dùng KIỂU actors[]: mỗi beat (hoặc từng phần tử `cuts[]`) có `actors: [{who, at, pose, face, faceTo, motion, …}]`. `act`/`move`/`exit`/`on` chỉ thuộc kiểu sân khấu (`stage.blocking`), ở đây phải viết thành trường của `actors[]` (vd `faceTo`, `pose`, `motion`).',
     `- Trường của beat: ${f.beat.join(', ')}.`,
-    `- Recipe (${f.recipe.join(', ')}) chỉ đặt ở CẤP BEAT, thay cho \`cuts\` của beat đó, KHÔNG BAO GIỜ trong một cut: {"ref":"b2","recipe":"<${RECIPE_NAMES.slice(0, 3).join('|')}|…>","with":{…},"_intent":"…"}. recipe và cuts thay thế nhau, không để cả hai: sang recipe thì {"ref":"b2","set":{"recipe":"…","with":{…}},"remove":["cuts"]} (giữ ref, _intent, speech); sang cuts tự viết (vd chia đoạn dài) thì {"ref":"b2","set":{"cuts":[…]},"remove":["recipe","with"]} (bỏ cả poses/ratios/set nếu có).`,
-    `- Cấp của trường: cờ cấp cảnh (${SCENE_ONLY_FIELDS.join(', ')}) chỉ ở gốc direction, sửa bằng "sceneSet", không bao giờ trong beat hay cut. Lỗi có "cutIndex" là cut có thật trong JSON (kể cả 0): patch kèm đúng cutIndex đó; lỗi không có cutIndex (kể cả cut do recipe tự sinh) thì patch beat bằng "ref", không tự thêm cutIndex.`,
+    `- Recipe (${f.recipe.join(', ')}) chỉ ở CẤP BEAT (${RECIPE_LEVEL_RULE}): ${JSON.stringify(recipeBeatExample('b2', `<${RECIPE_NAMES.slice(0, 3).join('|')}|…>`, { '<vai>': '<alias>' }))}. recipe và cuts thay thế nhau, không để cả hai: sang recipe thì {"ref":"b2","set":{"recipe":"…","with":{…}},"remove":["cuts"]} (giữ ref, _intent, speech); sang cuts tự viết (vd chia đoạn dài) thì {"ref":"b2","set":{"cuts":[…]},"remove":["recipe","with"]} (bỏ cả poses/ratios/set nếu có).`,
+    `- Cấp của trường: cờ cấp cảnh (${(staged ? DSL_SCENE_FIELDS.filter(k => !['version', 'scene', 'planId', '_understanding', 'beats'].includes(k)) : SCENE_ONLY_FIELDS).join(', ')}) chỉ ở gốc direction, sửa bằng "sceneSet", không bao giờ trong beat hay cut. Lỗi có "cutIndex" là cut có thật trong JSON (kể cả 0): patch kèm đúng cutIndex đó; lỗi không có cutIndex (kể cả cut do recipe tự sinh) thì patch beat bằng "ref", không tự thêm cutIndex.`,
     `- Trường của cut: ${f.cut.join(', ')}.`,
     ...(staged ? [] : [`- Trường của actor: ${f.actor.join(', ')}.`]),
     `- Giá trị: shot = ${Object.keys(DEFAULT_STAGE.shots).join('/')}${staged ? '/two-shot' : ''}; look = left/right (nhìn một người thì dùng faceTo: "<alias>"); motion = ${MOTION_PRESETS.join('/')}.`,
     '- Mã lỗi: UNKNOWN_FIELD → bỏ trường đó bằng "remove":["<trường>"] hoặc đổi theo fix; INVALID_VALUE → chọn đúng một giá trị trong danh sách; `ref` đi kèm lỗi "Kế hoạch cảnh" là beat cần patch.',
     '- Beat bị thiếu hoặc sai thứ tự không vá được bằng patches: gửi `sceneSet.beats` là CẢ mảng beats đầy đủ, đúng thứ tự truyện.',
-    '- Tài nguyên không có (pose/face/đạo cụ/bối cảnh): chỉ dùng tên trong danh sách "có:" của lỗi hoặc POSE_FACE_PALETTE, không tự đặt tên. Cách vá: `actors` sửa bằng set CẢ mảng actors; đạo cụ của cut bằng set cả mảng `props` (hoặc "remove":["props"]); đạo cụ sân khấu bỏ bằng {"sceneSet":{"stage":{"props":{"<alias>":null}}}} (null là xóa); `act` của cut bằng set cả `act`.',
+    `- Tài nguyên không có (pose/face/đạo cụ/bối cảnh): chỉ dùng tên trong danh sách "có:" của lỗi hoặc POSE_FACE_PALETTE, không tự đặt tên. Cách vá: ${staged ? '`act` của cut bằng set cả `act`' : '`actors` sửa bằng set CẢ mảng actors'}; đạo cụ của cut bằng set cả mảng \`props\` (hoặc "remove":["props"]); đạo cụ sân khấu bỏ bằng {"sceneSet":{"stage":{"props":{"<alias>":null}}}} (null là xóa).`,
   ];
   const misplaced = unknownFields(structural).filter(f => DSL_ONLY.includes(f));
   if (misplaced.length && !staged) lines.push(`- ${[...new Set(misplaced)].map(f => `"${f}"`).join(', ')} báo "trường lạ" vì file không khai \`stage.blocking\`; đừng đổi thành "action" (trường đó không dàn diễn viên).`);

@@ -224,7 +224,8 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
     assert.equal(finalRun.scenes.S02.status, 'detached');
     assert.ok(s1Briefs.some(b => b.round === 2 && /## 0\. Phản hồi từ Reviewer Độc lập/.test(b.briefMarkdown)), 'round 2 brief receives Vision QA defects');
     assert.ok(s1Briefs.every(b => b.outputSchema?.properties?.scene?.enum?.[0] === 'S01'), 'every director call carries the per-scene output schema');
-    assert.deepEqual(s1Briefs[0].outputSchema.properties.cast.items.enum, Object.keys(readJson(paths.castingLock).cast));
+    // the stage DSL schema names the cast where the director places it: stage.blocking, one key per casting alias
+    assert.deepEqual(Object.keys(s1Briefs[0].outputSchema.properties.stage.properties.blocking.properties), Object.keys(readJson(paths.castingLock).cast));
     assert.ok(existsSync(runStatePath(paths)), 'agent-run.json persisted');
     assert.deepEqual([finalRun.continuity?.errors, finalRun.continuity?.warnings], [0, 0], 'continuity checked during scene guard');
     assert.ok(events0().some(e => e.type === 'continuity'));

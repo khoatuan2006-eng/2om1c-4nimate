@@ -18,7 +18,13 @@ test('compactSchema: level 3 keeps only core keys, open objects, no bounds; the 
   assert.equal(JSON.stringify(full), before, 'pure');
   const beat = l3.properties.beats.items;
   assert.ok(keysOf(beat).every(k => CORE_KEYS.includes(k) || beat.required?.includes(k)));
-  assert.ok(keysOf(beat).includes('actors') && keysOf(beat).includes('cuts'));
+  // the DSL schema (default): a beat is cuts OR a recipe, and level 3 keeps both ways; actors[] is not in it
+  assert.ok(keysOf(beat).includes('cuts') && keysOf(beat).includes('recipe'));
+  assert.equal(keysOf(beat).includes('actors'), false);
+  assert.ok(keysOf(beat.properties.cuts.items).includes('act'));
+  // the older actors[] form keeps its own core keys at level 3
+  const legacyBeat = compactSchema(directorOutputSchema({ sceneId: 'S01', storyBeats, castingLock, form: 'legacy' }), 3).properties.beats.items;
+  assert.ok(keysOf(legacyBeat).includes('actors') && keysOf(legacyBeat).includes('cuts'));
   assert.equal(keysOf(beat).includes('lightning'), false, 'rare effect fields dropped from the provider copy');
   const text = JSON.stringify(l3);
   assert.equal(/additionalProperties|minItems|maxItems|minLength|anyOf/.test(text), false);

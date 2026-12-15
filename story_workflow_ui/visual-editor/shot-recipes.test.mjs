@@ -91,7 +91,8 @@ test('errors are reported, not guessed', () => {
 test('recipe menu and output schema expose recipes compactly (token saving)', () => {
   const menu = renderRecipeMenu();
   for (const n of RECIPE_NAMES) assert.ok(menu.includes(n));
-  const schema = directorOutputSchema({ sceneId: 'S01', storyBeats, castingLock });
+  // dir() is the older actors[] scene form (location + cast at the root): its own schema form
+  const schema = directorOutputSchema({ sceneId: 'S01', storyBeats, castingLock, form: 'legacy' });
   const authored = dir([
     { ref: 'b1', recipe: 'establishing', _intent: 'mở quán rượu' },
     { ref: 'b2', recipe: 'table_dialogue', with: { speaker: 'naruto', listener: 'tsunade', emotion: 'tense', table: 'counter' } },
@@ -99,6 +100,9 @@ test('recipe menu and output schema expose recipes compactly (token saving)', ()
   ]);
   authored.cast = ['naruto', 'tsunade'];
   assert.deepEqual(validateAgainstSchema(authored, schema), []);
+  // the same recipe beats in a staged (DSL) scene pass the default schema, the one the model gets
+  const staged = { version: 1, scene: 'S01', stage: { location: 'tavern', blocking: { naruto: 'left', tsunade: 'right' } }, beats: authored.beats };
+  assert.deepEqual(validateAgainstSchema(staged, directorOutputSchema({ sceneId: 'S01', storyBeats, castingLock })), []);
   const expanded = expandRecipes(authored, { castingLock, storyBeats }).direction;
   const ratio = JSON.stringify(authored).length / JSON.stringify(expanded).length;
   assert.ok(ratio < 0.5, `authored recipe JSON is under half the expanded size (${ratio.toFixed(2)})`);

@@ -5,15 +5,21 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fail, fetchWithRetry, PipelineError } from '../pipeline/common.mjs';
+import { isDslStage } from '../pipeline/direction-dsl.mjs';
 import { compactStoryboard } from '../pipeline/storyboard.mjs';
 import { dslStructureHint, structureErrorsForPrompt } from './dsl-repair-hint.mjs';
 import { checkDirectionPatches, isLengthStop, parseDirectorJson, patchCheckSummary, withJsonReask } from './director-response.mjs';
-import { compactSchema, directorPatchSchema, geminiSchemaConfig, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema, SCHEMA_LEVELS } from './output-schemas.mjs';
+import { compactSchema, directorPatchSchema, geminiSchemaConfig, schemaForm, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema, SCHEMA_LEVELS } from './output-schemas.mjs';
 
-/** Pick the response schema for a director call: full-scene schema, or its PATCH variant on repair rounds. */
+/** Pick the response schema for a director call: full-scene schema, or its PATCH variant on repair rounds.
+ *  A repair of an older actors[] file against the stage DSL's schema (the one the brief builds) gets no schema (plain
+ *  JSON mode): the DSL patch schema would forbid the very `actors` fields such a file is written in. */
 export function directorSchemaFor(input, isRepair) {
   if (!input?.outputSchema) return null;
-  return isRepair ? (input.patchSchema ?? directorPatchSchema(input.outputSchema)) : input.outputSchema;
+  if (!isRepair) return input.outputSchema;
+  if (input.patchSchema) return input.patchSchema;
+  if (input.currentDirection && !isDslStage(input.currentDirection) && schemaForm(input.outputSchema) === 'dsl') return null;
+  return directorPatchSchema(input.outputSchema);
 }
 
 /** Send with a response schema while the provider accepts it. If the API rejects the schema itself (HTTP 400,
@@ -41,7 +47,7 @@ export const DIRECTOR_SYSTEM_PROMPT = [
   'Bạn là Đạo diễn hình ảnh Studio 3022. Chỉ trả về DUY NHẤT một JSON object hợp lệ.',
   'Quy tắc bất biến:',
   '- Giữ nguyên version, scene, planId, beats[].ref; không tự gõ quote/frames/id trong beat; không dùng repeat/repeats/loop.',
-  '- Mọi cut bắt buộc có _intent >= 8 ký tự riêng biệt; giữ persistStage:true, flatCamera:true, lockedStage:true.',
+  '- Mọi cut bắt buộc có _intent >= 8 ký tự riêng biệt; dàn cảnh một lần ở stage, mỗi cut chỉ khai on và thay đổi act/move/exit.',
   '- Nếu nhận chế độ PATCH, chỉ trả JSON tối giản {"sceneSet"?:{...},"patches":[{"ref":"b1","cutIndex":0,"set":{...},"remove"?:[...]}]} thay vì viết lại toàn bộ file.',
 ].join('\n');
 
@@ -156,28 +162,50 @@ export function buildDirectorPrompt({ briefMarkdown, currentDirection, guardErro
   return parts.join('\n');
 }
 
-/** Where every cast member stands, beat by beat and cut by cut (path → at), in the guard's own path notation.
- *  Repairs of axis/jump errors need the whole track: patching one beat in isolation moves the jump to its neighbour. */
+/** Where every cast member stands, beat by beat and cut by cut, in the guard's own path notation.
+ *  Repairs of axis/jump errors need the whole track: patching one beat in isolation moves the jump to its neighbour.
+ *  A staged direction: stage.blocking, then each move/exit/at of a cut. An actors[] file: every actors[].at. */
 export function actorPositionTrack(direction) {
   const track = {};
-  const visit = (node, path) => {
-    for (const a of node?.actors ?? []) if (a?.who) (track[a.who] ??= []).push(`${path}=${a.at === undefined ? '(giữ)' : typeof a.at === 'string' ? a.at : Math.round(a.at)}`);
-  };
-  for (const beat of direction?.beats ?? []) {
-    visit(beat, beat.ref);
-    (beat.cuts ?? []).forEach((cut, i) => visit(cut, `${beat.ref}[${i}]`));
+  const push = (who, step) => (track[who] ??= []).push(step);
+  if (isDslStage(direction)) {
+    const slot = v => (v && typeof v === 'object' ? v.at ?? v.to : v);
+    for (const [who, v] of Object.entries(direction?.stage?.blocking ?? {})) push(who, `stage=${slot(v)}`);
+    for (const beat of direction?.beats ?? []) (Array.isArray(beat?.cuts) ? beat.cuts : []).forEach((cut, i) => {
+      const path = `${beat.ref}[${i}]`;
+      for (const [who, v] of Object.entries(cut?.move ?? {})) push(who, `${path}=move ${slot(v)}`);
+      for (const [who, x] of Object.entries(cut?.at ?? {})) push(who, `${path}=${typeof x === 'number' ? Math.round(x) : x}`);
+      for (const [who, v] of Object.entries(cut?.exit ?? {})) push(who, `${path}=exit ${slot(v)}`);
+    });
+  } else {
+    const visit = (node, path) => {
+      for (const a of node?.actors ?? []) if (a?.who) push(a.who, `${path}=${a.at === undefined ? '(giữ)' : typeof a.at === 'string' ? a.at : Math.round(a.at)}`);
+    };
+    for (const beat of direction?.beats ?? []) {
+      visit(beat, beat.ref);
+      (beat.cuts ?? []).forEach((cut, i) => visit(cut, `${beat.ref}[${i}]`));
+    }
   }
   return Object.fromEntries(Object.entries(track).map(([who, steps]) => [who, steps.join(' → ')]));
 }
 
-export const REPAIR_RULES = [
+const REPAIR_COMMON = [
   'Luật PATCH:',
   '- Trả ÍT NHẤT một patch cho mỗi lỗi trong GUARD_ERRORS; patches rỗng bị coi là thất bại.',
   '- Không làm hỏng chỗ đang đúng: chỉ set các trường cần đổi, giữ nguyên phần còn lại.',
+];
+const REPAIR_TAIL = '- Lỗi Studio "pose … không có trong …": thay bằng một pose có thật trong danh sách "Có:" đi kèm lỗi.';
+/** Repair rules for a staged (DSL) direction: the form the brief and the schema teach. */
+export const REPAIR_RULES = [...REPAIR_COMMON,
+  '- Lỗi "nhảy vị trí"/trục: xem ACTOR_POSITIONS. Chỗ đứng khai MỘT lần ở sceneSet.stage.blocking; muốn đổi chỗ thì set `move` của đúng cut (kèm act.<alias>.motion đi/chạy nếu xa), rời cảnh thì set `exit`.',
+  '- Sửa diễn viên trong một cut thì set `act` của cut đó (set thay cả object act: giữ lại người không đổi). KHÔNG thêm `actors`/`location`/`solo`/`leave` vào cut hay beat.',
+  REPAIR_TAIL].join('\n');
+/** Repair rules for an older actors[] file (no stage DSL): patch it in its own form. */
+export const LEGACY_REPAIR_RULES = [...REPAIR_COMMON,
   '- Lỗi "nhảy vị trí"/trục: xem ACTOR_POSITIONS. Chọn MỘT vị trí cho nhân vật trong cả bối cảnh, rồi ở mọi beat/cut sau lần xuất hiện đầu đặt actors[].at = "keep" (hoặc đúng cùng giá trị đó). Muốn đổi chỗ thì phải kèm motion di chuyển (step-in, dash-*, run-*, slide-in-*).',
   '- Sửa actors trong một beat/cut thì gửi lại CẢ mảng actors của beat/cut đó (set thay cả mảng).',
-  '- Lỗi Studio "pose … không có trong …": thay bằng một pose có thật trong danh sách "Có:" đi kèm lỗi.',
-].join('\n');
+  REPAIR_TAIL].join('\n');
+export const repairRulesFor = direction => (isDslStage(direction) ? REPAIR_RULES : LEGACY_REPAIR_RULES);
 
 /** Pose/face names each cast member in the direction may use (the casting lock's curated palettes). */
 export function castPalettes(direction, castingLock) {
@@ -204,9 +232,9 @@ export const PROP_PATCH_HINT = 'PROP_SYNTAX (lỗi [A5] thiếu hiệu ứng chi
 export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], reviewDefects = [], palettes = null, storyQuotes = null, storyboard = null, defectImages = [] }) {
   const parts = [
     'CHẾ ĐỘ PATCH: chỉ sửa đúng phần lỗi bên dưới và trả JSON {"sceneSet"?:{...},"patches":[{"ref":"b1","cutIndex":0,"set":{...},"remove"?:[...]}]}.',
-    REPAIR_RULES,
+    repairRulesFor(currentDirection),
     'CURRENT_JSON:' + JSON.stringify(compactDirectionForPrompt(currentDirection)),
-    'ACTOR_POSITIONS (đường dẫn=at, theo thứ tự thời gian):' + JSON.stringify(actorPositionTrack(currentDirection)),
+    'ACTOR_POSITIONS (đường dẫn=vị trí, theo thứ tự thời gian):' + JSON.stringify(actorPositionTrack(currentDirection)),
   ];
   if (storyQuotes && Object.keys(storyQuotes).length) parts.push('STORY_BEATS (nguyên văn & quan hệ nhân quả giữa các beat liền kề — bám sát diễn biến, không làm trái câu sau):' + JSON.stringify(storyQuotes));
   const board = compactStoryboard(storyboard);
