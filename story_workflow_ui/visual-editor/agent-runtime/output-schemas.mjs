@@ -9,7 +9,7 @@
 // A schema is a decoding aid, not a replacement for validatePlanAll / Auto-Guard / visual QA: those still run.
 import { rules, terms } from '../ontology/index.mjs';
 import { RECIPE_NAMES, EMOTIONS, THROW_RESULTS } from '../pipeline/shot-recipes.mjs';
-import { ACT_FIELDS, DSL_BEAT_KEYS, DSL_CUT_KEYS, DSL_RECIPE_BEAT_KEYS, DSL_SCENE_FIELDS, MOVE_OBJECT_KEYS, BLOCKING_OBJECT_KEYS, STAGE_KEYS, L1_STAGE_KEYS, RELATIVE_GAPS, RELATIVE_SIDES } from '../pipeline/dsl-spec.mjs';
+import { ACT_FIELDS, DSL_BEAT_KEYS, DSL_CUT_KEYS, DSL_RECIPE_BEAT_KEYS, DSL_SCENE_FIELDS, MOVE_OBJECT_KEYS, BLOCKING_OBJECT_KEYS, STAGE_KEYS, L1_STAGE_KEYS, RELATIVE_GAPS, RELATIVE_SIDES, PROP_FLIGHT_KEYS, OTHERS_VALUES } from '../pipeline/dsl-spec.mjs';
 import { ANCHOR_POINTS } from '../pose-anchors.mjs';
 import { ATTACH_KEYS, ATTACH_PIVOTS, PROP_ANCHOR_POINTS } from '../scene-compiler/attachment.mjs';
 import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS, PROP_KEYS, SPEECH_KEYS } from '../scene-compiler/validate.mjs';
@@ -131,8 +131,10 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {}, fo
     flip: { type: 'boolean' }, look: side, framing: str(['full', 'bust', 'portrait']),
     faceSteps: { type: 'array', items: closed(['atRatio', 'face', 'pose', 'emote'], { atRatio: { type: 'number' }, face, pose }) },
   }, ['who']);
-  const prop = closed(PROP_KEYS, {
+  const prop = closed([...PROP_KEYS, ...PROP_FLIGHT_KEYS], {
     prop: str(props), at, depth: depthTerm, path: propPath,
+    // a prop fired from one actor at another: the engine computes the flight (throwProp)
+    from: str(aliases), toward: str(aliases), result: str(THROW_RESULTS), size: { type: 'number', minimum: 40, maximum: 600 },
     motion: { anyOf: [str(terms('propMotion')), OBJ] },
     attach: closed(ATTACH_KEYS, {
       who: str(aliases),
@@ -158,6 +160,7 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {}, fo
   const dslCutTyped = {
     ...visual,
     on: { anyOf: [target, { type: 'array', minItems: 1, items: target }] },
+    others: str(OTHERS_VALUES),
     act: aliasMap(aliases, {
       anyOf: [
         str(),

@@ -241,3 +241,100 @@ test('scene_cut_patch keeps a harmless patch, rolls back one that adds an error,
     await assert.rejects(sceneCutPatch({ ...args, cut: 'b1', patch: {} }), /<beat ref>\.<số thứ tự cut từ 1>/);
   } finally { f.close(); }
 });
+
+// D-run follow-up (EP09-S06): focus that takes bystanders out of frame, and a prop fired from one actor at another.
+import { compilePlan, resolvePlan } from './scene-plan.mjs';
+import { EVAL_CATALOG, EVAL_PREPARE_SELECTIONS } from './evals/golden-scenes.mjs';
+import { projectileFlight } from './pipeline/rule-guards.mjs';
+import { lockedHeight } from './pipeline/shot-recipes.mjs';
+
+const lock3 = { ...castingLock, cast: { ...castingLock.cast, ally: { ...castingLock.cast.ally, asset: 'eval/villager', facePalette: { 惊讶: 'ngạc nhiên' } } }, props: { fireball: { asset: 'eval/amulet', assetName: 'Cầu lửa' } } };
+// every story beat must be directed: a missing b2 gets a plain wide cut
+const withB2 = d => d.beats.some(b => b.ref === 'b2') ? d : { ...d, beats: [...d.beats, { ref: 'b2', cuts: [{ _intent: 'Giữ toàn cảnh sau đó', shot: 'wide', camera: 'drift' }] }] };
+const composeS = direction => composePlan({ direction: withB2({ version: 1, scene: 'S01', ...direction }), storyBeats, castingLock: lock3, timingLock, paths: { timingLock: 't.json' }, config: {} });
+const compileS = async plan => {
+  const p = { ...plan, timing: { mode: 'draft', fps: 30 }, beats: plan.beats.map(b => ({ ...b, frames: 90 })) };
+  const resolved = resolvePlan(p, EVAL_CATALOG);
+  return compilePlan(p, resolved, await EVAL_PREPARE_SELECTIONS(resolved.requests), { timingMode: 'draft', includeStageIR: true });
+};
+
+test('focus_on: others "out" keeps only the actors in on for that cut; the next cut brings everyone back in place', async () => {
+  const composed = composeS({
+    stage: { location: 'street', blocking: { hero: 'center-left', rival: 'center', ally: 'right' } },
+    beats: [
+      { ref: 'b1', cuts: [
+        { _intent: 'Hai người kết ấn, Kisame không lọt khung', ratio: 0.5, shot: 'medium', on: ['hero', 'rival'], others: 'out' },
+        { _intent: 'Toàn cảnh ba người đối đầu', ratio: 0.5, shot: 'wide' },
+      ] },
+      { ref: 'b2', cuts: [{ _intent: 'Giữ toàn cảnh', shot: 'wide', camera: 'drift' }] },
+    ],
+  });
+  assert.deepEqual(composed.errors, []);
+  const [solo, back] = composed.plan.beats[0].cuts;
+  assert.deepEqual(solo.actors.map(a => a.who).sort(), ['hero', 'rival']);
+  assert.equal(solo.solo, true);
+  assert.deepEqual(back.actors.map(a => a.who).sort(), ['ally', 'hero', 'rival']);
+  const out = await compileS(composed.plan);
+  const [c0, c1] = out.stageIR.cuts;
+  assert.deepEqual(c0.actors.map(a => a.who).sort(), ['hero', 'rival'], 'the bystander is not drawn');
+  const allyBack = c1.actors.find(a => a.who === 'ally');
+  assert.equal(allyBack.pieces[0].x !== undefined, true);
+
+  const bad = composeS({ stage: { location: 'street', blocking: { hero: 'left' } }, beats: [{ ref: 'b1', cuts: [{ _intent: 'thiếu on cho others', others: 'out' }] }] });
+  assert.match(bad.errors.join('\n'), /others: "out" cần on/);
+});
+
+test('emit for props: a prop with from/toward flies from the thrower\'s chest toward the target, not along the ground', () => {
+  const composed = composeS({
+    stage: { location: 'street', blocking: { hero: 'left', rival: 'right' } },
+    beats: [{ ref: 'b1', cuts: [{ _intent: 'Minh phun cầu lửa về phía Phong', shot: 'wide', props: [{ prop: 'fireball', from: 'hero', toward: 'rival' }] }] }],
+  });
+  assert.deepEqual(composed.errors, []);
+  const prop = composed.plan.beats[0].cuts[0].props.find(p => p.id === 'fireball-fly');
+  assert.ok(prop, JSON.stringify(composed.plan.beats[0].cuts[0].props));
+  const fl = projectileFlight(prop);
+  assert.ok(fl, 'a real flight the C13/C14 guards can read');
+  assert.equal(fl.dir, 1, 'toward the target on the right');
+  assert.ok(prop.at > slots.left && prop.at < slots.right);
+  assert.ok(prop.y <= DEFAULT_STAGE.groundY - 0.5 * lockedHeight('near'), `starts at chest height, not on the ground (y=${prop.y})`);
+  assert.ok(prop.motion.toX <= slots.right, 'lands on the target');
+
+  // mirrored: the target on the left
+  const left = composeS({ stage: { location: 'street', blocking: { hero: 'right', rival: 'left' } }, beats: [{ ref: 'b1', cuts: [{ _intent: 'Phun lửa sang trái', props: [{ prop: 'fireball', from: 'hero', toward: 'rival' }] }] }] });
+  assert.equal(projectileFlight(left.plan.beats[0].cuts[0].props.find(p => p.id === 'fireball-fly')).dir, -1);
+
+  const errorsOf = p => composeS({ stage: { location: 'street', blocking: { hero: 'left', rival: 'right' } }, beats: [{ ref: 'b1', cuts: [{ _intent: 'vật bay sai', props: [p] }] }] }).errors.join('\n');
+  assert.match(errorsOf({ prop: 'fireball', from: 'hero', toward: 'rival', at: 400 }), /bỏ at/);
+  assert.match(errorsOf({ prop: 'fireball', from: 'hero' }), /toward: cần alias/);
+  assert.match(errorsOf({ prop: 'fireball', from: 'hero', toward: 'hero' }), /trùng người phát/);
+  assert.match(errorsOf({ prop: 'fireball', from: 'hero', toward: 'rival', result: 'boom' }), /result: chỉ nhận/);
+  // too close to throw: the recipe's own refusal, in the same words
+  assert.match(composeS({ stage: { location: 'street', blocking: { hero: 'center', rival: { near: 'hero', gap: 'touch' } } }, beats: [{ ref: 'b1', cuts: [{ _intent: 'đứng sát nhau', props: [{ prop: 'fireball', from: 'hero', toward: 'rival' }] }] }] }).errors.join('\n'), /quá gần để ném/);
+});
+
+import { auditToolUsage } from './evals/tool-usage.mjs';
+import { directorToolExamples } from './pipeline/dsl-spec.mjs';
+
+test('tool-usage audit counts relation tools and hand-typed coordinates; brief §2h examples compile as written', () => {
+  const d = {
+    stage: { location: 'street', blocking: { hero: 'left', rival: { near: 'hero', gap: 'far' } } },
+    beats: [{ ref: 'b1', cuts: [
+      { on: ['hero'], others: 'out', move: { hero: { to: { near: 'rival', gap: 'touch' } } } },
+      { on: 'rival', props: [{ prop: 'fireball', from: 'hero', toward: 'rival' }, { prop: 'fireball', id: 'f2', at: 800, motion: 'throw-right' }] },
+    ] }],
+  };
+  const r = auditToolUsage(d);
+  assert.deepEqual(r.counts.used, { place_relative: 1, move_to: 1, prop_flight: 1, emit_effect: 0, focus_on: 1, focus_out: 1 });
+  assert.deepEqual(r.unused, ['emit_effect']);
+  assert.deepEqual(r.raw.propThrowByHand, ['b1.2.f2']);
+  // every JSON example in the brief section is a valid fragment for this scene's aliases
+  const lines = directorToolExamples({ a: 'hero', b: 'rival', prop: 'fireball' });
+  assert.match(lines.join('\n'), /## 2h\./);
+  const json = lines.flatMap(l => [...l.matchAll(/`(\{.*?\})`/g)].map(m => JSON.parse(m[1])));
+  const blocking = json.find(x => x.blocking).blocking, move = json.find(x => x.move).move, props = json.find(x => x.props).props;
+  const composed = composeS({ stage: { location: 'street', blocking: { hero: 'far-left', ...blocking } }, beats: [{ ref: 'b1', cuts: [
+    { _intent: 'ví dụ trong brief: đặt cạnh và ném', props },
+    { _intent: 'ví dụ trong brief: lao tới, chỉ giữ người chính', move, ...json.find(x => x.others) },
+  ] }] });
+  assert.deepEqual(composed.errors, []);
+});

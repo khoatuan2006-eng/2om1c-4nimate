@@ -1,14 +1,14 @@
 import { extractQuotedDialogueSegments } from '../fx-presets.mjs';
 import { loadSemanticRegistry, locationStageFor, propMetaFor } from '../semantic-catalog.mjs';
 import { DEFAULT_STAGE, MOTION_PRESETS, PROP_MOTION_PRESETS, Z } from '../scene-compiler/constants.mjs';
-import { nearestStageX, resolveBlocking, walkableRanges } from '../scene-compiler/placement.mjs';
+import { depthBand, nearestStageX, resolveBlocking, walkableRanges } from '../scene-compiler/placement.mjs';
 import { leavesStage, motionChainSpans, motionEndX, walkExitX } from '../scene-compiler/motions.mjs';
 import { ATTACH_KEYS, ATTACH_OFFSET_MAX, ATTACH_PIVOTS, PROP_ANCHOR_POINTS } from '../scene-compiler/attachment.mjs';
 import { ANCHOR_POINTS } from '../pose-anchors.mjs';
-import { expandRecipes, RECIPE_KEYS, SHOT_RECIPES } from './shot-recipes.mjs';
+import { expandRecipes, lockedHeight, RECIPE_KEYS, SHOT_RECIPES, THROW_RESULTS, throwProp } from './shot-recipes.mjs';
 
 import {
-  ACT_FIELDS, BLOCKING_OBJECT_KEYS, RELATIVE_GAPS, RELATIVE_KEYS, RELATIVE_SIDES, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, L1_STAGE_KEYS, MOVE_OBJECT_KEYS, STAGE_KEYS,
+  ACT_FIELDS, BLOCKING_OBJECT_KEYS, OTHERS_VALUES, RELATIVE_GAPS, RELATIVE_KEYS, RELATIVE_SIDES, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, L1_STAGE_KEYS, MOVE_OBJECT_KEYS, STAGE_KEYS,
   STAGE_PROP_LIST_SLOTS,
   forbiddenFieldMessage, misplacedRecipeMessage, normalizeDslEnums,
 } from './dsl-spec.mjs';
@@ -294,6 +294,32 @@ export function relativeX({ anchorX, side = 'auto', gap = 'talk', preferred, oth
     if (nearestStageX(spot(chosen), ranges) !== spot(chosen) && nearestStageX(spot(second === chosen ? first : second), ranges) === spot(second === chosen ? first : second)) chosen = chosen === first ? second : first;
   }
   return { x: nearestStageX(spot(chosen), ranges), side: chosen };
+}
+
+/**
+ * A prop fired by one actor at another ({prop, from, toward, result?, size?}) becomes the same flight the
+ * projectile_throw recipe builds: it leaves in front of the thrower at chest height and lands on (or past) the target,
+ * arcing over anyone on the same plane in between. Returns the plan prop, or null after pushing the error.
+ */
+function lowerPropFlight(p, where, actors, errors) {
+  const shape = [];
+  for (const k of ['at', 'y', 'motion', 'path', 'attach']) if (p[k] !== undefined) shape.push(`${where}.${k}: vật bay có from thì bỏ ${k} (engine tự tính đường bay)`);
+  if (!actors.has(p.from)) shape.push(`${where}.from: "${p.from}" không có trên sân khấu (có: ${[...actors.keys()].join(', ')})`);
+  if (!actors.has(p.toward)) shape.push(`${where}.toward: cần alias người bị nhắm đang trên sân khấu (có: ${[...actors.keys()].filter(a => a !== p.from).join(', ')})`);
+  else if (p.toward === p.from) shape.push(`${where}.toward: trùng người phát`);
+  if (p.result !== undefined && !THROW_RESULTS.includes(p.result)) shape.push(`${where}.result: chỉ nhận ${THROW_RESULTS.join('/')}`);
+  if (p.size !== undefined && (!Number.isFinite(p.size) || p.size < 40 || p.size > 600)) shape.push(`${where}.size: cần số trong [40, 600]`);
+  if (shape.length) { errors.push(...shape); return null; }
+  const band = a => a.stageDepth !== undefined ? depthBand(a.stageDepth) : (a.depth ?? 'near');
+  const a = actors.get(p.from), t = actors.get(p.toward);
+  const between = [...actors].filter(([w, o]) => w !== p.from && w !== p.toward && band(o) === band(a)).map(([who, o]) => ({ who, x: o.x, h: lockedHeight(band(o)) }));
+  const { from: _f, toward: _t, result, size, ...rest } = p;
+  const thrown = throwProp({ prop: p.prop, id: p.id, from: { x: a.x, h: lockedHeight(band(a)) }, to: { x: t.x, h: lockedHeight(band(t)), who: p.toward }, result, size: size ?? 240, between });
+  if (thrown.error) {
+    errors.push(`${where}: ${p.from} → ${p.toward} ${thrown.error}${thrown.over?.length ? ` (${thrown.over.join(', ')} chắn đường)` : ''} — dùng move để giãn khoảng cách hoặc đổi result`);
+    return null;
+  }
+  return { ...thrown.prop, ...rest, id: p.id ?? thrown.prop.id };
 }
 
 function initialStage(stage, casting, registry, errors) {
@@ -659,7 +685,12 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
     for (const [i, cut] of cuts.entries()) {
       const label = `beat ${beat.ref}[${i}]`;
       if (!isRecord(cut)) { errors.push(`${label}: cut không hợp lệ`); continue; }
-      const { on, act, move, exit, at, actors: recipeActors, solo, location, leave, ...visual } = cut;
+      const { on, act, move, exit, at, others, actors: recipeActors, solo, location, leave, ...visual } = cut;
+      if (Array.isArray(visual.props) && visual.props.some(p => isRecord(p) && p.from !== undefined)) {
+        visual.props = visual.props.map((p, pi) => isRecord(p) && p.from !== undefined ? lowerPropFlight(p, `${label}.props[${pi}]`, actors, errors) : p).filter(Boolean);
+      }
+      if (others !== undefined && !OTHERS_VALUES.includes(others)) errors.push(`${label}.others: chỉ nhận ${OTHERS_VALUES.join('/')}`);
+      if (others === 'out' && on === undefined) errors.push(`${label}.others: "out" cần on để biết ai ở lại trong khung`);
       const fromRecipe = Boolean(authoredRecipe);
       const misplacedRecipe = RECIPE_KEYS.filter(k => k in visual);
       if (misplacedRecipe.length) {
@@ -816,6 +847,12 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
         }
         placed.add(who);
         next.actors.push(Object.fromEntries(Object.entries(actor).filter(([, value]) => value !== undefined)));
+      }
+      // focus_on: everyone outside `on` is out of this frame and keeps their place for the next cut
+      if (others === 'out' && next.focus !== undefined) {
+        const keep = new Set([].concat(next.focus));
+        next.actors = next.actors.filter(a => keep.has(a.who));
+        next.solo = true;
       }
       for (const [who, x] of endMarks) actors.get(who).x = x;
       for (const [who, d] of endDepths) actors.get(who).stageDepth = d;

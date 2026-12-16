@@ -19,7 +19,7 @@ import { directionSha } from '../agent-runtime/events.mjs';
 import { expandRecipes, RECIPE_KEYS, renderRecipeMenu } from './shot-recipes.mjs';
 import { checkDirectionResources } from './resource-check.mjs';
 import { expandStagedDirection, isDslStage, validateStageFlags } from './direction-dsl.mjs';
-import { dslFieldLines, dslSampleDirection, misplacedRecipeMessage } from './dsl-spec.mjs';
+import { directorToolExamples, dslFieldLines, dslSampleDirection, misplacedRecipeMessage } from './dsl-spec.mjs';
 import { dialogueChecks } from './dialogue-checks.mjs';
 import { resolveWordAnchors, wordTimingsPath } from './word-timing.mjs';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -833,6 +833,7 @@ export function renderBrief({ sceneId, episode, series, storyBeats, castingLock,
     '  2. **Đạo cụ PNG nền trong suốt** (dây chuyền, ví cóc, bát xúc xắc…).\n' +
     '  3. **Nền bối cảnh tĩnh 1920×1080 KHÔNG có người**.\n' +
     '  **TUYỆT ĐỐI CẤM nhờ AI vẽ tranh hành động 16:9 có nhân vật hay tự bịa pose hành động từ đầu** (tránh cảm giác phim AI); nếu thiếu tài nguyên tĩnh hợp lệ thì **DỪNG trước khi `--apply`**, xuất Phiếu yêu cầu cho GPT tạo trước và cập nhật `casting-lock.json`.');
+  L.push(...directorToolExamples({ a: shownCast[0], b: shownCast[1] ?? shownCast[0], prop: sceneProps[0]?.[0] }));
   const charRulesAll = Object.entries(seriesBible?.characterRules ?? {});
   const matchedCharRules = charRulesAll.filter(([k]) => shownCast.some(a => a.toLowerCase().includes(k.toLowerCase())));
   const shownCharRules = matchedCharRules.length ? matchedCharRules : charRulesAll;

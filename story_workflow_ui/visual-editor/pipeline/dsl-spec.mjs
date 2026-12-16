@@ -21,7 +21,9 @@ export const ACT_FIELDS = Object.freeze(['pose', 'face', 'look', 'faceTo', 'emot
 /** Act fields that hold for that cut only; the rest (pose, face, look, faceTo, depth, stageDepth) carry to later cuts. */
 export const ACT_TRANSIENT_FIELDS = Object.freeze(['emote', 'motion', 'path']);
 /** Cut fields only the stage DSL has (the rest of a staged cut is the plan's own cut fields, minus DSL_FORBIDDEN_FIELDS). */
-export const DSL_CUT_FIELDS = Object.freeze(['on', 'act', 'move', 'exit', 'at']);
+export const DSL_CUT_FIELDS = Object.freeze(['on', 'act', 'move', 'exit', 'at', 'others']);
+/** `others: "out"` takes everyone not named in `on` out of this cut's frame (they keep their stage place). */
+export const OTHERS_VALUES = Object.freeze(['keep', 'out']);
 /** Plan fields a staged beat or cut must not carry: the cast is set in stage and changed with act/move/exit. */
 export const DSL_FORBIDDEN_FIELDS = Object.freeze(['actors', 'location', 'solo', 'leave']);
 /** What to write instead of each forbidden field (said once, used by the guide, the repair hint and the compiler errors). */
@@ -53,6 +55,9 @@ export const MOVE_OBJECT_KEYS = Object.freeze(['to', 'toDepth', 'frames']);
 export const RELATIVE_GAPS = Object.freeze({ touch: 200, talk: 320, far: 640 });
 export const RELATIVE_SIDES = Object.freeze(['left', 'right', 'auto']);
 export const RELATIVE_KEYS = Object.freeze(['near', 'side', 'gap']);
+/** A flying prop fired by an actor at another: `{prop, from, toward, result?, size?}`. The engine computes start (in
+ *  front of the thrower at chest height), direction, end and the arc over anyone in between (throwProp). */
+export const PROP_FLIGHT_KEYS = Object.freeze(['from', 'toward', 'result', 'size']);
 /** Notes for the author: kept in the file, dropped before compiling. */
 export const AUTHOR_NOTE_FIELDS = Object.freeze(['_intent', '_quote', '_durationSec', '_speechNote']);
 /** Beat fields taken from story-beats and the timing lock, never written by the director. */
@@ -154,6 +159,23 @@ export function dslSampleDirection({ sceneId = '<sceneId>', planId, title, locat
     stage: { location, blocking },
     beats,
   };
+}
+
+/**
+ * Director Tools as ready-to-copy JSON for THIS scene's real aliases (brief §2h). The static guide only lists the
+ * fields; a model copies a worked line, so every tool gets one, written with names it can use as they are.
+ */
+export function directorToolExamples({ a = 'a', b = 'b', prop = '<đạo cụ chiêu>' } = {}) {
+  const j = v => '`' + JSON.stringify(v) + '`';
+  return [
+    '', '## 2h. Công cụ đạo diễn: viết QUAN HỆ, engine tự tính tọa độ', '',
+    'Ưu tiên các dòng dưới thay cho số `at`/`y`/`toX` tự gõ. Chép đúng dạng, đổi alias khi cần.', '',
+    `- Đứng cạnh người khác: ${j({ blocking: { [b]: { near: a, gap: 'talk' } } })} — gap ${Object.keys(RELATIVE_GAPS).join('/')} (touch = chạm, túm, trao đồ; talk = đối thoại; far = cách xa). Hai người tự quay mặt vào nhau.`,
+    `- Lao/đi tới một người: ${j({ move: { [a]: { to: { near: b, gap: 'touch' } } } })} — đi tới phía mình đang đến, cut sau tự nhìn ${b}.`,
+    `- Chiêu/vật bay từ người này tới người kia: ${j({ props: [{ prop, from: a, toward: b }] })} — rời tay ở ngang ngực ${a}, vòng qua người đứng giữa, trúng ${b}; thêm \`result\` ${'hit|miss|dodge|blocked'}, \`size\`. KHÔNG kèm at/y/motion.`,
+    `- Chỉ giữ người cần thấy trong khung: ${j({ on: [a], others: 'out' })} — người khác ra khỏi khung ở cut này, vẫn giữ chỗ cho cut sau.`,
+    `- Hiệu ứng kho phát từ tay: ${j({ fx: [{ effect: '<hiệu ứng kho>', from: { who: a, point: 'hand' }, toward: b }] })}.`,
+  ];
 }
 
 /** The short form of DSL_FORBIDDEN_INSTEAD, for the guide line. */
