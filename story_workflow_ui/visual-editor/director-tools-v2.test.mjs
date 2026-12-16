@@ -327,6 +327,16 @@ test('D2: flight fields without from get one clear DSL error, not UNKNOWN_FIELD 
   assert.match(cutProp, /"ember" là vật trong props của cut/);
   assert.deepEqual(run({ on: ['hero', 'rival'] }).errors, [], 'two actors stay valid');
   assert.deepEqual(run({ on: 'fireball' }).errors, [], 'one stage prop stays valid');
+
+  // blocked / too-close flights: the error carries a copyable fix; others:"out" clears bystanders off the flight path
+  const three = { location: 'street', blocking: { hero: 'left', ally: 'center', rival: 'right' } };
+  const fly = cut => composeS({ stage: three, beats: [{ ref: 'b1', cuts: [{ _intent: 'ném qua đầu đồng đội', props: [{ prop: 'fireball', from: 'hero', toward: 'rival', size: 400 }], ...cut }] }] });
+  const blocked = fly({}).errors.join('\n');
+  assert.match(blocked, /ally chắn đường/);
+  assert.match(blocked, /đừng gõ tọa độ tay; sửa bằng thêm vào cut này \{"on":\["hero","rival"\],"others":"out"\}/);
+  assert.deepEqual(fly({ on: ['hero', 'rival'], others: 'out' }).errors, [], 'the suggested fix compiles');
+  const close = composeS({ stage: { location: 'street', blocking: { hero: 'center', rival: { near: 'hero', gap: 'touch' } } }, beats: [{ ref: 'b1', cuts: [{ _intent: 'sát nhau', props: [{ prop: 'fireball', from: 'hero', toward: 'rival' }] }] }] }).errors.join('\n');
+  assert.match(close, /\{"move":\{"hero":\{"to":\{"near":"rival","gap":"far"\}\}\}\}/);
 });
 
 import { auditToolUsage } from './evals/tool-usage.mjs';

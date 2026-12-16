@@ -301,7 +301,7 @@ export function relativeX({ anchorX, side = 'auto', gap = 'talk', preferred, oth
  * projectile_throw recipe builds: it leaves in front of the thrower at chest height and lands on (or past) the target,
  * arcing over anyone on the same plane in between. Returns the plan prop, or null after pushing the error.
  */
-function lowerPropFlight(p, where, actors, errors) {
+function lowerPropFlight(p, where, actors, errors, inFrame = null) {
   const shape = [];
   for (const k of ['at', 'y', 'motion', 'path', 'attach']) if (p[k] !== undefined) shape.push(`${where}.${k}: vật bay có from thì bỏ ${k} (engine tự tính đường bay)`);
   if (!actors.has(p.from)) shape.push(`${where}.from: "${p.from}" không có trên sân khấu (có: ${[...actors.keys()].join(', ')})`);
@@ -312,11 +312,18 @@ function lowerPropFlight(p, where, actors, errors) {
   if (shape.length) { errors.push(...shape); return null; }
   const band = a => a.stageDepth !== undefined ? depthBand(a.stageDepth) : (a.depth ?? 'near');
   const a = actors.get(p.from), t = actors.get(p.toward);
-  const between = [...actors].filter(([w, o]) => w !== p.from && w !== p.toward && band(o) === band(a)).map(([who, o]) => ({ who, x: o.x, h: lockedHeight(band(o)) }));
+  // others:"out" leaves bystanders outside this frame, so they cannot block the flight
+  const between = [...actors].filter(([w, o]) => w !== p.from && w !== p.toward && band(o) === band(a) && (!inFrame || inFrame.has(w))).map(([who, o]) => ({ who, x: o.x, h: lockedHeight(band(o)) }));
   const { from: _f, toward: _t, result, size, ...rest } = p;
   const thrown = throwProp({ prop: p.prop, id: p.id, from: { x: a.x, h: lockedHeight(band(a)) }, to: { x: t.x, h: lockedHeight(band(t)), who: p.toward }, result, size: size ?? 240, between });
   if (thrown.error) {
-    errors.push(`${where}: ${p.from} → ${p.toward} ${thrown.error}${thrown.over?.length ? ` (${thrown.over.join(', ')} chắn đường)` : ''} — dùng move để giãn khoảng cách hoặc đổi result`);
+    const j = v => JSON.stringify(v);
+    const fix = !thrown.over?.length && /cao quá khung/.test(thrown.error)
+      ? `cho vật nhỏ lại: ${j({ size: Math.max(40, Math.round((size ?? 240) / 2)) })}`
+      : thrown.over?.length
+      ? `thêm vào cut này ${j({ on: [p.from, p.toward], others: 'out' })} để ${thrown.over.join(', ')} ra khỏi khung, hoặc ở cut trước ${j({ move: { [thrown.over[0]]: { to: { near: p.toward, gap: 'far' } } } })}`
+      : `ở cut trước (hoặc stage.blocking nếu là cut đầu) cho người ném lùi ra: ${j({ move: { [p.from]: { to: { near: p.toward, gap: 'far' } } } })}`;
+    errors.push(`${where}: ${p.from} → ${p.toward} ${thrown.error}${thrown.over?.length ? ` (${thrown.over.join(', ')} chắn đường)` : ''} — giữ from/toward, đừng gõ tọa độ tay; sửa bằng ${fix}`);
     return null;
   }
   return { ...thrown.prop, ...rest, id: p.id ?? thrown.prop.id };
@@ -692,7 +699,7 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
         return loose.length ? Object.fromEntries(Object.entries(p).filter(([k]) => !loose.includes(k))) : p;
       });
       if (Array.isArray(visual.props) && visual.props.some(p => isRecord(p) && p.from !== undefined)) {
-        visual.props = visual.props.map((p, pi) => isRecord(p) && p.from !== undefined ? lowerPropFlight(p, `${label}.props[${pi}]`, actors, errors) : p).filter(Boolean);
+        visual.props = visual.props.map((p, pi) => isRecord(p) && p.from !== undefined ? lowerPropFlight(p, `${label}.props[${pi}]`, actors, errors, others === 'out' && on !== undefined ? new Set([on].flat()) : null) : p).filter(Boolean);
       }
       if (others !== undefined && !OTHERS_VALUES.includes(others)) errors.push(`${label}.others: chỉ nhận ${OTHERS_VALUES.join('/')}`);
       if (others === 'out' && on === undefined) errors.push(`${label}.others: "out" cần on để biết ai ở lại trong khung`);
