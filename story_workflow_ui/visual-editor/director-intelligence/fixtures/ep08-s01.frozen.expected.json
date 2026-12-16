@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "about": "Trạng thái mong đợi ở tầng direction của plan đã duyệt (evals/labeled/naruto-hac-hoa__ep08__S01.json → plan), do Cloud đọc từng cut bằng tay. Cùng người đã gán intents, nên đây là đo độ khớp với cách đọc tay, không phải nhãn độc lập.",
+  "direction": {
+    "b1.towel": "BLOCKED", "b1.cape": "MISSING", "b1.anger": "COVERED",
+    "b2.ask": "COVERED", "b2.step": "MISSING", "b2.grab": "MISSING", "b2.answer": "COVERED",
+    "b3.ask": "COVERED", "b3.stare": "MISSING",
+    "b4.excuse": "COVERED", "b4.unzip": "BLOCKED",
+    "b5.order": "COVERED", "b5.release": "MISSING", "b5.back": "MISSING", "b5.sit": "BLOCKED",
+    "b6.refuse": "COVERED", "b6.rebel": "COVERED",
+    "b8.promise": "COVERED", "b8.leave": "NOT_APPLICABLE",
+    "b1.see": "MISSING", "b7.look": "MISSING", "b2.proud": "COVERED", "b7.relief": "COVERED"
+  },
+  "readingNotes": {
+    "b1.cape": "không có đạo cụ rainCape trong plan, không có lúc cởi",
+    "b2.step": "tsunade giữ 'keep' ở right suốt b2, không di chuyển",
+    "b2.grab": "pose 举起拳头 (giơ nắm đấm) và đứng xa naruto, không phải túm",
+    "b3.stare": "không có faceTo/look nào của tsunade về naruto",
+    "b5.release": "chưa từng túm nên không có lúc buông",
+    "b5.back": "không di chuyển"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "sceneId": "S01",
+  "episode": "ep08",
+  "source": "labeled",
+  "labeler": "Cloud (đọc lời kể, chưa qua người duyệt)",
+  "storyFrom": "../../evals/labeled/naruto-hac-hoa__ep08__S01.json",
+  "beats": [
+    { "beatId": "b1", "intents": [
+      { "id": "b1.towel", "actor": "tavernKeeper", "action": "give", "target": "narutoCoat", "object": "khăn khô", "importance": "required", "mode": "actual", "evidenceQuote": "Ông chủ quán rượu chu đáo mang khăn khô tới" },
+      { "id": "b1.wipe", "actor": "narutoCoat", "action": "use", "object": "khăn khô", "importance": "optional", "mode": "actual", "evidenceQuote": "hai người liền lau khô nước mưa trên người" },
+      { "id": "b1.cape", "actor": "narutoCoat", "action": "remove_garment", "object": "áo tơi", "garmentProp": "rainCape", "importance": "required", "mode": "actual", "evidenceQuote": "Naruto buộc phải cởi chiếc áo tơi ra" },
+      { "id": "b1.see", "actor": "tsunade", "action": "look_at", "target": "narutoCoat", "importance": "optional", "mode": "actual", "evidenceQuote": "Khi nhìn thấy chiếc áo khoác dài màu đen của Naruto" },
+      { "id": "b1.anger", "actor": "tsunade", "action": "expression", "emotion": "anger", "importance": "required", "mode": "actual", "after": "b1.cape", "evidenceQuote": "sắc mặt Tsunade lập tức lộ vẻ giận dữ" }
+    ] },
+    { "beatId": "b2", "intents": [
+      { "id": "b2.ask", "actor": "tsunade", "action": "speak", "importance": "required", "mode": "actual", "evidenceQuote": "Naruto, bộ quần áo này của nhóc lấy từ đâu ra?" },
+      { "id": "b2.step", "actor": "tsunade", "action": "approach", "target": "narutoCoat", "importance": "required", "mode": "actual", "evidenceQuote": "Tsunade bước tới sát trước mặt Naruto" },
+      { "id": "b2.grab", "actor": "tsunade", "action": "grab", "target": "narutoCoat", "targetPart": "collar", "requiresContact": true, "importance": "required", "mode": "actual", "after": "b2.step", "evidenceQuote": "trực tiếp túm chặt lấy cổ áo cậu" },
+      { "id": "b2.answer", "actor": "narutoCoat", "action": "speak", "importance": "required", "mode": "actual", "evidenceQuote": "Cháu tự đặt may đấy! Thế nào? Có phải rất ngầu không?" },
+      { "id": "b2.proud", "actor": "narutoCoat", "action": "expression", "emotion": "joy", "importance": "optional", "mode": "actual", "evidenceQuote": "Có phải rất ngầu không?" }
+    ] },
+    { "beatId": "b3", "intents": [
+      { "id": "b3.dodge", "actor": "narutoCoat", "action": "reaction", "emotion": "worry", "importance": "optional", "mode": "actual", "evidenceQuote": "Naruto không trả lời thẳng vào vấn đề" },
+      { "id": "b3.ask", "actor": "tsunade", "action": "speak", "importance": "required", "mode": "actual", "evidenceQuote": "Tại sao nhóc lại chọn kiểu quần áo này?" },
+      { "id": "b3.stare", "actor": "tsunade", "action": "look_at", "target": "narutoCoat", "importance": "required", "mode": "actual", "evidenceQuote": "Tsunade nhìn chằm chằm vào Naruto" }
+    ] },
+    { "beatId": "b4", "intents": [
+      { "id": "b4.excuse", "actor": "narutoCoat", "action": "speak", "importance": "required", "mode": "actual", "evidenceQuote": "quần áo trên người cháu đều rách nát cả rồi!" },
+      { "id": "b4.unzip", "actor": "narutoCoat", "action": "unzip", "object": "khóa áo khoác dài", "importance": "required", "mode": "actual", "evidenceQuote": "Naruto kéo khóa chiếc áo khoác dài xuống" }
+    ] },
+    { "beatId": "b5", "intents": [
+      { "id": "b5.order", "actor": "tsunade", "action": "speak", "importance": "required", "mode": "actual", "evidenceQuote": "Mau cởi ra ngay!" },
+      { "id": "b5.soften", "actor": "tsunade", "action": "expression", "emotion": "relief", "importance": "optional", "mode": "actual", "evidenceQuote": "sự cảnh giác trong lòng Tsunade đã dịu đi rất nhiều" },
+      { "id": "b5.release", "actor": "tsunade", "action": "release", "target": "narutoCoat", "importance": "required", "mode": "actual", "evidenceQuote": "bà buông tay đang túm cổ áo cậu ra" },
+      { "id": "b5.back", "actor": "tsunade", "action": "retreat", "target": "narutoCoat", "importance": "required", "mode": "actual", "after": "b5.release", "evidenceQuote": "quay trở lại bàn" },
+      { "id": "b5.sit", "actor": "tsunade", "action": "sit", "importance": "required", "mode": "actual", "after": "b5.back", "evidenceQuote": "ngồi xuống" }
+    ] },
+    { "beatId": "b6", "intents": [
+      { "id": "b6.refuse", "actor": "narutoCoat", "action": "speak", "importance": "required", "mode": "actual", "evidenceQuote": "Cháu không cởi đấy" },
+      { "id": "b6.rebel", "actor": "narutoCoat", "action": "expression", "emotion": "defiant", "importance": "required", "mode": "actual", "evidenceQuote": "Naruto giả vờ làm bộ dạng một thiếu niên đang tuổi nổi loạn" }
+    ] },
+    { "beatId": "b7", "intents": [
+      { "id": "b7.look", "actor": "tsunade", "action": "look_at", "target": "narutoCoat", "importance": "optional", "mode": "actual", "evidenceQuote": "lại nhìn biểu cảm trên mặt Naruto" },
+      { "id": "b7.relief", "actor": "tsunade", "action": "expression", "emotion": "relief", "importance": "optional", "mode": "actual", "evidenceQuote": "chút đề phòng cuối cùng trong lòng Tsunade cũng tan biến sạch" }
+    ] },
+    { "beatId": "b8", "intents": [
+      { "id": "b8.promise", "actor": "tsunade", "action": "speak", "importance": "required", "mode": "actual", "evidenceQuote": "Ăn cơm xong, ta sẽ dẫn nhóc đi mua quần áo mới" },
+      { "id": "b8.leave", "actor": "tsunade", "action": "exit", "importance": "required", "mode": "future", "evidenceQuote": "ta sẽ dẫn nhóc đi mua quần áo mới" },
+      { "id": "b8.firm", "actor": "tsunade", "action": "expression", "emotion": "calm", "importance": "optional", "mode": "actual", "evidenceQuote": "Giọng điệu của Tsunade mang theo vẻ không cho phép cự tuyệt" }
+    ] }
+  ]
+}

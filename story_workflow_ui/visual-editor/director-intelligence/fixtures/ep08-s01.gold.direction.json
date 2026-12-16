@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "scene": "S01",
+  "stage": {
+    "location": "tanzakuTavern",
+    "blocking": { "tavernKeeper": "far-left", "narutoCoat": "center-left", "tsunade": "right" },
+    "props": { "rainCape": { "attach": { "who": "narutoCoat", "point": "chest" } } }
+  },
+  "beats": [
+    { "ref": "b1", "cuts": [
+      { "shot": "wide", "on": ["tavernKeeper", "narutoCoat", "tsunade"], "move": { "tavernKeeper": "left" }, "act": { "tavernKeeper": { "pose": "介绍", "face": "无表情", "faceTo": "narutoCoat" }, "tsunade": { "pose": "站立", "face": "认真" } } },
+      { "shot": "medium", "on": "narutoCoat", "props": [{ "id": "rainCape", "prop": "rainCape", "at": 560 }], "act": { "narutoCoat": { "pose": "站立", "face": "认真" } } },
+      { "shot": "close", "on": "tsunade", "act": { "tsunade": { "pose": "双手抱胸", "face": "生气", "faceTo": "narutoCoat", "emote": "anger" } } }
+    ] },
+    { "ref": "b2", "cuts": [
+      { "shot": "medium", "on": "tsunade", "speech": { "who": "tsunade", "text": "Naruto, bộ quần áo này của nhóc lấy từ đâu ra?" }, "move": { "tsunade": "center" }, "act": { "tsunade": { "pose": "站立", "face": "大喊", "faceTo": "narutoCoat" } } },
+      { "shot": "medium", "on": ["tsunade", "narutoCoat"], "act": { "tsunade": { "pose": "手指向前", "face": "怒视", "faceTo": "narutoCoat" } } },
+      { "shot": "close", "on": "narutoCoat", "speech": { "who": "narutoCoat", "text": "Cháu tự đặt may đấy! Thế nào? Có phải rất ngầu không?" }, "act": { "narutoCoat": { "pose": "摸头", "face": "龇牙笑", "faceTo": "tsunade" } } }
+    ] },
+    { "ref": "b3", "cuts": [
+      { "shot": "close", "on": "narutoCoat", "act": { "narutoCoat": { "face": "为难" } } },
+      { "shot": "close", "on": "tsunade", "speech": { "who": "tsunade", "fromQuote": true }, "act": { "tsunade": { "face": "严肃", "faceTo": "narutoCoat" } } }
+    ] },
+    { "ref": "b4", "cuts": [
+      { "shot": "medium", "on": "narutoCoat", "speech": { "who": "narutoCoat", "fromQuote": true }, "act": { "narutoCoat": { "pose": "站立", "face": "为难" } } },
+      { "shot": "close", "on": "narutoCoat", "act": { "narutoCoat": { "pose": "双手摊开", "face": "麻木" } } }
+    ] },
+    { "ref": "b5", "cuts": [
+      { "shot": "medium", "on": ["tsunade", "narutoCoat"], "speech": { "who": "tsunade", "fromQuote": true }, "act": { "tsunade": { "pose": "手指向前", "face": "生气", "faceTo": "narutoCoat" } } },
+      { "shot": "medium", "on": "tsunade", "move": { "tsunade": "right" }, "act": { "tsunade": { "pose": "双手抱胸", "face": "叹气" } } }
+    ] },
+    { "ref": "b6", "cuts": [
+      { "shot": "medium", "on": "narutoCoat", "speech": { "who": "narutoCoat", "fromQuote": true }, "act": { "narutoCoat": { "pose": "双手叉腰", "face": "怒视", "faceTo": "tsunade" } } }
+    ] },
+    { "ref": "b7", "cuts": [
+      { "shot": "close", "on": "tsunade", "act": { "tsunade": { "face": "微笑", "faceTo": "narutoCoat" } } }
+    ] },
+    { "ref": "b8", "cuts": [
+      { "shot": "medium", "on": "tsunade", "speech": { "who": "tsunade", "fromQuote": true }, "act": { "tsunade": { "pose": "右手介绍", "face": "严肃", "faceTo": "narutoCoat" } } }
+    ] }
+  ]
+}
