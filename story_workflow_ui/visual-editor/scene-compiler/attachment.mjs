@@ -50,7 +50,7 @@ export function holderOf(c, p, propHolders) {
   return c.cutActorLayers.find(a => a.who === p.attach.who && !a.isOtsShoulder);
 }
 
-function actorAnchor(ctx, cutLabel, holder, piece, point, warnedAnchors) {
+export function actorAnchor(ctx, cutLabel, holder, piece, point, warnedAnchors) {
   const { asset, pose } = piece.use;
   const pt = resolveAnchor({
     asset, pose, x: holder.x, placeX: piece.x ?? holder.placeX, y: holder.y, h: holder.h, flipX: holder.flipX,

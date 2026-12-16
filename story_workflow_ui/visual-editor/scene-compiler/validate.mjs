@@ -1,4 +1,5 @@
 // Declarative scene-plan schema validation.
+import { ANCHOR_POINTS } from '../pose-anchors.mjs';
 import { TIMING_MODES, MAX_PAUSE_FRAMES } from '../timing-resolver.mjs';
 import { SWARM_AIMED, SWARM_MODES } from '../bug-swarm.mjs';
 import {
@@ -316,8 +317,21 @@ function validateActorsAndFx(container, plan, where, cutFrames) {
     } else fail(where + ': panel không hợp lệ');
   }
   for (const fx of container.fx ?? []) {
-    keys(fx, ['effect', 'at', 'frames', 'placement', 'layer'], 'fx');
+    keys(fx, ['effect', 'at', 'frames', 'placement', 'layer', 'from', 'toward'], 'fx');
     if (!fx.effect) fail(where + ': fx thiếu effect');
+    // Director Tools v2 (emit_effect): the effect starts at an actor's anchor point and points toward a target
+    if (fx.from !== undefined) {
+      if (!fx.from || typeof fx.from !== 'object' || Array.isArray(fx.from)) fail(where + ': fx.from cần {who, point?}');
+      keys(fx.from, ['who', 'point'], where + '.fx.from');
+      if (!(fx.from.who in plan.cast)) fail(where + ': fx.from.who "' + fx.from.who + '" không có trong cast');
+      if (fx.from.point !== undefined && !ANCHOR_POINTS.includes(fx.from.point)) fail(where + ': fx.from.point phải thuộc ' + ANCHOR_POINTS.join('/'));
+      if (fx.placement?.x !== undefined || fx.placement?.y !== undefined) fail(where + ': fx có from thì bỏ placement.x/y (vị trí lấy từ điểm neo)');
+    }
+    if (fx.toward !== undefined) {
+      if (fx.from === undefined) fail(where + ': fx.toward cần fx.from');
+      if (!(fx.toward in plan.cast)) fail(where + ': fx.toward "' + fx.toward + '" không có trong cast');
+      if (fx.toward === fx.from?.who) fail(where + ': fx.toward trùng người phát');
+    }
     if (fx.layer !== undefined && !['behind', 'front'].includes(fx.layer)) fail(where + ': fx.layer behind/front');
   }
 }

@@ -6,7 +6,7 @@
 // A schema is a decoding aid, not a replacement for validatePlanAll / Auto-Guard / visual QA: those still run.
 import { rules, terms } from '../ontology/index.mjs';
 import { RECIPE_NAMES, EMOTIONS, THROW_RESULTS } from '../pipeline/shot-recipes.mjs';
-import { ACT_FIELDS } from '../pipeline/direction-dsl.mjs';
+import { ACT_FIELDS, RELATIVE_GAPS, RELATIVE_SIDES } from '../pipeline/direction-dsl.mjs';
 import { ANCHOR_POINTS } from '../pose-anchors.mjs';
 import { ATTACH_KEYS, ATTACH_PIVOTS, PROP_ANCHOR_POINTS } from '../scene-compiler/attachment.mjs';
 import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS, PROP_KEYS, SPEECH_KEYS } from '../scene-compiler/validate.mjs';
@@ -42,9 +42,14 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) 
   const slot = str(terms('slot')), side = str(['left', 'right']), depthTerm = str(terms('depth'));
   const aliasMap = (keys, item) => keys.length ? closed(keys, Object.fromEntries(keys.map(k => [k, item]))) : OBJ;
   const blockingMark = str([...terms('slot'), ...props.flatMap(p => [`under:${p}`, `behind:${p}`])]);
+  // Director Tools v2: a relation to another actor; the engine computes x (place_relative / move_to)
+  const relation = (extra = {}) => closed(['near', 'side', 'gap', ...Object.keys(extra)], {
+    near: str(aliases), side: str(RELATIVE_SIDES), gap: str(Object.keys(RELATIVE_GAPS)), ...extra,
+  }, ['near']);
   const blockingEntry = {
     anyOf: [
       blockingMark,
+      relation({ depth: depthTerm, stageDepth: { type: 'number', minimum: 0, maximum: 1 } }),
       closed(['at', 'depth', 'stageDepth'], {
         at: blockingMark,
         depth: depthTerm,
@@ -159,7 +164,7 @@ export function directorOutputSchema({ sceneId, storyBeats, castingLock = {} }) 
       anyOf: [
         slot,
         closed(['to', 'toDepth', 'frames'], {
-          to: slot,
+          to: { anyOf: [slot, relation()] },
           toDepth: { type: 'number', minimum: 0, maximum: 1 },
           frames: { type: 'integer', minimum: 1 },
         }),
