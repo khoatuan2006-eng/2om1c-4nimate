@@ -27,7 +27,7 @@ import { directorOutputSchema } from '../agent-runtime/output-schemas.mjs';
 import { buildEpisodeWorldStates, renderWorldStateBriefSection, validateWorldTransition } from '../world-state.mjs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { draftReview } from './draft-review.mjs';
+import { draftReview, reapplySeparation, separateOverlaps } from './draft-review.mjs';
 import { StudioClient, episodePaths, fail, loadEpisodeConfig, loadSeriesBible, readJson, rel, runCli, stableStringify, writeBytes, writeJson, writeText } from './common.mjs';
 import { requireApprovedBeats, extractDialogue } from './stage1-beats.mjs';
 import { countMentions } from './stage2-casting.mjs';
@@ -649,6 +649,22 @@ export function splitBriefSections(markdown) {
 // §2g (World State) is never dropped: like beats and defects it is a hard constraint, not a suggestion
 export const BRIEF_TRIM_ORDER = Object.freeze(['2f', '2d', '2e', '2b']);
 
+/** Two actors on top of each other: the engine knows both boxes, so it moves one and recompiles the draft. Kept only
+ *  when the blocking draft errors drop; the move is reported as a warning (never silent) and the plan file rewritten. */
+async function separateIfOverlapping(client, r, compiled, review, { log, paths }) {
+  if (!review?.errors.length) return review;
+  const sep = separateOverlaps({ stageIR: compiled.stageIR, document: compiled.document, plan: r.plan, review });
+  if (!sep.moves.length) return review;
+  const again = await client.json('/api/scene-plans/preview', { method: 'POST', body: { plan: sep.plan, probe: true, stageIR: true } });
+  const review2 = again.stageIR ? draftReview({ stageIR: again.stageIR, document: again.document, plan: sep.plan }) : null;
+  if (!review2 || review2.errors.length >= review.errors.length) return review;
+  r.plan = sep.plan;
+  writeJson(join(paths.scenesDir, '_composed', `${r.scene}.plan.json`), r.plan);
+  r.warnings.push(...sep.moves.map(m => m.message));
+  for (const m of sep.moves) log(`  ↔ ${m.message}`);
+  return { ...review2, separated: sep.moves };
+}
+
 /** Fit a brief under maxTokens: shorten RAG bullets, then drop low-priority sections; returns per-section stats. */
 export function budgetBrief(markdown, { maxTokens = 10000 } = {}) {
   let sections = splitBriefSections(markdown);
@@ -1160,6 +1176,7 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
         // Draft review: measure the compiled draft on every camera key. A blocking defect stops apply/capture here, so a
         // round that would fail costs no capture and no reviewer call. It never approves: frames still get reviewed.
         r.draftReview = draftReview({ stageIR: compiled.stageIR, document: compiled.document, plan: r.plan });
+        r.draftReview = await separateIfOverlapping(client, r, compiled, r.draftReview, { log, paths });
         writeJson(join(paths.scenesDir, '_composed', `${r.scene}.draft-review.json`), r.draftReview);
         r.errors.push(...r.draftReview.errors);
         r.warnings.push(...r.draftReview.warnings);
@@ -1196,6 +1213,17 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
       if (applyMode) {
         const projectId = flags.project ?? ctx.config.projectId;
         if (!projectId) fail('Thiếu --project=<id> (hoặc projectId trong pipeline.json)');
+        // apply recomposes the plan from the direction: re-apply the engine's overlap separation recorded by the draft
+        // review of this same direction (no extra compile); a move whose actor stands elsewhere now is dropped
+        const sepFile = join(paths.scenesDir, '_composed', `${r.scene}.draft-review.json`);
+        const recorded = readJson(sepFile, null)?.separated ?? [];
+        if (recorded.length) {
+          const again = reapplySeparation(r.plan, recorded);
+          if (again.applied.length) {
+            r.plan = again.plan;
+            for (const m of again.applied) log(`  ↔ ${m.message}`);
+          }
+        }
         let result;
         try {
           result = await client.json('/api/scene-plans/apply', { method: 'POST', body: { projectId, plan: r.plan, ...(flags['force-resync'] ? { forceResync: true } : {}) } });

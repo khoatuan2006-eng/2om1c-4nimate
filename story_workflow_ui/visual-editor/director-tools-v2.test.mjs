@@ -365,3 +365,42 @@ test('tool-usage audit counts relation tools and hand-typed coordinates; brief �
   ] }] });
   assert.deepEqual(composed.errors, []);
 });
+
+// D3 regressions: the last blocker was a draft-frame C6, measured on the compiled draft.
+import { draftReview, reapplySeparation, separateOverlaps } from './pipeline/draft-review.mjs';
+
+test('D3: two actors standing on top of each other are separated by the engine; the recompiled draft has no C6 block', async () => {
+  const composed = composeS({ stage: { location: 'street', blocking: { hero: 'center', rival: { at: 'center', depth: 'far' } } }, beats: [{ ref: 'b1', cuts: [{ _intent: 'đứng đè', shot: 'wide', on: ['hero', 'rival'] }] }] });
+  assert.deepEqual(composed.errors, []);
+  // the DSL keeps marks 175px apart; D3's overlap came from a near body in front of a far one, so put them closer by hand
+  composed.plan.beats[0].cuts[0].actors.find(a => a.who === 'rival').at = 1010;
+  const first = await compileS(composed.plan);
+  const review = draftReview({ stageIR: first.stageIR, document: first.document, plan: composed.plan });
+  const block = review.findings.find(f => f.code === 'FACE_OCCLUDED' && f.severity === 'error');
+  assert.ok(block, 'the overlap is a C6 block on the draft');
+  assert.ok(block.occluder && block.who, 'the finding names both actors');
+
+  const { plan, moves } = separateOverlaps({ stageIR: first.stageIR, document: first.document, plan: composed.plan, review });
+  assert.equal(moves.length, 1);
+  assert.match(moves[0].message, /engine tự dời ".+" từ x=\d+ sang x=\d+/);
+  assert.notDeepEqual(plan, composed.plan, 'a new plan, the input is untouched');
+  const second = await compileS(plan);
+  const after = draftReview({ stageIR: second.stageIR, document: second.document, plan });
+  assert.equal(after.findings.filter(f => f.code === 'FACE_OCCLUDED' && f.severity === 'error').length, 0);
+  assert.deepEqual(after.findings.filter(f => f.code === 'ACTOR_OUT_OF_FRAME'), [], 'nobody pushed off the frame');
+  // apply recomposes from the direction: the recorded move is re-applied to the same plan, dropped if the actor moved
+  assert.deepEqual(reapplySeparation(composed.plan, moves).plan, plan);
+  const changed = structuredClone(composed.plan);
+  changed.beats[0].cuts[0].actors.find(a => a.who === moves[0].who).at = 400;
+  assert.equal(reapplySeparation(changed, moves).applied.length, 0);
+});
+
+test('D3: a projectile crossing the target\'s face is the hit, not a C6 occlusion', async () => {
+  const composed = composeS({ stage: { location: 'street', blocking: { hero: 'left', rival: 'right' } }, beats: [{ ref: 'b1', cuts: [{ _intent: 'phun lửa', shot: 'wide', props: [{ prop: 'fireball', from: 'hero', toward: 'rival', size: 500, z: 150 }] }] }] });
+  assert.deepEqual(composed.errors, []);
+  const out = await compileS(composed.plan);
+  const review = draftReview({ stageIR: out.stageIR, document: out.document, plan: composed.plan });
+  assert.deepEqual(review.findings.filter(f => f.code === 'FACE_OCCLUDED'), []);
+  // spent after its flight: the next cut does not carry the fireball back to the thrower's chest and throw it again
+  assert.deepEqual(out.stageIR.cuts.find(c => c.beatId === 'b2').props.map(p => p.id), []);
+});

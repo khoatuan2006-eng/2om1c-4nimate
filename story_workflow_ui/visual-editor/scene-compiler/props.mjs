@@ -8,6 +8,8 @@ import { propsOverFeet, propOverFeetMessage } from './placement.mjs';
 import { attachPoint, attachmentGrade, emitAttachedLayers, holderOf } from './attachment.mjs';
 import { fail } from './context.mjs';
 
+const THROWN_MOTION = /^(throw-|arc$)/;
+
 /** Explicit props of the cut, then props carried on the persistent stage. */
 function effectivePropsOf(ctx, b, c) {
   const { resolved, persistStage, stage: state } = ctx, { bi } = b, { cut, ci, locked, cutAngle } = c;
@@ -129,7 +131,10 @@ export function stageProps(ctx, b, c) {
       effects.push({ id: `${plan.id}-${beat.id}-c${ci}-prop${pi}-trail`, kind: 'trail', layerId: layer, color: tSpec.color ?? 'white', copies: tSpec.copies ?? 3, step: tSpec.step ?? 1, from, to, z: Math.max(Z.PROP_TRAIL_MIN, propZ + Z.TRAIL_OFFSET) });
     }
     if (!carried && p.exit === 'fade-out' && cut.frames >= 12) commands.push({ op: 'fade', layerId: pieces?.at(-1).layer ?? layer, from: to - 10, to, opacity: [1, 0] });
-    if (!carried) {
+    // a thrown prop is spent when its flight ends: carrying it would replay the throw in every later cut
+    const thrown = THROWN_MOTION.test((typeof p.motion === 'string' ? p.motion : p.motion?.type) ?? '');
+    if (!carried && thrown) state.stageProps.delete(pKey);
+    if (!carried && !thrown) {
       const end = p.path?.at(-1);
       state.stageProps.set(pKey, { p: end ? { ...p, at: end.x, y: end.y } : p, use });
       lines.push('prop: ' + use.name);
