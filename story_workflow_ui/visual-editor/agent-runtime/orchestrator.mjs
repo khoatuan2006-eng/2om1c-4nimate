@@ -481,7 +481,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
         // (applied to Studio 3022 inside the guard loop above)
 
         // Stage 5 Tier-2 capture + review-packet (serialized 1 slot at a time to avoid 429 busy)
-        await withWatchdog(captureQueue.run(() => stage5.main({ flags: makeFlags({ project: projectId, scene: sceneId, 'no-shim': true, 'every-cut': true }) }, { client, log })), stepTimeoutMs, `capture ${sceneId}`);
+        await withWatchdog(captureQueue.run(() => stage5.main({ flags: makeFlags({ project: projectId, scene: sceneId, 'every-cut': true }) }, { client, log })), stepTimeoutMs, `capture ${sceneId}`);
         checkpoint('captured', { directionSha: directionSha(readJson(dirFile, null)) });
         const packet = readJson(join(paths.scenesDir, `${sceneId}.review-packet.json`));
         const boardImages = await loadBoardImages(paths, packet);

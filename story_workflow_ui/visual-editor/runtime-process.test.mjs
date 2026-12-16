@@ -8,7 +8,7 @@ import {once} from 'node:events';
 import {removeTestFolder} from './test-runtime.mjs';
 
 function start(folder){
- const child=fork(resolve(import.meta.dirname,'runtime-server.mjs'),[],{windowsHide:true,stdio:['ignore','pipe','pipe','ipc'],env:{...process.env,EDITOR_DATA_DIR:join(folder,'data'),EDITOR_FRONTEND_DIR:join(folder,'frontend'),EDITOR_SKIP_LEGACY_MIGRATION:'1',EDITOR_PORT:'0'}});
+ const child=fork(resolve(import.meta.dirname,'runtime-server.mjs'),[],{windowsHide:true,stdio:['ignore','pipe','pipe','ipc'],env:{...process.env,EDITOR_DATA_DIR:join(folder,'data'),EDITOR_FRONTEND_DIR:join(folder,'frontend'),EDITOR_PORT:'0'}});
  let logs='';child.stdout.on('data',chunk=>logs+=chunk);child.stderr.on('data',chunk=>logs+=chunk);
  const ready=new Promise((ok,fail)=>{
   const timeout=setTimeout(()=>{child.kill();fail(Error('Startup timed out: '+logs));},20000);

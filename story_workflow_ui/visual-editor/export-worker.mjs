@@ -27,8 +27,7 @@ try{
   checkCancelled();
   if(snapshot.mediaFiles)await verifyExportMedia(snapshot.mediaRoot,snapshot.mediaFiles);
   update({status:'bundling',progress:0},true);
-  const legacyScenesTarget=existsSync(resolve(import.meta.dirname,'legacy-scenes.local.tsx'))?resolve(import.meta.dirname,'legacy-scenes.local.tsx'):resolve(import.meta.dirname,'legacy-scenes.ts');
-  const aliases={...Object.fromEntries(['react','react-dom','remotion'].map(name=>[name,dirname(require.resolve(name+'/package.json'))])),'@legacy-scenes':legacyScenesTarget};
+  const aliases={...Object.fromEntries(['react','react-dom','remotion'].map(name=>[name,dirname(require.resolve(name+'/package.json'))]))};
   const serveUrl=await bundle({entryPoint:resolve(import.meta.dirname,'export-entry.tsx'),outDir:resolve(folder,'bundle'),publicDir:snapshot.mediaRoot,webpackOverride:config=>({...config,resolve:{...config.resolve,alias:{...config.resolve?.alias,...aliases}}}),onProgress:p=>update({progress:Math.round(p*.15)})});
   if(snapshot.mediaFiles)await verifyExportMedia(resolve(folder,'bundle/public'),snapshot.mediaFiles);
   checkCancelled();

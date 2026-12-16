@@ -1,13 +1,13 @@
 // Stage 5 — Polish & Tier-2 Visual QA.
-//   node visual-editor/pipeline/stage5-qa.mjs --series=<s> --episode=<e> [--project=<id>] [--scene=a,b] [--frames=6] [--every-cut] [--no-shim]
+//   node visual-editor/pipeline/stage5-qa.mjs --series=<s> --episode=<e> [--project=<id>] [--scene=a,b] [--frames=6] [--every-cut]
 //   node visual-editor/pipeline/stage5-qa.mjs --series=<s> --episode=<e> --validate-review[=S01]
 //   --every-cut: one frame from the middle of EVERY cut → boards/<scene>-cuts.jpg, labelled by cut.
 // Reads the scene list from Studio 3022, captures 1–6 representative frames per scene through the server's own
 // ProjectComposition (/api/preview-evidence/:projectId, bound to the scene's current document.revision), stitches a
 // high-resolution contact sheet boards/<scene>-tier2.jpg, emits scenes/<key>.review-packet.json and writes 05-qa-report.md.
 // It approves nothing: the report lists facts (duration, beats, cuts, longest cut, warnings) for a human or independent reviewer.
-import { existsSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { StudioClient, episodePaths, fail, loadEpisodeConfig, nowIso, readJson, rel, runCli, writeBytes, writeJson, writeText } from './common.mjs';
 import { contactSheet } from './board.mjs';
@@ -22,8 +22,6 @@ import sharp from 'sharp';
 /** Rules the vision reviewer must judge from frames (ontology: measurability=frames or checked by the reviewer). */
 export const reviewRubric = () => ontologyRules().filter(r => r.measurability === 'frames' || (r.checks ?? []).includes('reviewer')).map(r => ({ code: r.code, title: r.title, severity: r.severity }));
 
-export const STUDIO_ROOT = resolve(import.meta.dirname, '../..');
-export const SHIM_SOURCE = "export * from '../visual-editor/legacy-scenes.ts';\n";
 export const FX_PEEK_KINDS = Object.freeze(['slashWave', 'popText', 'impactFrame', 'mangaPanel', 'lightning', 'signatureFx', 'eyeCut', 'hitstop', 'lottieFx']);
 const MOTION_FIELDS = { x: 8, y: 8, scale: 0.02, rotation: 2, opacity: 0.1 };
 const keyValue = (keys, frame) => {
@@ -50,21 +48,6 @@ export function keyedMotion(document, from, to) {
 // Every-cut evidence: up to 64 frames per capture request, QA frames at half size (960×540; --full-res for 1080p).
 export const MAX_CAPTURE_FRAMES = 64, QA_CAPTURE_SCALE = 0.5;
 export const MAX_QA_FRAMES = 6, LONG_CUT_FRAMES = 105, MAX_CUT_FRAMES = 195;
-
-/**
- * Studio's composition bundler imports `@legacy-scenes`; when the checkout has no such module a temporary shim is
- * created and ALWAYS removed again (only if this call created it), even when the capture throws.
- */
-export async function withLegacyShim(task, { root = STUDIO_ROOT, enabled = true } = {}) {
-  if (!enabled) return task();
-  const shim = join(root, 'node_modules', '@legacy-scenes.mjs'), existed = existsSync(shim);
-  try {
-    if (!existed) { mkdirSync(dirname(shim), { recursive: true }); writeFileSync(shim, SHIM_SOURCE); }
-    return await task();
-  } finally {
-    if (!existed && existsSync(shim)) try { unlinkSync(shim); } catch { }
-  }
-}
 
 /** Frames a speech bubble needs to pop in and settle before it reads (the board must not catch it mid-animation). */
 export const SPEECH_SETTLE_FRAMES = 6;
@@ -400,7 +383,7 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
   if (matches.length !== 1) fail(`Cần đúng một cảnh ${selected} trong project ${projectId}, tìm thấy ${matches.length}.`);
   const scenes = matches;
   const fps = project.fps ?? config.fps ?? 30, rows = [];
-  await withLegacyShim(async () => {
+  await (async () => {
     for (const scene of scenes) {
       const row = { id: scene.id, title: scene.title, documentRevision: scene.document?.revision ?? 0, stats: sceneStats(scene, fps) };
       const sceneKey = resolveSceneKey(scene.id, storyBeats);
@@ -516,7 +499,7 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
       } catch (error) { row.error = error.message; log(`✗ ${scene.id}: ${error.message}`); }
       rows.push(row);
     }
-  }, { enabled: !flags['no-shim'] });
+  })();
   // Review packets use episode-relative paths. Markdown lives two levels deeper.
   const reportLink = file => file && rel(paths.sceneDir, join(paths.episodeDir, file));
   const reportRows = rows.map(row => ({

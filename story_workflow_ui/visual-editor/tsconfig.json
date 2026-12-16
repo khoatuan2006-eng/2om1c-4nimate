@@ -27,9 +27,6 @@
       ],
       "@remotion/player": [
         "../../motion_intro/node_modules/@remotion/player"
-      ],
-      "@legacy-scenes": [
-        "./legacy-scenes.ts"
       ]
     }
   },

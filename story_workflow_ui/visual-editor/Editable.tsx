@@ -6,7 +6,6 @@ import {Img,useCurrentFrame,staticFile} from 'remotion';
 import {layerRole,effectiveZ} from './layer-order.mjs';
 import {valueAt} from './model.mjs';
 import {microMotionAt} from './fx-presets.mjs';
-import {legacySavedEdits as saved} from '@legacy-scenes';
 
 export type EditDocument={version:number;revision:number;layers:Record<string,any>;casting?:{characterId:string;name:string;source:string;images:Record<string,any>}};
 export type LayerInfo={id:string;label:string;element:HTMLElement;start:number;end:number;role:string;authoredZ:number};
@@ -17,7 +16,7 @@ export function editorKey(value:unknown){if(value&&typeof value==='object'){cons
 const Scope=createContext<{scene:string;frame:number;start:number;end:number;path:string}>({scene:'',frame:0,start:0,end:1,path:''});
 export const IdentityScope=({id,children}:{id:string;children:React.ReactNode})=>{const p=useContext(Scope);return <Scope.Provider value={{...p,path:p.path+'/'+id}}>{children}</Scope.Provider>};
 export function SceneScope({scene,shots,children}:{scene:string;shots:Array<{from:number;to:number}>;children:React.ReactNode}){
- const editor=useContext(EditorContext),doc=editor?.scene===scene?editor.document:(saved as any)[scene];
+ const editor=useContext(EditorContext),doc=editor?.scene===scene?editor.document:undefined;
  const frame=useCurrentFrame();
  const replacement=Object.values(doc?.layers??{}).some((l:any)=>l.asset?.type==='backgrounds'&&useFrameInRange(l.asset));
  function useFrameInRange(a:any){return frame>=a.from&&frame<a.to;}
@@ -26,7 +25,7 @@ export function SceneScope({scene,shots,children}:{scene:string;shots:Array<{fro
 }
 function useEdit(id:string,label:string,style:React.CSSProperties|undefined,ref:React.RefObject<any>,tag:string){
  const scope=useContext(Scope),editor=useContext(EditorContext),micro=useContext(MicroMotionContext),fullId=id.startsWith(scope.scene+'/shot-')?id:scope.path+'/'+id;
- const doc=editor?.scene===scope.scene?editor.document:(saved as any)[scope.scene];
+ const doc=editor?.scene===scope.scene?editor.document:undefined;
  const role=doc?.layers?.[fullId]?.asset?.type==='backgrounds'?'background':layerRole(tag,style),authoredZ=Number(style?.zIndex)||0;
  const layer=doc?.layers?.[fullId],v=valueAt(layer,scope.frame);
  useLayoutEffect(()=>{
@@ -50,7 +49,7 @@ function useEdit(id:string,label:string,style:React.CSSProperties|undefined,ref:
  return {style:replacement?{...ordered,visibility:'hidden' as const}:ordered,'data-edit-id':fullId,'data-edit-label':label};
 }
 export function EditImg({editorId,editorLabel,characterVariant,...props}:React.ComponentProps<typeof Img>&{editorId:string;editorLabel?:string;characterVariant?:string}){
- const scope=useContext(Scope),editor=useContext(EditorContext),doc=editor?.scene===scope.scene?editor.document:(saved as any)[scope.scene];
+ const scope=useContext(Scope),editor=useContext(EditorContext),doc=editor?.scene===scope.scene?editor.document:undefined;
  const name=props.src.split('/').pop()?.split('?')[0]?.replace(/\.png$/,'')??'';
  const replacement=doc?.casting?.images?.[characterVariant?name+':'+characterVariant:name]??doc?.casting?.images?.[name];
  const ref=useRef<HTMLImageElement>(null),label=editorLabel??props.src.split('/').pop()?.replace('.png','')??'Hình';
@@ -69,6 +68,6 @@ export function EditSvg({editorId,...props}:React.SVGProps<SVGSVGElement>&{edito
 }
 
 function AddedAssets({background=false}:{background?:boolean}){
- const scope=useContext(Scope),editor=useContext(EditorContext),doc=editor?.scene===scope.scene?editor.document:(saved as any)[scope.scene];
+ const scope=useContext(Scope),editor=useContext(EditorContext),doc=editor?.scene===scope.scene?editor.document:undefined;
  return <>{Object.entries(doc?.layers??{}).map(([id,l]:any)=>{const a=l.asset;if(!a||(a.type==='backgrounds')!==background||!visibleInHierarchy(doc.layers,id,scope.frame))return null;return <EditDiv key={id} editorId={id} editorLabel={a.name} style={{position:'absolute',left:a.left,top:a.top,width:a.width,height:a.height,zIndex:a.type==='backgrounds'?0:100,transformOrigin:'50% 50%'}}>{a.parts.map((p:any,i:number)=><Img key={i} src={staticFile(p.src)} style={{position:'absolute',left:p.left,top:p.top,width:p.width,height:p.height,pointerEvents:'none'}}/>)}</EditDiv>})}</>;
 }

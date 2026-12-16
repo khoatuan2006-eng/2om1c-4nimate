@@ -99,7 +99,7 @@ test('Phase 2.1 metrics summarize guard pass rates, detach signal, promotion can
         () => stage4.main(ctx.args({ apply: true, scene: 'S01', project: 'p1' }), { client, log: out.log }),
         /SCENE_DETACHED/
       );
-      await stage5.main(ctx.args({ project: 'p1', scene: 'S01', 'no-shim': true }), { client, log: out.log });
+      await stage5.main(ctx.args({ project: 'p1', scene: 'S01' }), { client, log: out.log });
       writeJson(join(ctx.paths.scenesDir, 'S01.review.json'), {
         version: 1, scene: 'S01', documentRevision: 2, reviewer: 'vision-qa', verdict: 'revise',
         checklist: [true, false, true, true],

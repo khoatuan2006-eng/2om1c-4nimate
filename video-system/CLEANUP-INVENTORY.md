@@ -46,6 +46,7 @@ Lập 2026-11-14. Đây là danh sách ứng viên, **không** phải lệnh xó
 ## Đã chuyển vào Thùng rác Windows (2026-12-16, theo yêu cầu; khôi phục được từ Thùng rác)
 - `visual-editor/`: `scratch-build-*.mjs` (9), `Scene4Memory.tsx`, `PastLifeSequence.tsx`, `scripts/import-*.mjs` (6), `source-preservation.test.mjs` (test cục bộ cho EP01 đã gỡ), 130 thư mục `data.lease-stale-*`. Không file nào được git theo dõi. `stage2-casting.mjs --import-legacy` không còn file `scratch-build-*` cũ để nhập; casting các tập đó đã khóa trong `series-casting.json`.
 - Đã khôi phục lại 10 file `visual-editor/s0x-*.json`: mã cảnh EP01 cũ trong `preproduction/nhat-thanh/EP01` import chúng, và Studio băm mã đó lúc khởi động. Từ nay `runtime-identity.mjs` ghi nhận JSON bị thiếu thay vì dừng khởi động. Gỡ EP01 cũ (mã TSX, `s0x-*.json`, `legacy-scenes.local.tsx`, `saved-edits.json`) là một bước riêng.
+- Gỡ EP01 cũ khỏi Studio (2026-12-16): bỏ alias `@legacy-scenes` và `legacy-scenes.ts`, bước tự nhập EP01 vào SQLite (`migrateLegacy`), shim của chặng 5, đường dẫn EP01 trong bộ băm phiên bản và trong tìm tài nguyên. Studio không còn đọc `preproduction/nhat-thanh/EP01`, `legacy-scenes.local.tsx`, `saved-edits.json` hay `s0x-*.json`; các file đó (không track) giờ chỉ là dữ liệu cục bộ, có thể bỏ nếu không cần xem lại EP01.
 
 ## Không đụng
 `visual-editor/data/projects.sqlite` (+wal/shm), `data/media`, `asset_browser/library`, `motion_intro/node_modules`, `creative-memory`.

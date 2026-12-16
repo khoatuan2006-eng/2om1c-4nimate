@@ -6,7 +6,7 @@ import type {PlayerRef} from '@remotion/player';
 import type {EditDocument,LayerInfo} from './Editable';
 import type {EditSession} from './edit-session.mjs';
 import {valueAt,setValue} from './model.mjs';
-import {sceneMeta} from './scenes';
+import {metaOf} from './scenes';
 const copy=<T,>(value:T):T=>structuredClone(value);
 export function useDragDrop({session,saving,playing,selected,setSelected,setChosenKey,sceneReadOnly,locked,registry,player,stage,gesture,docRef,frame,auto,setDoc,commit,motionTargeting,motionOrigin,motionDuration,scene,setMotionTargeting,setStatus}:{session:React.RefObject<EditSession>;saving:boolean;playing:boolean;selected:string;setSelected:(id:string)=>void;setChosenKey:(key:null)=>void;sceneReadOnly:boolean;locked:Set<string>;registry:React.RefObject<Map<string,LayerInfo>>;player:React.RefObject<PlayerRef|null>;stage:React.RefObject<HTMLDivElement|null>;gesture:React.RefObject<any>;docRef:React.RefObject<EditDocument>;frame:number;auto:boolean;setDoc:React.Dispatch<React.SetStateAction<EditDocument>>;commit:(next:EditDocument,before?:EditDocument)=>void;motionTargeting:boolean;motionOrigin:React.RefObject<{x:number;y:number;frame:number}|null>;motionDuration:number;scene:string;setMotionTargeting:(value:boolean)=>void;setStatus:(value:string)=>void;}){
  const startDrag=(e:React.PointerEvent,resize=false)=>{
@@ -31,7 +31,7 @@ export function useDragDrop({session,saving,playing,selected,setSelected,setChos
     const origin=motionOrigin.current;
     const currentEndValues=valueAt(docRef.current.layers[g.id],frame);
     const durationFrames=Math.max(15,Math.round(motionDuration*30));
-    const targetFrame=Math.min(sceneMeta[scene].duration-1,origin.frame+durationFrames);
+    const targetFrame=Math.min(metaOf(scene).duration-1,origin.frame+durationFrames);
 
     const base=copy(g.before.layers[g.id]??{});
     const withStart=setValue(base,origin.frame,{x:origin.x,y:origin.y},true);
