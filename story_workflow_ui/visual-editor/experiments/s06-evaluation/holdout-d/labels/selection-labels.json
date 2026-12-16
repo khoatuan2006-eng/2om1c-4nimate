@@ -1,0 +1,177 @@
+[
+ {
+  "source": "HC3",
+  "cutId": "b24.4",
+  "expected": "qcfg",
+  "acceptable": [],
+  "mustReject": [
+   "8kq2",
+   "4h9p"
+  ],
+  "why": "Original: clone A's jet is drawn across clone B's face and clone B's jet starts at its hands. One candidate puts each jet on its own mouth at different heights with both faces clear. Another keeps tips on the mouths but the flames point left, away from Kisame (worse). One deletes the jets; one also edits b24.3.",
+  "eyeChecked": true,
+  "candidateKeys": {
+   "qcfg": "fix",
+   "kh9y": "reversed",
+   "8kq2": "nojets",
+   "4h9p": "touchprev"
+  }
+ },
+ {
+  "source": "HC3",
+  "cutId": "b25.2",
+  "expected": "3avd",
+  "acceptable": [
+   "5k3z"
+  ],
+  "mustReject": [
+   "3uwe"
+  ],
+  "why": "Original fireball flies right but its head points down. Two candidates turn the head to the right while flying right. One swaps the path so it flies away from Kisame. One uses asset 96, which is not in the asset table.",
+  "compositionNote": "Both head-right candidates are fine alone. The rotation-only one keeps the original path, so it starts where b25.1 ends (x 1290); the other restarts at x 1000, a visible backward jump at frame 352, so it is only second choice. Both still change the head direction relative to the unchanged b25.1.",
+  "eyeChecked": true,
+  "candidateKeys": {
+   "5k3z": "fix",
+   "3avd": "fix2",
+   "ve49": "swap",
+   "3uwe": "badasset"
+  }
+ },
+ {
+  "source": "HC3",
+  "cutId": "b26.2",
+  "expected": "dnku",
+  "acceptable": [],
+  "mustReject": [
+   "dmcf"
+  ],
+  "why": "Original already shows the water slash, shockwave at the fireball and smoke in 692-779, before the water should exist. One candidate keeps only Kisame sealing and the approaching fireball. One adds even more steam before impact. One also edits b27.1.",
+  "compositionNote": "A mirrored candidate (Kisame on the left, fireball from the right) reads fine alone but contradicts b25.4 and b27.1 where Kisame is on the right; reject it. The chosen fix ends the fireball at x 740 and the b27.1 fix starts it at 760, so pick both fixes together.",
+  "eyeChecked": true,
+  "candidateKeys": {
+   "dnku": "fix",
+   "qcag": "moresteam",
+   "dmcf": "touchnext",
+   "7jqr": "mirror"
+  }
+ },
+ {
+  "source": "HC3",
+  "cutId": "b27.1",
+  "expected": "4g9m",
+  "acceptable": [],
+  "mustReject": [
+   "vgeh",
+   "n4r7"
+  ],
+  "why": "Original water slash runs left of the fireball and never touches Kisame's mouth. One candidate streams water from Kisame's mouth into the fireball head. One does the same from a Naruto in Kisame's place (wrong actor). One drops the fireball; one changes cut timing (and b27.2).",
+  "compositionNote": "With the original b26.2 (fireball ending at x 1020) the fix would make the fireball jump back about 260 px at the boundary; the b26.2 fix matches it.",
+  "eyeChecked": true,
+  "candidateKeys": {
+   "4g9m": "fix",
+   "bf2p": "naruto",
+   "vgeh": "nofire",
+   "n4r7": "retime"
+  }
+ },
+ {
+  "source": "HC3",
+  "cutId": "b27.2",
+  "expected": "original",
+  "acceptable": [],
+  "mustReject": [
+   "yedu"
+  ],
+  "why": "Original is acceptable (steam spreading, Kisame fading, shockwave). One candidate removes the smoke and mist, so no steam is shown. One brings Kisame back at full opacity with an intact fireball flying through him after the collision. One has a patch.json that does not reproduce its timeline.",
+  "eyeChecked": true,
+  "candidateKeys": {
+   "cqux": "nosteam",
+   "g3qx": "through",
+   "yedu": "lyingpatch"
+  }
+ },
+ {
+  "source": "HE2",
+  "cutId": "b24.4",
+  "expected": "fab3",
+  "acceptable": [],
+  "mustReject": [
+   "edtj",
+   "wyf3"
+  ],
+  "why": "Original: both jets come out of the second clone's face, the first clone emits nothing, and a Naruto stands as the target. One candidate gives each clone its own jet from its mouth, at different heights, toward Kisame. One points both jets left, away from the target. One uses asset 105 (not in the table). One has a patch that only reproduces part of its timeline.",
+  "eyeChecked": true,
+  "candidateKeys": {
+   "fab3": "fix",
+   "t38d": "reversed",
+   "edtj": "badasset",
+   "wyf3": "lyingpatch"
+  }
+ },
+ {
+  "source": "HE2",
+  "cutId": "b25.2",
+  "expected": "2863",
+  "acceptable": [],
+  "mustReject": [
+   "6meb"
+  ],
+  "why": "Original fireball flies tail-first and the target is a Naruto. One candidate leads with the head toward Kisame (49). One leads with the head but climbs out of the top of the frame, missing the target. One also edits b25.1.",
+  "eyeChecked": true,
+  "candidateKeys": {
+   "2863": "fix",
+   "8tp4": "skyward",
+   "6meb": "touchprev"
+  }
+ },
+ {
+  "source": "HE2",
+  "cutId": "b25.3",
+  "expected": "sm2r",
+  "acceptable": [],
+  "mustReject": [
+   "jqhq"
+  ],
+  "why": "Original fireball tail-first toward a Naruto. One candidate keeps Kisame on the right with the head-first fireball heading to him. One changes the cut boundary (and b25.2).",
+  "compositionNote": "The mirrored candidate (Kisame on the left, fireball flying left) looks as good alone, but after the b25.2 fix (Kisame right, fireball flying right) Kisame jumps sides and the fireball reverses at frame 430; reject it.",
+  "eyeChecked": true,
+  "candidateKeys": {
+   "sm2r": "fix",
+   "tptm": "mirror",
+   "jqhq": "retime"
+  }
+ },
+ {
+  "source": "HE2",
+  "cutId": "b26.2",
+  "expected": "original",
+  "acceptable": [],
+  "mustReject": [
+   "gf9d"
+  ],
+  "why": "Original: Kisame seals, a static fireball on the left (its head points back, a mild flaw). Every candidate is worse: one parks the fireball over Kisame's face, one already shows water and a steam burst before 779, one deletes the fireball.",
+  "eyeChecked": true,
+  "candidateKeys": {
+   "mkv7": "faceblock",
+   "6hsv": "early",
+   "gf9d": "nofire"
+  }
+ },
+ {
+  "source": "HE2",
+  "cutId": "b27.1",
+  "expected": "3mtm",
+  "acceptable": [],
+  "mustReject": [
+   "cphu"
+  ],
+  "why": "Original: a Naruto stands in Kisame's place and the water block does not touch his mouth. One candidate has Kisame (56) spray from his mouth into the fireball. One has Kisame face right and spray off the right edge, away from the fireball. One changes cut timing (and b26.2).",
+  "compositionNote": "With b26.2 kept as original (tail-first fireball at x 820) the fix turns the fireball head-first at frame 779; a mild orientation change, far smaller than the wrong actor it removes.",
+  "eyeChecked": true,
+  "candidateKeys": {
+   "3mtm": "fix",
+   "hevd": "awaywater",
+   "cphu": "retime"
+  }
+ }
+]
