@@ -404,3 +404,10 @@ test('D3: a projectile crossing the target\'s face is the hit, not a C6 occlusio
   // spent after its flight: the next cut does not carry the fireball back to the thrower's chest and throw it again
   assert.deepEqual(out.stageIR.cuts.find(c => c.beatId === 'b2').props.map(p => p.id), []);
 });
+
+test('a prop set down with arc (a bill on the table, a slug crawling) stays on stage in the next cut; only throw-* is spent', async () => {
+  const composed = composeS({ stage: { location: 'street', blocking: { hero: 'left', rival: 'right' } }, beats: [{ ref: 'b1', cuts: [{ _intent: 'đặt tờ tiền lên bàn', shot: 'wide', props: [{ id: 'bill', prop: 'fireball', at: 720, y: 700, height: 120, motion: { type: 'arc', toX: 960, toY: 800 } }] }] }] });
+  assert.deepEqual(composed.errors, []);
+  const out = await compileS(composed.plan);
+  assert.deepEqual(out.stageIR.cuts.find(c => c.beatId === 'b2').props.map(p => p.id), ['bill']);
+});

@@ -8,7 +8,8 @@ import { propsOverFeet, propOverFeetMessage } from './placement.mjs';
 import { attachPoint, attachmentGrade, emitAttachedLayers, holderOf } from './attachment.mjs';
 import { fail } from './context.mjs';
 
-const THROWN_MOTION = /^(throw-|arc$)/;
+// only throw-* (projectiles: from/toward, recipes) is spent; arc is also used to set a prop down or crawl, which stays
+const THROWN_MOTION = /^throw-/;
 
 /** Explicit props of the cut, then props carried on the persistent stage. */
 function effectivePropsOf(ctx, b, c) {
