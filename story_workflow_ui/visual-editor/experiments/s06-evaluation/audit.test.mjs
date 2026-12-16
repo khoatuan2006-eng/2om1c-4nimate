@@ -110,3 +110,16 @@ test('image observation separates fire orange and water cyan; disagreement pairs
   const d = disagreements([{ cutId: 'b24.4', rule: 'P1', status: 'pass', observed: 'g' }], [{ cutId: 'b24.4', rule: 'P1', status: 'fail', observed: 'i' }, { cutId: 'b27.1', rule: 'P1', status: 'UNKNOWN' }]);
   assert.equal(d.length, 1);
 });
+
+test('face cover follows draw order (z), not the order layers are listed', async () => {
+  const ctx = await loadContext({});
+  const t = readJson(INPUTS.baseline);
+  const c = t.cuts.find(x => x.id === 'b25.3');
+  // Kisame listed first; fireball listed after but with lower z sits behind him
+  c.layers = [c.layers[0], [49, 1450, 920, 1500, 0, 3, 1, 1], [93, 1450, 560, 300, -45, 1, 1, 1]];
+  const behind = auditTake(t, ctx).findings.find(f => f.cutId === 'b25.3' && f.rule === 'F1');
+  c.layers[2][5] = 6;
+  const front = auditTake(t, ctx).findings.find(f => f.cutId === 'b25.3' && f.rule === 'F1');
+  assert.equal(behind.status, 'pass');
+  assert.equal(front.status, 'fail');
+});

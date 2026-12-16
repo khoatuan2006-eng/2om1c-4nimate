@@ -84,12 +84,13 @@ export function facePart(asset) {
 export function frameElements(scene, layerMeta, assets, frame, axes = new Map()) {
   const ir = compileFrameIR(scene, frame);
   const out = [];
-  for (const L of ir.layers) {
+  // ir.layers is sorted in draw order (z, then insertion); L.order is the insertion index, so the draw position is the index here
+  for (const [drawIndex, L] of ir.layers.entries()) {
     const meta = layerMeta.get(L.id);
     if (!meta) continue;
     const asset = assets[meta.assetId], cls = classify(asset), m = L.matrix;
     const corners = [[0, 0], [asset.width, 0], [asset.width, asset.height], [0, asset.height]].map(([x, y]) => apply(m, x, y));
-    const el = { ...meta, layerId: L.id, ...cls, asset, matrix: m, order: L.order, z: L.z, opacity: L.opacity, corners,
+    const el = { ...meta, layerId: L.id, ...cls, asset, matrix: m, order: drawIndex, z: L.z, opacity: L.opacity, corners,
       center: apply(m, asset.width / 2, asset.height / 2), screenH: Math.hypot(...applyVec(m, 0, asset.height)) };
     if (cls.role === 'character') {
       const f = facePart(asset);
