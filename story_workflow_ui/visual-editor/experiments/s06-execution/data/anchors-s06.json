@@ -1,0 +1,22 @@
+{
+ "note": "Anchor data for the S06 asset table (scratch/S06-director-E2/assets.json). Offsets are from the image centre in units of the drawn height, in the unflipped, unrotated image (x right, y down). Measured by eye on head crops with a 5% grid at native size (scratch/team1/tools), error about +-0.01h. An asset without a value here is UNKNOWN to the tools; nothing is guessed. face = [dx, dy, w, h] box around the face, same units. source = point where an emitted effect starts; points = unit direction the effect travels before flip/rotation; heading = unit direction a projectile's bright head points to.",
+ "measuredBy": "visual grid reading, team cloud 1, 2026-12-16",
+ "assets": {
+  "1":  { "character": "Naruto", "pose": "chỉ tay", "mouthOpen": false, "mouth": [-0.05, -0.26], "face": [-0.05, -0.32, 0.27, 0.27] },
+  "11": { "character": "Naruto", "pose": "kết ấn, há miệng", "mouthOpen": true, "mouth": [0.02, -0.275], "face": [0.0, -0.33, 0.27, 0.27] },
+  "78": { "character": "Naruto", "pose": "nhắm mắt", "mouthOpen": false, "mouth": [0.02, -0.26], "face": [0.0, -0.32, 0.27, 0.27] },
+  "87": { "character": "Naruto", "pose": "dang tay, hét", "mouthOpen": true, "mouth": [0.105, -0.27], "face": [0.1, -0.33, 0.25, 0.25] },
+  "89": { "character": "Naruto", "pose": "trừng mắt", "mouthOpen": false, "mouth": [0.01, -0.27], "face": [0.0, -0.33, 0.27, 0.27] },
+  "90": { "character": "Naruto", "pose": "đứng", "mouthOpen": false, "mouth": [0.01, -0.27], "face": [0.0, -0.33, 0.27, 0.27] },
+  "49": { "character": "Kisame", "pose": "đứng", "mouthOpen": false, "mouth": [0.0, -0.22], "face": [0.0, -0.29, 0.25, 0.25] },
+  "56": { "character": "Kisame", "pose": "kết ấn, há miệng", "mouthOpen": true, "mouth": [0.0, -0.24], "face": [0.0, -0.3, 0.24, 0.24] },
+  "88": { "character": "Kisame", "pose": "dang tay, hét", "mouthOpen": true, "mouth": [0.087, -0.23], "face": [0.087, -0.29, 0.23, 0.23] },
+  "79": { "character": "Itachi", "pose": "đứng", "mouthOpen": false, "mouth": [0.015, -0.29], "face": [0.01, -0.34, 0.22, 0.22] },
+  "91": { "character": "Itachi", "pose": "đứng", "mouthOpen": false, "mouth": [0.007, -0.29], "face": [0.0, -0.34, 0.22, 0.22] },
+  "92": { "kind": "emitter", "source": [-1.0235, -0.05], "points": [1, 0] },
+  "93": { "kind": "projectile", "heading": [-0.785, 0.619], "head": [-0.217, 0.24] }
+ },
+ "fx": {
+  "slashWave:diagonal-slash": { "kind": "emitter", "source": [-1100, 0], "points": [1, 0], "length": 2200, "thickness": 60, "units": "px, rotated by fx.angle about (fx.x, fx.y); from ComicFxOverlays.tsx SlashWaveOverlay renderBlade" }
+ }
+}
