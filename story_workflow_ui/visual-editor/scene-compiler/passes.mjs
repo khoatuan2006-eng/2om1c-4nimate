@@ -80,7 +80,7 @@ export const CUT_PASSES = Object.freeze([
   }),
   cutPass('fx', ['cut', 'ci', 'from', 'to', 'seg', 'S', 'locked', 'cutAngle', 'cutLabel', 'primaryWho', 'speechWho', 'cutActorLayers', 'px', 'py', 'ps', 'view', 'gradeByWho', 'dimLayerIds', 'silhouetteLayerIds', 'rackWho'], [], emitCutFx),
   cutPass('dialogue', ['cut', 'ci', 'from', 'to', 'locked', 'cutActorLayers', 'cutPropPlacements', 'focusSet', 'speechSpec', 'otsShoulderSide', 'px', 'py', 'ps'], [], emitCutDialogue),
-  cutPass('catalog-fx', ['cut', 'ci', 'from', 'to', 'locked', 'px', 'py', 'ps'], [], emitEffectLayers),
+  cutPass('catalog-fx', ['cut', 'ci', 'from', 'to', 'locked', 'px', 'py', 'ps', 'cutActorLayers', 'cutLabel'], [], emitEffectLayers),
 ]);
 validatePassOrder(CUT_PASSES);
 

@@ -5,7 +5,7 @@
 // A blocking draft defect goes back to the director as a guard error, so a round that would fail anyway costs no Studio
 // apply, no capture and no vision-reviewer call.
 import { expandBeatCuts } from '../scene-compiler/beats.mjs';
-import { critiqueScene } from '../critic/index.mjs';
+import { actorStageRect, critiqueScene, resolveActorFaceStageRect } from '../critic/index.mjs';
 
 const W = 1920;
 // a face counts as cut when at least a tenth of its width is past the frame edge: an eye or a cheek gone reads as cut
@@ -116,6 +116,7 @@ export function draftReview({ stageIR, document = null, plan = null, source = nu
     const label = guardLabel(c);
     if (issue.code === 'ACTOR_OUT_OF_FRAME' && findings.some(f => f.cutId === issue.cut && f.code === 'DRAFT_SUBJECT_OFF')) continue;
     findings.push({ source: 'critic', cutId: issue.cut, label, rule, code: issue.code, severity: CRITIC_BLOCKING.has(issue.code) ? 'error' : 'warning',
+      ...(issue.occluderKind === 'actor' ? { who: issue.who, occluder: issue.occluder } : {}),
       message: `${label}: [${rule}] (khung nháp) ${issue.message.replace(/^[^:]*:\s*/, '')}`, fixHint: '' });
   }
   const cuts = (stageIR?.cuts ?? []).map(c => {
@@ -133,4 +134,64 @@ export function draftReview({ stageIR, document = null, plan = null, source = nu
     // the reviewer still looks at every cut; these first, with what the draft already saw
     reviewFirst: cuts.filter(c => c.warnings).map(c => c.cutId),
   };
+}
+
+// ── Overlap separation: the engine moves one of two actors standing on top of each other ────────────────────────────
+const STAGE_MIN_X = 140, STAGE_MAX_X = 1780, CLEAR_PX = 24;
+
+/**
+ * A face covered by another ACTOR is a position problem the engine can solve itself: it knows both boxes. For each such
+ * finding, the covered actor steps sideways until its face clears the other body (away from it first, the other way if
+ * that leaves the stage). The new mark is written on that cut and carries forward like any mark (`at: "keep"` after it).
+ * Returns { plan, moves } with a deep-copied plan; the caller recompiles and keeps it only if blocking errors drop.
+ * Never hides anyone: no actor is removed, faded or put behind a prop.
+ */
+export function separateOverlaps({ stageIR, document = null, plan, review }) {
+  const out = structuredClone(plan), moves = [], done = new Set(), moved = new Set();
+  for (const f of review?.findings ?? []) {
+    if (f.code !== 'FACE_OCCLUDED' || f.severity !== 'error' || !f.occluder || !f.who) continue;
+    const key = `${f.cutId}:${f.who}`;
+    if (done.has(key)) continue;
+    const irCut = (stageIR?.cuts ?? []).find(c => cutIdOf(c) === f.cutId);
+    const a = irCut?.actors?.find(x => x.who === f.who), o = irCut?.actors?.find(x => x.who === f.occluder);
+    if (!a || !o) continue;
+    const face = resolveActorFaceStageRect(a, document), body = actorStageRect(o);
+    const faceMid = face.left + face.width / 2, bodyMid = body.left + body.width / 2;
+    const away = faceMid === bodyMid ? (a.x < 960 ? -1 : 1) : Math.sign(faceMid - bodyMid);
+    const shiftFor = dir => dir > 0 ? body.left + body.width - face.left + CLEAR_PX : face.left + face.width - body.left + CLEAR_PX;
+    let x = null;
+    for (const dir of [away, -away]) {
+      const cand = Math.round(a.x + dir * shiftFor(dir));
+      if (cand >= STAGE_MIN_X && cand <= STAGE_MAX_X) { x = cand; break; }
+    }
+    if (x === null) continue;
+    const beat = out.beats?.find(b => b.id === irCut.beatId);
+    const target = Array.isArray(beat?.cuts) && beat.cuts.length ? beat.cuts[irCut.cutIndex] : irCut.cutIndex === 0 ? beat : null;
+    const pa = target?.actors?.find(p => p.who === f.who);
+    if (!pa) continue;
+    // a later cut that keeps its mark already inherits the new spot
+    if (pa.at === 'keep' && moved.has(f.who)) continue;
+    const planAt = pa.at;
+    pa.at = x;
+    moved.add(f.who);
+    done.add(key);
+    moves.push({ cutId: f.cutId, beatId: irCut.beatId, cutIndex: irCut.cutIndex, planAt, label: f.label, who: f.who, occluder: f.occluder, from: Math.round(a.x), to: x,
+      message: `${f.label}: engine tự dời "${f.who}" từ x=${Math.round(a.x)} sang x=${x} để "${f.occluder}" không che mặt — lần sau đặt hai người xa nhau hơn (near/gap)` });
+  }
+  return { plan: out, moves };
+}
+
+/** Re-apply recorded separations to a freshly composed plan of the SAME direction (apply recomposes it). A move whose
+ *  actor no longer stands where it stood (the direction changed) is dropped. Returns { plan, applied }. */
+export function reapplySeparation(plan, moves = []) {
+  const out = structuredClone(plan), applied = [];
+  for (const m of moves) {
+    const beat = out.beats?.find(b => b.id === m.beatId);
+    const target = Array.isArray(beat?.cuts) && beat.cuts.length ? beat.cuts[m.cutIndex] : m.cutIndex === 0 ? beat : null;
+    const pa = target?.actors?.find(p => p.who === m.who);
+    if (!pa || pa.at !== m.planAt) continue;
+    pa.at = m.to;
+    applied.push(m);
+  }
+  return { plan: out, applied };
 }

@@ -1,18 +1,20 @@
 import { extractQuotedDialogueSegments } from '../fx-presets.mjs';
 import { loadSemanticRegistry, locationStageFor, propMetaFor } from '../semantic-catalog.mjs';
 import { DEFAULT_STAGE, MOTION_PRESETS, PROP_MOTION_PRESETS, Z } from '../scene-compiler/constants.mjs';
-import { nearestStageX, resolveBlocking, walkableRanges } from '../scene-compiler/placement.mjs';
+import { depthBand, nearestStageX, resolveBlocking, walkableRanges } from '../scene-compiler/placement.mjs';
 import { leavesStage, motionChainSpans, motionEndX, walkExitX } from '../scene-compiler/motions.mjs';
 import { ATTACH_KEYS, ATTACH_OFFSET_MAX, ATTACH_PIVOTS, PROP_ANCHOR_POINTS } from '../scene-compiler/attachment.mjs';
 import { ANCHOR_POINTS } from '../pose-anchors.mjs';
-import { expandRecipes, RECIPE_KEYS, SHOT_RECIPES } from './shot-recipes.mjs';
+import { expandRecipes, lockedHeight, RECIPE_KEYS, SHOT_RECIPES, THROW_RESULTS, throwProp } from './shot-recipes.mjs';
 
 import {
-  ACT_FIELDS, BLOCKING_OBJECT_KEYS, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, L1_STAGE_KEYS, MOVE_OBJECT_KEYS, STAGE_KEYS,
+  ACT_FIELDS, BLOCKING_OBJECT_KEYS, OTHERS_VALUES, PROP_FLIGHT_KEYS, RELATIVE_GAPS, RELATIVE_KEYS, RELATIVE_SIDES, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, L1_STAGE_KEYS, MOVE_OBJECT_KEYS, STAGE_KEYS,
   STAGE_PROP_LIST_SLOTS,
   forbiddenFieldMessage, misplacedRecipeMessage, normalizeDslEnums,
 } from './dsl-spec.mjs';
 
+export { RELATIVE_GAPS, RELATIVE_KEYS, RELATIVE_SIDES };
+const RELATIVE_BLOCKING_KEYS = Object.freeze([...RELATIVE_KEYS, 'depth', 'stageDepth']);
 // The DSL's field lists live in dsl-spec.mjs (one place for the compiler, the schema, the brief and the repair hints).
 export { ACT_FIELDS, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS };
 const DEPTH_LEVELS = Object.freeze(['near', 'mid', 'far']);
@@ -265,6 +267,70 @@ function validatePropItem(p, where, { actors, knownPropIds, slots }, errors) {
   if (p.path !== undefined) errors.push(`${where}: đạo cụ có attach không dùng path`);
 }
 
+/** Shape errors of a relation {near, side?, gap?} (empty when valid). `who` may not be its own anchor. */
+function relationErrors(rel, where, who) {
+  const errors = [];
+  for (const k of Object.keys(rel)) if (!RELATIVE_KEYS.includes(k)) errors.push(`${where}.${k}: trường lạ (quan hệ chỉ nhận ${RELATIVE_KEYS.join(', ')})`);
+  if (typeof rel.near !== 'string' || !rel.near) errors.push(`${where}.near: cần alias nhân vật làm mốc`);
+  else if (rel.near === who) errors.push(`${where}.near: không đặt ${who} cạnh chính mình`);
+  if (rel.side !== undefined && !RELATIVE_SIDES.includes(rel.side)) errors.push(`${where}.side: chỉ nhận ${RELATIVE_SIDES.join('/')}`);
+  if (rel.gap !== undefined && !Object.hasOwn(RELATIVE_GAPS, rel.gap)) errors.push(`${where}.gap: chỉ nhận ${Object.keys(RELATIVE_GAPS).join('/')}`);
+  return errors;
+}
+
+/**
+ * x for an actor standing `gap` from an anchor at anchorX. side "auto" takes `preferred` (or the side facing stage
+ * centre) unless that spot is taken by someone in `others` and the other side is free. Clamped to the walkable ranges.
+ */
+export function relativeX({ anchorX, side = 'auto', gap = 'talk', preferred, others = [], ranges }) {
+  const d = RELATIVE_GAPS[gap] ?? RELATIVE_GAPS.talk;
+  const spot = s => anchorX + (s === 'left' ? -d : d);
+  const free = s => others.every(x => Math.abs(x - spot(s)) >= RELATIVE_GAPS.touch - 25);
+  let chosen = side;
+  if (side === 'auto') {
+    const first = preferred ?? (anchorX <= 960 ? 'right' : 'left'), second = first === 'left' ? 'right' : 'left';
+    chosen = !free(first) && free(second) ? second : first;
+    // the walkable edge leaves no room on that side: take the other one
+    if (nearestStageX(spot(chosen), ranges) !== spot(chosen) && nearestStageX(spot(second === chosen ? first : second), ranges) === spot(second === chosen ? first : second)) chosen = chosen === first ? second : first;
+  }
+  return { x: nearestStageX(spot(chosen), ranges), side: chosen };
+}
+
+/**
+ * A prop fired by one actor at another ({prop, from, toward, result?, size?}) becomes the same flight the
+ * projectile_throw recipe builds: it leaves in front of the thrower at chest height and lands on (or past) the target,
+ * arcing over anyone on the same plane in between. Returns the plan prop, or null after pushing the error.
+ */
+function lowerPropFlight(p, where, actors, errors, inFrame = null) {
+  const shape = [];
+  for (const k of ['at', 'y', 'motion', 'path', 'attach']) if (p[k] !== undefined) shape.push(`${where}.${k}: vật bay có from thì bỏ ${k} (engine tự tính đường bay)`);
+  if (!actors.has(p.from)) shape.push(`${where}.from: "${p.from}" không có trên sân khấu (có: ${[...actors.keys()].join(', ')})`);
+  if (!actors.has(p.toward)) shape.push(`${where}.toward: cần alias người bị nhắm đang trên sân khấu (có: ${[...actors.keys()].filter(a => a !== p.from).join(', ')})`);
+  else if (p.toward === p.from) shape.push(`${where}.toward: trùng người phát`);
+  if (p.result !== undefined && !THROW_RESULTS.includes(p.result)) shape.push(`${where}.result: chỉ nhận ${THROW_RESULTS.join('/')}`);
+  if (p.size !== undefined && (!Number.isFinite(p.size) || p.size < 40 || p.size > 600)) shape.push(`${where}.size: cần số trong [40, 600]`);
+  if (shape.length) { errors.push(...shape); return null; }
+  const band = a => a.stageDepth !== undefined ? depthBand(a.stageDepth) : (a.depth ?? 'near');
+  const a = actors.get(p.from), t = actors.get(p.toward);
+  // others:"out" leaves bystanders outside this frame, so they cannot block the flight
+  const between = [...actors].filter(([w, o]) => w !== p.from && w !== p.toward && band(o) === band(a) && (!inFrame || inFrame.has(w))).map(([who, o]) => ({ who, x: o.x, h: lockedHeight(band(o)) }));
+  const { from: _f, toward: _t, result, size, ...rest } = p;
+  const thrown = throwProp({ prop: p.prop, id: p.id, from: { x: a.x, h: lockedHeight(band(a)) }, to: { x: t.x, h: lockedHeight(band(t)), who: p.toward }, result, size: size ?? 240, between });
+  if (thrown.error) {
+    const j = v => JSON.stringify(v);
+    const fix = !thrown.over?.length && /cao quá khung/.test(thrown.error)
+      ? `cho vật nhỏ lại: ${j({ size: Math.max(40, Math.round((size ?? 240) / 2)) })}`
+      : thrown.over?.length
+      ? `thêm vào cut này ${j({ on: [p.from, p.toward], others: 'out' })} để ${thrown.over.join(', ')} ra khỏi khung, hoặc ở cut trước ${j({ move: { [thrown.over[0]]: { to: { near: p.toward, gap: 'far' } } } })}`
+      : `ở cut trước (hoặc stage.blocking nếu là cut đầu) cho người ném lùi ra: ${j({ move: { [p.from]: { to: { near: p.toward, gap: 'far' } } } })}`;
+    errors.push(`${where}: ${p.from} → ${p.toward} ${thrown.error}${thrown.over?.length ? ` (${thrown.over.join(', ')} chắn đường)` : ''} — giữ from/toward, đừng gõ tọa độ tay; sửa bằng ${fix}`);
+    return null;
+  }
+  // anything but a miss ends at the target or on the ground there: it vanishes on impact and flashes (see cut loop)
+  const vanish = (result ?? 'hit') !== 'miss';
+  return { ...thrown.prop, ...rest, id: p.id ?? thrown.prop.id, ...(vanish ? { motion: { ...thrown.prop.motion, vanish: true } } : {}) };
+}
+
 function initialStage(stage, casting, registry, errors) {
   const location = casting.locations?.[stage.location];
   if (!location) errors.push(`stage.location "${stage.location}" chưa có trong casting-lock (có: ${Object.keys(casting.locations ?? {}).join(', ') || 'không có'})`);
@@ -315,7 +381,7 @@ function initialStage(stage, casting, registry, errors) {
     };
     deferredProps.push([id, built]);
   }
-  const actors = new Map(), entries = [];
+  const actors = new Map(), entries = [], relatives = [];
   for (const [who, markSpec] of Object.entries(stage.blocking ?? {})) {
     const entry = casting.cast?.[who];
     if (!entry?.asset) {
@@ -323,6 +389,26 @@ function initialStage(stage, casting, registry, errors) {
       continue;
     }
     let mark = markSpec, depth, stageDepth;
+    if (isRecord(markSpec) && markSpec.near !== undefined) {
+      const where = `stage.blocking.${who}`;
+      if (markSpec.at !== undefined) errors.push(`${where}: dùng at HOẶC near, không cả hai`);
+      for (const k of Object.keys(markSpec)) if (!RELATIVE_BLOCKING_KEYS.includes(k) && k !== 'at') errors.push(`${where}.${k}: trường lạ`);
+      const { depth: d, stageDepth: sd, at: _at, ...rel } = markSpec;
+      const shape = relationErrors(rel, where, who);
+      if (d !== undefined && !DEPTH_LEVELS.includes(d)) shape.push(`${where}.depth: chỉ nhận ${DEPTH_LEVELS.join('/')}`);
+      if (sd !== undefined && (!depthEnabled || !validUnitDepth(sd))) shape.push(`${where}.stageDepth: ${depthEnabled ? 'cần số trong [0, 1]' : 'cần stage.placement="depth"'}`);
+      errors.push(...shape);
+      if (shape.length) continue;
+      relatives.push({ who, ...rel });
+      actors.set(who, {
+        pose: first(entry.posePalette) ?? entry.inventory?.poses?.[0] ?? 1,
+        face: entry.omitFace ? undefined : first(entry.facePalette),
+        yOffset: 0,
+        ...(d !== undefined ? { depth: d } : {}),
+        ...(sd !== undefined ? { stageDepth: sd } : {}),
+      });
+      continue;
+    }
     if (isRecord(markSpec)) {
       for (const k of Object.keys(markSpec)) {
         if (!BLOCKING_OBJECT_KEYS.includes(k)) errors.push(`stage.blocking.${who}.${k}: trường lạ`);
@@ -371,6 +457,26 @@ function initialStage(stage, casting, registry, errors) {
     validatePropItem(built, `stage.props.${id}`, { actors, knownPropIds: knownStageProps, slots }, errors);
     props.set(id, built);
   }
+  // place_relative: resolve each relation once its anchor has a mark (chains allowed, cycles refused)
+  const wanted = new Map(entries.map(e => [e.who, e.x]));
+  let pending = relatives.filter(r => {
+    if (stage.blocking[r.near] === undefined) { errors.push(`stage.blocking.${r.who}.near: "${r.near}" không có trong stage.blocking`); actors.delete(r.who); return false; }
+    return true;
+  });
+  while (pending.length) {
+    const ready = pending.filter(r => wanted.has(r.near));
+    if (!ready.length) {
+      for (const r of pending) { errors.push(`stage.blocking.${r.who}.near: vòng tham chiếu hoặc mốc "${r.near}" chưa đặt được`); actors.delete(r.who); }
+      break;
+    }
+    for (const r of ready) {
+      const { x } = relativeX({ anchorX: wanted.get(r.near), side: r.side, gap: r.gap, others: [...wanted].filter(([w]) => w !== r.near).map(([, v]) => v), ranges });
+      if (x === undefined) { errors.push(`stage.blocking.${r.who}: không còn chỗ đi bộ được cạnh ${r.near}`); actors.delete(r.who); continue; }
+      wanted.set(r.who, x);
+      entries.push({ who: r.who, x, pinned: false });
+    }
+    pending = pending.filter(r => !ready.includes(r));
+  }
   const positions = resolveBlocking(entries, ranges);
   if (!positions) errors.push('stage.blocking: không đủ chỗ hợp lệ giữa walkableX, vùng cấm và các vị trí cạnh đạo cụ');
   if (positions?.size) {
@@ -378,6 +484,13 @@ function initialStage(stage, casting, registry, errors) {
     for (const [who, actor] of actors) {
       actor.x = positions.get(who);
       actor.look = actor.x <= middle ? 'right' : 'left';
+    }
+    // a relation is a pair that plays to each other: both turn in, unless the anchor already faces someone
+    for (const r of relatives) {
+      const a = actors.get(r.who), b = actors.get(r.near);
+      if (!a || !b || a.x === undefined) continue;
+      a.faceTo = r.near; delete a.look;
+      if (!b.faceTo && !relatives.some(o => o.who === r.near)) { b.faceTo = r.who; delete b.look; }
     }
   }
   return { actors, props, ranges, slots, depthEnabled };
@@ -581,7 +694,19 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
     for (const [i, cut] of cuts.entries()) {
       const label = `beat ${beat.ref}[${i}]`;
       if (!isRecord(cut)) { errors.push(`${label}: cut không hợp lệ`); continue; }
-      const { on, act, move, exit, at, actors: recipeActors, solo, location, leave, ...visual } = cut;
+      const { on, act, move, exit, at, others, actors: recipeActors, solo, location, leave, ...visual } = cut;
+      if (Array.isArray(visual.props)) visual.props = visual.props.map((p, pi) => {
+        const loose = isRecord(p) && p.from === undefined ? PROP_FLIGHT_KEYS.filter(k => k !== 'from' && p[k] !== undefined) : [];
+        if (loose.length) errors.push(`${label}.props[${pi}]: ${loose.join('/')} chỉ dùng cùng from (vật bay, engine tự tính đường bay) — thêm "from":"<người ném>" và bỏ at/y/motion, hoặc bỏ ${loose.join('/')}${loose.includes('size') ? ' (vật đặt tay dùng height)' : ''}`);
+        return loose.length ? Object.fromEntries(Object.entries(p).filter(([k]) => !loose.includes(k))) : p;
+      });
+      if (Array.isArray(visual.props) && visual.props.some(p => isRecord(p) && p.from !== undefined)) {
+        visual.props = visual.props.map((p, pi) => isRecord(p) && p.from !== undefined ? lowerPropFlight(p, `${label}.props[${pi}]`, actors, errors, others === 'out' && on !== undefined ? new Set([on].flat()) : null) : p).filter(Boolean);
+        const hit = visual.props.find(p => p?.motion?.vanish === true);
+        if (hit && visual.impact === undefined) visual.impact = { at: hit.motion.frames, x: hit.motion.toX, y: hit.motion.toY, color: 'white' };
+      }
+      if (others !== undefined && !OTHERS_VALUES.includes(others)) errors.push(`${label}.others: chỉ nhận ${OTHERS_VALUES.join('/')}`);
+      if (others === 'out' && on === undefined) errors.push(`${label}.others: "out" cần on để biết ai ở lại trong khung`);
       const fromRecipe = Boolean(authoredRecipe);
       const misplacedRecipe = RECIPE_KEYS.filter(k => k in visual);
       if (misplacedRecipe.length) {
@@ -599,9 +724,15 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
       const next = { ...visual, actors: [] };
       if (on !== undefined) {
         const targets = Array.isArray(on) ? on : [on];
+        const cutPropIds = new Set((Array.isArray(visual.props) ? visual.props : []).filter(isRecord).flatMap(p => [p.id, p.prop]).filter(Boolean));
         if (targets.length === 1 && props.has(targets[0])) next.focusProp = targets[0];
         else if (targets.length && targets.every(who => actors.has(who)) && new Set(targets).size === targets.length) next.focus = Array.isArray(on) ? targets : targets[0];
-        else if (!targets.some(t => failedActors.has(t) || failedProps.has(t))) errors.push(`${label}.on: cần alias khác nhau của người đang trên sân khấu hoặc một đạo cụ (có: ${[...actors.keys(), ...props.keys()].join(', ')})`);
+        else if (targets.some(t => actors.has(t)) && targets.some(t => !actors.has(t) && (props.has(t) || cutPropIds.has(t)))) {
+          const people = targets.filter(t => actors.has(t)), things = targets.filter(t => !actors.has(t));
+          errors.push(`${label}.on: không trộn người và đạo cụ — on nhận MỘT nhóm người hoặc MỘT đạo cụ sân khấu. Viết "on": ${JSON.stringify(people.length === 1 ? people[0] : people)}; ${things.join(', ')} vẫn hiện trong khung vì nằm trong props`);
+        } else if (targets.some(t => cutPropIds.has(t) && !props.has(t))) {
+          errors.push(`${label}.on: "${targets.find(t => cutPropIds.has(t) && !props.has(t))}" là vật trong props của cut, on chỉ nhận người hoặc đạo cụ khai báo ở stage.props — đặt on vào người ném hoặc người bị trúng`);
+        } else if (!targets.some(t => failedActors.has(t) || failedProps.has(t))) errors.push(`${label}.on: cần alias khác nhau của người đang trên sân khấu hoặc một đạo cụ (có: ${[...actors.keys(), ...props.keys()].join(', ')})`);
       }
       if (next.shot === 'two-shot') {
         if (!Array.isArray(next.focus) || next.focus.length !== 2) errors.push(`${label}: two-shot cần đúng hai diễn viên trong on`);
@@ -677,8 +808,22 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
           } else {
             errors.push(`${label}.move.${who}: cần tên vị trí sân khấu hoặc {to?, toDepth?, frames?}`);
           }
-          const x = slot === undefined ? state.x : (Object.hasOwn(slots, slot) ? nearestStageX(slots[slot], range ? [range] : ranges) : undefined);
-          if (slot !== undefined && x === undefined) errors.push(`${label}.move.${who}: cần vị trí sân khấu hợp lệ`);
+          let relTarget = null;
+          if (isRecord(slot)) {
+            const shape = relationErrors(slot, `${label}.move.${who}.to`, who);
+            if (!shape.length && !actors.has(slot.near)) shape.push(`${label}.move.${who}.to.near: "${slot.near}" không có trên sân khấu (có: ${[...actors.keys()].filter(a => a !== who).join(', ') || 'không ai'})`);
+            errors.push(...shape);
+            if (!shape.length) {
+              const anchorX = actors.get(slot.near).x;
+              if (moves.has(slot.near)) warnings.push(`${label}.move.${who}: ${slot.near} cũng di chuyển trong cut này — đích tính theo vị trí đầu cut của ${slot.near}`);
+              const preferred = state.x < anchorX ? 'left' : state.x > anchorX ? 'right' : undefined;
+              const rel = relativeX({ anchorX, side: slot.side, gap: slot.gap, preferred, others: [...actors].filter(([w]) => w !== who && w !== slot.near).map(([, v]) => v.x), ranges: range ? [range] : ranges });
+              if (rel.x === undefined) errors.push(`${label}.move.${who}: không còn chỗ đi bộ được cạnh ${slot.near}`);
+              else relTarget = { x: rel.x, near: slot.near };
+            }
+          }
+          const x = relTarget ? relTarget.x : slot === undefined ? state.x : (typeof slot === 'string' && Object.hasOwn(slots, slot) ? nearestStageX(slots[slot], range ? [range] : ranges) : undefined);
+          if (slot !== undefined && x === undefined && !isRecord(slot)) errors.push(`${label}.move.${who}: cần vị trí sân khấu hợp lệ`);
           else if (x !== undefined && (x !== state.x || toDepth !== undefined)) {
             const side = x < state.x ? 'left' : x > state.x ? 'right' : (state.lastLook ?? 'right');
             actor.motion = {
@@ -695,7 +840,9 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
             delete state.behindProp;
             if (toDepth !== undefined) endDepths.set(who, toDepth);
           }
-          if (slot !== undefined && range && x !== undefined && (slots[slot] < range[0] || slots[slot] > range[1])) {
+          if (relTarget) { state.faceTo = relTarget.near; delete state.look; }
+          if (relTarget && x === state.x) { actor.faceTo = relTarget.near; delete actor.look; }
+          if (typeof slot === 'string' && range && x !== undefined && (slots[slot] < range[0] || slots[slot] > range[1])) {
             warnings.push(`${label}.move.${who}: đích "${slot}" ngoài đoạn đi bộ hiện tại, dùng x=${x} trong [${range.join(', ')}]`);
           }
         }
@@ -722,6 +869,12 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
         }
         placed.add(who);
         next.actors.push(Object.fromEntries(Object.entries(actor).filter(([, value]) => value !== undefined)));
+      }
+      // focus_on: everyone outside `on` is out of this frame and keeps their place for the next cut
+      if (others === 'out' && next.focus !== undefined) {
+        const keep = new Set([].concat(next.focus));
+        next.actors = next.actors.filter(a => keep.has(a.who));
+        next.solo = true;
       }
       for (const [who, x] of endMarks) actors.get(who).x = x;
       for (const [who, d] of endDepths) actors.get(who).stageDepth = d;

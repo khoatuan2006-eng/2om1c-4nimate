@@ -151,3 +151,66 @@ export async function sceneReviewPacket({ series, episode, sceneId, root, boundP
     next: 'Soi từng ảnh theo checklist và rubric, ghi lỗi theo cutId. Với mỗi storyActions ghi storyCoverage {actionId, cutId hoặc null, how}. Việc duyệt cảnh là của người xem; đạo diễn không tự chấm pass cho cảnh của mình (A4).',
   };
 }
+
+/** RFC 7386 JSON merge patch: objects merge key by key, null deletes a key, anything else replaces. */
+export function mergePatch(target, patch) {
+  if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) return structuredClone(patch);
+  const out = target !== null && typeof target === 'object' && !Array.isArray(target) ? structuredClone(target) : {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null) delete out[k];
+    else out[k] = mergePatch(out[k], v);
+  }
+  return out;
+}
+
+/** "b2.1" → beat ref b2, cut index 0. */
+function parseCutRef(cut) {
+  const m = /^([A-Za-z0-9_-]+)\.([1-9][0-9]*)$/.exec(String(cut ?? ''));
+  if (!m) throw Error(`cut "${cut}" cần dạng <beat ref>.<số thứ tự cut từ 1>, vd b2.1`);
+  return { ref: m[1], index: Number(m[2]) - 1 };
+}
+
+/**
+ * preview_patch (Director Harness V2): change ONE cut of the saved direction with a JSON merge patch, guard the scene
+ * and keep the patch only when it adds no new guard error; otherwise the file is restored byte for byte. Other cuts
+ * are never touched, so what already passed stays as it was. No Studio write, no render.
+ */
+export async function sceneCutPatch({ series, episode, sceneId, root, cut, patch, dryRun = false }) {
+  const paths = episodePaths({ series, episode, root });
+  requireScene(paths, sceneId);
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw Error('patch phải là object JSON merge patch của cut');
+  const file = directionFile(paths, sceneId);
+  const original = readJson(file, null);
+  if (!original) throw Error(`Chưa có ${file}: chạy scene_guard_check với direction trước`);
+  const { ref, index } = parseCutRef(cut);
+  const beat = (original.beats ?? []).find(b => (b.ref ?? b.id) === ref);
+  if (!beat) throw Error(`Không có beat "${ref}" trong ${sceneId} (có: ${(original.beats ?? []).map(b => b.ref ?? b.id).join(', ')})`);
+  if (!Array.isArray(beat.cuts)) throw Error(`beat ${ref} dùng recipe, không có cuts để vá — đổi recipe bằng scene_guard_check`);
+  if (!beat.cuts[index]) throw Error(`beat ${ref} chỉ có ${beat.cuts.length} cut`);
+  const flags = baseFlags({ series, episode, root });
+  const before = await runGuard(paths, flags, sceneId);
+  const patched = structuredClone(original);
+  const target = patched.beats.find(b => (b.ref ?? b.id) === ref);
+  target.cuts[index] = mergePatch(target.cuts[index], patch);
+  writeJson(file, patched);
+  let after;
+  try { after = await runGuard(paths, flags, sceneId); }
+  catch (error) { writeJson(file, original); throw error; }
+  const had = new Set(before.errors), has = new Set(after.errors);
+  const newErrors = after.errors.filter(e => !had.has(e)), fixedErrors = before.errors.filter(e => !has.has(e));
+  const kept = !dryRun && newErrors.length === 0;
+  if (!kept) writeJson(file, original);
+  const label = `beat ${ref}[${index}]`;
+  return {
+    sceneId, cut, kept, dryRun,
+    errorsBefore: before.errors.length, errorsAfter: after.errors.length,
+    fixedErrors: structureGuardMessages(fixedErrors),
+    newErrors: structureGuardMessages(newErrors),
+    cutErrors: structureGuardMessages(after.errors.filter(e => e.includes(label) || e.includes(`${ref}.${index + 1}`))),
+    cutAfter: target.cuts[index],
+    ...(kept && after.errors.length === 0 ? { plan: after.plan } : {}),
+    next: kept
+      ? (after.errors.length ? 'Đã giữ bản vá. Vá tiếp các lỗi còn lại bằng scene_cut_patch.' : 'Cảnh đạt guard: xem thử cut bằng scene_plan_preview (onlyCut) rồi scene_plan_apply.')
+      : (dryRun ? 'Chạy thử, file không đổi. Gọi lại không có dryRun để giữ.' : 'Bản vá thêm lỗi mới nên đã hoàn lại file như cũ. Sửa lại patch theo newErrors.'),
+  };
+}

@@ -35,7 +35,7 @@ function intersectRect(a, b) {
   return { w, h, area: w * h };
 }
 
-function actorStageRect(a) {
+export function actorStageRect(a) {
   const cx = Number.isFinite(a.pieces?.[0]?.x) ? a.pieces[0].x : a.x;
   const w = a.pieces?.[0]?.w ?? Math.max(120, Math.round(a.h * 0.45));
   return { left: cx - w / 2, top: a.y - a.h, width: w, height: a.h };
@@ -151,6 +151,13 @@ function bubbleScreenRect(b) {
   return { left: b.left ?? 0, top: b.top ?? 0, width, height };
 }
 
+const FLYING_MOTION = /^throw-/;
+function isFlying(planCut, p) {
+  const pp = (planCut?.props ?? []).find(x => (x.id ?? x.prop) === p.id);
+  const mt = typeof pp?.motion === 'string' ? pp.motion : pp?.motion?.type;
+  return Boolean(pp && (FLYING_MOTION.test(mt ?? '') || pp.path));
+}
+
 function checkFaceOccluded(cut, cutLabel, issues, planCut, document = null, alphaMasks = null) {
   if (cut.angle === 'ots' || cut.angle === 'reverse') return;
   const actors = cut.actors ?? [];
@@ -186,7 +193,9 @@ function checkFaceOccluded(cut, cutLabel, issues, planCut, document = null, alph
           meanAlpha: +stats.meanAlpha.toFixed(1),
           faceSource: face.source,
           occluderMethod,
+          who: a.who,
           occluder: other.who,
+          occluderKind: 'actor',
           occluderLayer: occLayerId ?? null,
           message: `${cutLabel}: mặt "${a.who}" bị "${other.who}" (z ${other.z} > ${a.z}) che ${Math.round(ratio * 100)}% [${face.source}/${occluderMethod}]`,
         });
@@ -195,6 +204,8 @@ function checkFaceOccluded(cut, cutLabel, issues, planCut, document = null, alph
     if (intentionalBehindProp) continue;
     for (const p of props) {
       if ((p.z ?? 0) <= (a.z ?? 0)) continue;
+      // a projectile in flight crosses faces for a few frames (the hit lands on the target's face): not a framing defect
+      if (isFlying(planCut, p)) continue;
       const occRect = propStageRect(p);
       const bboxRatio = intersectRect(face, occRect).area / faceArea;
       if (bboxRatio < 0.35) continue;

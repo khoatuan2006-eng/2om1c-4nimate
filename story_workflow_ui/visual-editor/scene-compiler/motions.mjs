@@ -524,6 +524,11 @@ export function applyPropMotion(layer, motion, from, to, startX, startY, default
     setKeys('x', xPts);
     setKeys('y', yPts);
     setKeys('rotation', rPts);
+    // a projectile that hit something is gone at the impact (the cut's impact flash takes over): it does not hang there
+    if (spec.vanish === true && spec.bounce !== true && end > fImpact + 1) {
+      const fGone = Math.min(end, fImpact + 3);
+      setKeys('opacity', [{ frame: fImpact, value: 1, easing: 'linear' }, { frame: fGone, value: 0, easing: 'hold' }]);
+    }
   } else if (type === 'float') {
     const amp = spec.distance ?? 10, yPts = [], rPts = [];
     for (let f = from, step = 0; f <= end; f += 12, step++) {

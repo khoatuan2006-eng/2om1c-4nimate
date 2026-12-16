@@ -19,7 +19,7 @@ import { directionSha } from '../agent-runtime/events.mjs';
 import { expandRecipes, RECIPE_KEYS, renderRecipeMenu } from './shot-recipes.mjs';
 import { checkDirectionResources } from './resource-check.mjs';
 import { expandStagedDirection, isDslStage, validateStageFlags } from './direction-dsl.mjs';
-import { dslFieldLines, dslSampleDirection, misplacedRecipeMessage } from './dsl-spec.mjs';
+import { directorToolExamples, dslFieldLines, dslSampleDirection, misplacedRecipeMessage } from './dsl-spec.mjs';
 import { dialogueChecks } from './dialogue-checks.mjs';
 import { resolveWordAnchors, wordTimingsPath } from './word-timing.mjs';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -27,7 +27,7 @@ import { directorOutputSchema } from '../agent-runtime/output-schemas.mjs';
 import { buildEpisodeWorldStates, renderWorldStateBriefSection, validateWorldTransition } from '../world-state.mjs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { draftReview } from './draft-review.mjs';
+import { draftReview, reapplySeparation, separateOverlaps } from './draft-review.mjs';
 import { StudioClient, episodePaths, fail, loadEpisodeConfig, loadSeriesBible, readJson, rel, runCli, stableStringify, writeBytes, writeJson, writeText } from './common.mjs';
 import { requireApprovedBeats, extractDialogue } from './stage1-beats.mjs';
 import { countMentions } from './stage2-casting.mjs';
@@ -649,6 +649,22 @@ export function splitBriefSections(markdown) {
 // §2g (World State) is never dropped: like beats and defects it is a hard constraint, not a suggestion
 export const BRIEF_TRIM_ORDER = Object.freeze(['2f', '2d', '2e', '2b']);
 
+/** Two actors on top of each other: the engine knows both boxes, so it moves one and recompiles the draft. Kept only
+ *  when the blocking draft errors drop; the move is reported as a warning (never silent) and the plan file rewritten. */
+async function separateIfOverlapping(client, r, compiled, review, { log, paths }) {
+  if (!review?.errors.length) return review;
+  const sep = separateOverlaps({ stageIR: compiled.stageIR, document: compiled.document, plan: r.plan, review });
+  if (!sep.moves.length) return review;
+  const again = await client.json('/api/scene-plans/preview', { method: 'POST', body: { plan: sep.plan, probe: true, stageIR: true } });
+  const review2 = again.stageIR ? draftReview({ stageIR: again.stageIR, document: again.document, plan: sep.plan }) : null;
+  if (!review2 || review2.errors.length >= review.errors.length) return review;
+  r.plan = sep.plan;
+  writeJson(join(paths.scenesDir, '_composed', `${r.scene}.plan.json`), r.plan);
+  r.warnings.push(...sep.moves.map(m => m.message));
+  for (const m of sep.moves) log(`  ↔ ${m.message}`);
+  return { ...review2, separated: sep.moves };
+}
+
 /** Fit a brief under maxTokens: shorten RAG bullets, then drop low-priority sections; returns per-section stats. */
 export function budgetBrief(markdown, { maxTokens = 10000 } = {}) {
   let sections = splitBriefSections(markdown);
@@ -699,7 +715,7 @@ export function renderDirectorGuide({ sceneId = '<sceneId>', series = '<series>'
     '- **Mỗi cut bắt buộc có `_intent`** ở đầu: ≥ 8 ký tự, ý đồ góc máy & cảm xúc thật, không để `<điền…>`, không trùng cut liền trước. Khóa `_` chỉ là ghi chú, bị bỏ khi ghép.',
     '- **Chỉ viết DSL dàn cảnh.** Chỗ đứng khai một lần ở `stage.blocking` (`"under:table"`/`"behind:table"` cho quan hệ với đạo cụ), chỉ đổi bằng `move`; cắt `wide → close` là máy quay tiến lại, người không nhảy chỗ. `on` nhận hai alias cho `two-shot`. Đích dưới 5 KB.',
     ...dslFieldLines({ recipeMenuShown: includeRecipes }),
-    '- **Cú pháp DSL mở rộng:** `act.<who>.motion` nhận mảng nối bước có `at`/`frames`/`"stop"` (vd `[{type:"walk-in-left",frames:24,toX:900},{type:"stop",frames:8},{type:"nod",at:32}]`); `path` đặt quỹ đạo `[{x:400,y:960,at:0},{x:900,y:960,at:24}]` và `attach` hỗ trợ gắn lên đạo cụ `{"prop":"table","point":"top"}` hoặc 2 điểm neo `{"who":"a","points":["hand","hand2"],"grips":[0.15,0.85]}`; chiều sâu bật bằng `stage.placement:"depth"` kèm `blocking:{a:{at:"left",depth:"near"}}`/`stageDepth`/`move:{a:{to:"right",toDepth:0.7}}` hoặc recipe ≥ 3 người `with.staging:"depth"`; bật solver chống đè chữ bằng `stage.layout:"solve"`.',
+    '- **Cú pháp DSL mở rộng:** `act.<who>.motion` nhận mảng nối bước có `at`/`frames`/`"stop"` (vd `[{type:"walk-in-left",frames:24,toX:900},{type:"stop",frames:8}]`); `path` đặt quỹ đạo `[{x:400,y:960,at:0},{x:900,y:960,at:24}]` và `attach` hỗ trợ gắn lên đạo cụ `{"prop":"table","point":"top"}` hoặc 2 điểm neo `{"who":"a","points":["hand","hand2"]}`; chiều sâu bật bằng `stage.placement:"depth"` kèm `blocking:{a:{at:"left",depth:"near"}}`/`stageDepth`/`move:{a:{to:"right",toDepth:0.7}}` hoặc recipe ≥ 3 người `with.staging:"depth"`; bật solver chống đè chữ bằng `stage.layout:"solve"`.',
     '- Chỉ chọn `pose`/`face` trong thực đơn ở mục 2 (ngoài thực đơn = cảnh báo cho Reviewer; trong `poseBlacklist`, hoặc có `face` ở nhân vật `omitFace` = lỗi chặn).',
     '- Không hai cut liền nhau trùng cấu hình; không giữ ≥ 3 cut liên tiếp dùng `shot: "wide"` tĩnh; cut > 3.5s phải có camera hoặc chuyển động (`act.<who>.motion`).',
     '- **Đạo cụ trong một cut:** `"props": [{ "id"?, "prop": "<alias>", "at": <x 0–1920>, "y"?, "height"?, "enter"?: "pop-in|fade-in|drop-in", "exit"?: "fade-out", "motion"?: "throw-right|throw-left|arc|float|spin" hoặc {"type":"throw-right","distance":600,"spin":0,"arcHeight":0,"frames":14} }]`. Hiệu ứng chiêu thức (lửa, nước, gió, đao khí, khói) cũng là đạo cụ: đặt vào cut chiêu xảy ra và cho bay bằng `motion`; gỡ bằng `leaveProps: ["<id>"]`.',
@@ -833,6 +849,7 @@ export function renderBrief({ sceneId, episode, series, storyBeats, castingLock,
     '  2. **Đạo cụ PNG nền trong suốt** (dây chuyền, ví cóc, bát xúc xắc…).\n' +
     '  3. **Nền bối cảnh tĩnh 1920×1080 KHÔNG có người**.\n' +
     '  **TUYỆT ĐỐI CẤM nhờ AI vẽ tranh hành động 16:9 có nhân vật hay tự bịa pose hành động từ đầu** (tránh cảm giác phim AI); nếu thiếu tài nguyên tĩnh hợp lệ thì **DỪNG trước khi `--apply`**, xuất Phiếu yêu cầu cho GPT tạo trước và cập nhật `casting-lock.json`.');
+  L.push(...directorToolExamples({ a: shownCast[0], b: shownCast[1] ?? shownCast[0], prop: sceneProps[0]?.[0] }));
   const charRulesAll = Object.entries(seriesBible?.characterRules ?? {});
   const matchedCharRules = charRulesAll.filter(([k]) => shownCast.some(a => a.toLowerCase().includes(k.toLowerCase())));
   const shownCharRules = matchedCharRules.length ? matchedCharRules : charRulesAll;
@@ -1159,6 +1176,7 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
         // Draft review: measure the compiled draft on every camera key. A blocking defect stops apply/capture here, so a
         // round that would fail costs no capture and no reviewer call. It never approves: frames still get reviewed.
         r.draftReview = draftReview({ stageIR: compiled.stageIR, document: compiled.document, plan: r.plan });
+        r.draftReview = await separateIfOverlapping(client, r, compiled, r.draftReview, { log, paths });
         writeJson(join(paths.scenesDir, '_composed', `${r.scene}.draft-review.json`), r.draftReview);
         r.errors.push(...r.draftReview.errors);
         r.warnings.push(...r.draftReview.warnings);
@@ -1195,6 +1213,17 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
       if (applyMode) {
         const projectId = flags.project ?? ctx.config.projectId;
         if (!projectId) fail('Thiếu --project=<id> (hoặc projectId trong pipeline.json)');
+        // apply recomposes the plan from the direction: re-apply the engine's overlap separation recorded by the draft
+        // review of this same direction (no extra compile); a move whose actor stands elsewhere now is dropped
+        const sepFile = join(paths.scenesDir, '_composed', `${r.scene}.draft-review.json`);
+        const recorded = readJson(sepFile, null)?.separated ?? [];
+        if (recorded.length) {
+          const again = reapplySeparation(r.plan, recorded);
+          if (again.applied.length) {
+            r.plan = again.plan;
+            for (const m of again.applied) log(`  ↔ ${m.message}`);
+          }
+        }
         let result;
         try {
           result = await client.json('/api/scene-plans/apply', { method: 'POST', body: { projectId, plan: r.plan, ...(flags['force-resync'] ? { forceResync: true } : {}) } });

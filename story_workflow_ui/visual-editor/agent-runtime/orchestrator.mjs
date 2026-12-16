@@ -1,5 +1,5 @@
 import { openPsdArchive } from '../pipeline/resource-resolver.mjs';
-import { sceneResourceGate } from '../pipeline/resource-gate.mjs';
+import { readDecisions, sceneResourceGate } from '../pipeline/resource-gate.mjs';
 import { agentEventsPath, appendAgentEvent, directionSha } from './events.mjs';
 import { mineDetach } from '../pipeline/detach-mining.mjs';
 // Thin Agent Core Runtime wrapping the 5-stage Studio 3022 pipeline:
@@ -507,12 +507,12 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
           event('recheck', lastRecheck);
         }
         // route: only what the director can change goes back into a repair round
-        const routed = valid ? routeDefects(allDefects, { planFindings: lastGuardFindings, previous: prevReviewDefects, trust: trustPolicy }) : { director: allDefects, story: [], asset: [], human: [] };
+        const routed = valid ? routeDefects(allDefects, { planFindings: lastGuardFindings, previous: prevReviewDefects, trust: trustPolicy, declined: readDecisions(paths, sceneId).filter(d => d.decision === 'decline') }) : { director: allDefects, story: [], asset: [], human: [] };
         runDefects = routed.director;
         sentToRepair = routed.director; codeFixedLast = [];
         prevReviewDefects = allDefects;
         const handOff = [...routed.story, ...routed.asset, ...routed.human];
-        for (const d of routed.asset) { const req = openGapRequest(paths, { scene: sceneId, field: 'pose', ref: d.fixHint || d.observed || d.cutId, asset: 'theo reviewer', note: `Reviewer ${d.cutId} [${d.ruleId}] lặp lại sau lượt sửa.` }); if (!assetGaps.includes(req.id)) assetGaps.push(req.id); }
+        for (const d of routed.asset) { const req = openGapRequest(paths, { scene: sceneId, field: 'pose', ref: d.fixHint || d.observed || d.cutId, asset: 'theo reviewer', note: d.declinedNeed ? `Reviewer ${d.cutId} [${d.ruleId}] cần "${d.declinedNeed}", tài nguyên đã bị từ chối ở Resource Gate: duyệt lại hoặc chấp nhận thiếu.` : `Reviewer ${d.cutId} [${d.ruleId}] lặp lại sau lượt sửa.` }); if (!assetGaps.includes(req.id)) assetGaps.push(req.id); }
         event('review', { verdict: revOut.review?.verdict ?? null, valid: Boolean(valid), defects: (revOut.review?.defects ?? []).length, routed: Object.fromEntries(Object.entries(routed).map(([k, v]) => [k, v.length])) });
         // keep the best round: a repair that makes the review worse is rolled back in Studio (no LLM call)
         if (valid) {

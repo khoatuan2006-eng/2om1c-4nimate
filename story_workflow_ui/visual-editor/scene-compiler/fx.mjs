@@ -7,6 +7,7 @@ import { SWARM_EXITS } from '../bug-swarm.mjs';
 import { cameraGrammarOn } from './camera.mjs';
 import { fail } from './context.mjs';
 import { Z } from './constants.mjs';
+import { actorAnchor } from './attachment.mjs';
 
 /** Resolve automatic emote sides after cut-level and beat-level dialogue are available. */
 export function resolveEmoteSides(effects, bubbleSideByLayer) {
@@ -499,6 +500,24 @@ export function emitCutFx(ctx, b, c) {
   for (const emit of CUT_FX) emit(ctx, b, c);
 }
 
+/** Default size of an anchored effect, as a fraction of the emitter's height. */
+export const EMIT_HEIGHT_RATIO = 0.5;
+
+/**
+ * emit_effect: world placement of an effect fired from an actor's anchor (`fx.from {who, point}`), centred on the point
+ * and mirrored to point at `fx.toward` (or the way the emitter looks). Effect art is drawn pointing right.
+ */
+function emitterPlacement(ctx, c, fx) {
+  const { cutLabel, cutActorLayers } = c, point = fx.from.point ?? 'hand';
+  const holder = cutActorLayers.find(a => a.who === fx.from.who && !a.isOtsShoulder);
+  if (!holder) fail(`${cutLabel}: fx "${fx.effect}" phát từ ${fx.from.who} nhưng nhân vật này không đứng trong cut`);
+  const anchor = actorAnchor(ctx, cutLabel, holder, holder.pieces[0], point, ctx.warnedAnchors);
+  const target = fx.toward ? cutActorLayers.find(a => a.who === fx.toward && !a.isOtsShoulder) : null;
+  if (fx.toward && !target) ctx.planWarnings.push(`${cutLabel}: fx "${fx.effect}" hướng về ${fx.toward} nhưng nhân vật này không có trong cut — giữ hướng nhìn của ${fx.from.who}`);
+  const flipX = target ? target.x < anchor.x : Boolean(holder.flipX);
+  return { ...(fx.placement ?? {}), anchor: 'center', x: Math.round(anchor.x), y: Math.round(anchor.y), height: fx.placement?.height ?? Math.round(holder.h * EMIT_HEIGHT_RATIO), flipX };
+}
+
 /** Catalog effect layers (`cut.fx`): short asset clips with fade in/out, placed in screen space under lockedStage. */
 export function emitEffectLayers(ctx, b, c) {
   const { commands, planWarnings, resolved, registry, layerOf } = ctx, { beat, bi, beatLayerIds, lines } = b;
@@ -510,7 +529,7 @@ export function emitEffectLayers(ctx, b, c) {
     }
     const start = from + Math.min(fx.at ?? 0, cut.frames - 3), end = Math.min(to, start + (fx.frames ?? 10)), name = beat.cuts ? `b${bi}c${ci}-fx${i}` : `b${bi}-fx${i}`;
     const span = end - start, outFrames = Math.max(0, Math.min(6, span - 3)), inFrames = Math.max(0, Math.min(2, span - outFrames - 1));
-    const fp = fx.placement, placed = locked && fp ? { ...fp, ...(Number.isFinite(fp.x) ? { x: px(fp.x) } : {}), ...(Number.isFinite(fp.y) ? { y: py(fp.y) } : {}), ...(Number.isFinite(fp.height) ? { height: ps(fp.height) } : {}) } : fp;
+    const fp = fx.from ? emitterPlacement(ctx, c, fx) : fx.placement, placed = locked && fp ? { ...fp, ...(Number.isFinite(fp.x) ? { x: px(fp.x) } : {}), ...(Number.isFinite(fp.y) ? { y: py(fp.y) } : {}), ...(Number.isFinite(fp.height) ? { height: ps(fp.height) } : {}) } : fp;
     const fxPlacement = fx.layer ? { ...(placed ?? {}), z: fx.layer === 'behind' ? Z.FX_CATALOG_BEHIND : Z.FX_CATALOG_FRONT } : placed;
     commands.push({ op: 'effect', id: name, asset: resolved.effects[fx.effect], from: start, to: end, inFrames, outFrames, ...(fxPlacement ? { placement: fxPlacement } : {}) });
     beatLayerIds.add(layerOf(start, name)); lines.push('fx: ' + fx.effect);

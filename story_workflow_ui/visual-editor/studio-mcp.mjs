@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { requireStudioProtocol } from './studio-protocol.mjs';
 import { retrieveSceneContext, queryKnowledge, openMemoryDb } from './memory/knowledge-rag.mjs';
 import { episodePaths, loadSeriesBible } from './pipeline/common.mjs';
-import { sceneBrief, sceneGuardCheck, sceneReviewPacket } from './agent-runtime/scene-tools.mjs';
+import { sceneBrief, sceneCutPatch, sceneGuardCheck, sceneReviewPacket } from './agent-runtime/scene-tools.mjs';
 import { sceneApply, sceneLabel, sceneLayoutProbe, sceneNextStep, sceneResourceDecide, sceneResourceGateStatus, sceneResources, sceneReviewSubmit } from './agent-runtime/ide-workflow.mjs';
 import { loadOntology, term as ontologyTerm, terms as ontologyTerms, relations as ontologyRelations, suggest as ontologySuggest, rules as ontologyRules } from './ontology/index.mjs';
 
@@ -29,6 +29,7 @@ export const WORKING_LAYER_V2_TOOLS = Object.freeze([
     'studio_ontology_query',
     'scene_brief',
     'scene_guard_check',
+    'scene_cut_patch',
     'scene_review_packet',
     'scene_next_step',
     'scene_resources',
@@ -240,6 +241,11 @@ export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, 
         inputSchema: { series, episode, sceneId: sceneKey, direction: object.optional(), applyAutoFix: z.boolean().optional() },
         annotations: { readOnlyHint: false, openWorldHint: false },
     }, args => localResult(() => sceneGuardCheck({ ...args, root })));
+    rawTool('scene_cut_patch', {
+        description: 'Fix ONE cut of the saved scene direction with a JSON merge patch (null deletes a key), e.g. cut "b2.1" patch {"move":{"minh":{"to":{"near":"phong","gap":"touch"}}}}. Guards the scene and keeps the patch only if it adds no new guard error; otherwise restores the file. Other cuts never change. dryRun:true only reports. Use after scene_guard_check or scene_review_packet to repair a single cut without rewriting the scene.',
+        inputSchema: { series, episode, sceneId: sceneKey, cut: z.string().regex(/^[A-Za-z0-9_-]+\.[1-9][0-9]*$/).max(60), patch: object, dryRun: z.boolean().optional() },
+        annotations: { readOnlyHint: false, openWorldHint: false },
+    }, args => localResult(() => sceneCutPatch({ ...args, root })));
     rawTool('scene_review_packet', {
         description: 'After scene_plan_apply: capture the middle frame of every cut of the saved scene through Studio, run cheap pixel checks (black/blank frames, near-duplicate cuts, extreme exposure) and return per-cut images with the review checklist, the frame rubric from the ontology and the quote/intent of each cut. Approves nothing: the director must not pass its own scene (A4); the human reviews scene by scene. No render/export.',
         inputSchema: { series, episode, sceneId: sceneKey, maxImages: z.number().int().min(1).max(16).optional() },
