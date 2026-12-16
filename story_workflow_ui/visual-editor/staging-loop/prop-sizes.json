@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "note": "Cỡ thật của đạo cụ, dùng chung mọi cảnh: ratio = chiều cao ảnh cắt / chiều cao người đứng ở cùng độ sâu. support: floor (đứng trên sàn) | table (đặt trên mặt một đạo cụ có surface). surface: vùng mặt trên của đạo cụ, tính theo phần của chiều cao ảnh cắt đo từ đáy. Ước theo đồ thật và ảnh cắt, CHƯA người duyệt.",
+  "reviewed": false,
+  "byAsset": {
+    "import/custom_sake_set": {
+      "label": "Bộ bình và chén sake",
+      "ratio": 0.17,
+      "support": "table",
+      "basis": "bình sake cao ~25 cm so với người ~150 cm; ảnh cắt kín chiều cao bằng bình"
+    },
+    "supplemental-7d25defc407ed4c45e37f91fc73143cb92a1d8f212b19cf1170170a74b08cf09": {
+      "label": "Áo tơi",
+      "ratio": 0.42,
+      "support": "floor",
+      "basis": "áo tơi rơm dựng dưới sàn, cao ~60 cm"
+    },
+    "supplemental-e3d715354f2c0bb37ac94d09aaa74cc70ff0079f74282caf0a09286f4db97fdd": {
+      "label": "Bàn cược xúc xắc · 3/4",
+      "ratio": 0.49,
+      "support": "floor",
+      "surface": {
+        "fromBottom": 0.6,
+        "xFrac": [
+          0.2,
+          0.8
+        ]
+      },
+      "basis": "giữ cỡ semantic-registry (260 px khi người near 535 px); đo trên ảnh cắt: mặt bàn xanh 19–58% từ trên xuống, chân bàn chạm đất ở 91%; chỗ đặt đồ = giữa mặt bàn, 40% từ trên (0.6 từ đáy hộp)"
+    }
+  }
+}
