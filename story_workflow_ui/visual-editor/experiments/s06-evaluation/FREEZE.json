@@ -1,0 +1,24 @@
+{
+ "frozenAt": "2026-12-16T16:47:16.549Z",
+ "criteria": "s06-eval-2.0",
+ "note": "Evaluator V2 and selector frozen before the Agent D holdout is opened or run. Any change after this commit is logged in README-v3 as post-holdout and the holdout is then called an internal test set for that change.",
+ "holdoutLock": {
+  "labels.json": "f0b5f4ef0c5316efd559c658e07ec43d7ebbebb1808a80612909cf9bb11e03f0",
+  "selection-labels.json": "56828bc085f5fe0435d9b70555d27c95f56cdaab6fb7c3cb5a499d5ca600dc01",
+  "build-holdout.mjs": "52422fad2646d0b37654c0c2a00c705c37d6c2d1c1d24cb7e7281212cfb97357"
+ },
+ "files": {
+  "criteria-v2.mjs": "1a0c76ee52da24826e2cfebf600ce5bb3cd38d534f685d45481593a4914d747c",
+  "assets-verified.mjs": "482c66e97de0e8939f8a269affbb0517792c915451b093d6c5e318d88eef0df6",
+  "visibility-v2.mjs": "d04ac6848890222391b463890e4dc7115019bfe899dca5f9b5ac8de9f2590b77",
+  "audit-v2.mjs": "c35237805d8cd02333426e9ff98b1c346e41afa2cf2dacfa56792be0e8ec9f3d",
+  "continuity.mjs": "e2bc364eaf03c7f08b5926b18559285c437f6e1827788e07ed5e3954be25d0da",
+  "candidates.mjs": "76621d3b44373c7f1370ea83c041c297b0170a515cbdcf600ced1d8c41b72ed7",
+  "selector.mjs": "b7bdf64c13b9d23858f81501a0ac87290bfa00780293e65f13dc7d4b7966d0cf",
+  "audit.mjs": "3095fdc88320ca2b71e266ef66a173bcc273ac30e83b6ea9198b91409e199d4f",
+  "criteria.mjs": "25405027801045f90b41afe5c9f9d633b79f986e84b9ee78daaead1a51aaff50",
+  "geometry.mjs": "758dbf0be22c1d685d782e94364274f371ff1d30e856cbbf82933da29db7e906",
+  "adapter.mjs": "a3d6caba959f78926960da716e3389cdc29cd6508e08c310743d1744a73f495a",
+  "contract.mjs": "660ec53896a6e34a628caa35d42e7b78d10c61e7d7ba9ab4ded5995ae525b8c6"
+ }
+}
