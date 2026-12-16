@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "location": "酒馆大厅",
+  "alias": "tanzakuTavern",
+  "asset": "import/psd_c185c0ce206e592328f4",
+  "space": "frame-wide",
+  "spaceNote": "Toạ độ khung hình 1920×1080 của cú máy toàn cảnh như bản dựng thật (khung F0 của b1.1 trong ảnh tổng hợp Khoa gửi, phóng ×3). Chưa phải toạ độ sân khấu của trình biên dịch: phép đổi giữa hai hệ cần camera thật, chưa đo được trên máy đám mây.",
+  "source": "Claude nhìn khung F0 và nền sạch dựng lại từ khung đó (không có file nền gốc trên máy đám mây).",
+  "reviewed": false,
+  "reviewer": null,
+  "floor": {
+    "id": "floor",
+    "label": "Sàn gỗ đứng được",
+    "polygon": [[150, 875], [1660, 875], [1700, 1080], [100, 1080]],
+    "backEdgeY": 875,
+    "note": "Mép sau của sàn là chân ghế dài / quầy ở y≈875. Trên mức đó là tường và ghế, không đứng được."
+  },
+  "frameLimits": {
+    "safe": [40, 24, 1880, 1056],
+    "subtitleBand": [35, 960, 1885, 1038],
+    "note": "Dải phụ đề trong bản dựng thật nằm ở y 960–1038; chân đặt dưới mức này sẽ bị chữ che."
+  },
+  "tables": [
+    {
+      "id": "tableL",
+      "label": "Bàn thấp xanh bên trái",
+      "drawnIn": "background",
+      "top": [[143, 790], [410, 752], [512, 822], [207, 866]],
+      "footprint": [[160, 885], [433, 875], [493, 915], [220, 945]],
+      "frontY": 945,
+      "note": "Có trong nền (nhìn thấy trên khung F0). Chưa rõ là nền hay đạo cụ."
+    },
+    {
+      "id": "tableR",
+      "label": "Bàn thấp xanh bên phải",
+      "drawnIn": "background",
+      "propAlias": "diceTable?",
+      "top": [[1043, 790], [1300, 753], [1398, 820], [1110, 868]],
+      "footprint": [[1052, 885], [1325, 875], [1390, 915], [1117, 945]],
+      "frontY": 945,
+      "note": "Bàn này vẽ đè lên bình sake thứ hai nên có lẽ là đạo cụ diceTable (đoán, chưa kiểm). Bản thử giữ nó cố định."
+    }
+  ],
+  "occluders": [
+    { "id": "barrelL", "label": "Ghế bọc da bên trái", "box": [0, 330, 235, 1080] },
+    { "id": "barrelR", "label": "Ghế bọc da bên phải", "box": [1640, 240, 1920, 1080] }
+  ],
+  "noStand": [
+    { "id": "backBench", "label": "Ghế dài và bàn phía sau", "polygon": [[150, 560], [1660, 560], [1660, 875], [150, 875]],
+      "note": "Ông chủ quán đang đứng trên vùng này trong bản cũ." }
+  ],
+  "depth": {
+    "model": "linear-horizon",
+    "horizonY": 270,
+    "refY": 852,
+    "refHeight": 450,
+    "note": "Chiều cao người tỉ lệ với (y − 270). Đường chân trời ước từ cạnh trước và cạnh sau mặt bàn trái (tin cậy thấp). Mốc: Tsunade cao 450 px khi chân ở y 852 trong bản cũ."
+  },
+  "propScale": {
+    "note": "Cỡ đạo cụ so với chiều cao người đứng ở cùng độ sâu. Ước theo đồ thật, chưa duyệt.",
+    "sakeBottle": 0.14,
+    "sakeCup": 0.045,
+    "rainCape": 0.3
+  }
+}

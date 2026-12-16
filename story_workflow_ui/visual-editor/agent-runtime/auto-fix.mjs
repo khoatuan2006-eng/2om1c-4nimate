@@ -1,6 +1,10 @@
 // Deterministic repairs applied before spending an LLM call. Only for guard errors whose fix is mechanical and
-// cannot change the story: today that is the same-location position jump ("nhảy vị trí đột ngột"), fixed by pinning
-// the actor with at:"keep" in the cut the guard named. Everything else still goes to the director-repair model.
+// cannot change the story: the same-location position jump ("nhảy vị trí đột ngột"), fixed by pinning the actor with
+// at:"keep" in the cut the guard named; actors[] written into a staged cut, rewritten as act (fields placed by the DSL
+// spec, the ones it has no place for dropped and named); and a `stage` written inside a beat or cut that only repeats
+// the layout already set (root stage, or the actors' own at). Everything else still goes to the director-repair model.
+import { FORBIDDEN_FIELD_MARK, actorFieldInDsl } from '../pipeline/dsl-spec.mjs';
+import { nestedStageExtra } from './dsl-repair-hint.mjs';
 
 const JUMP_RE = /^beat ([\w-]+)(?:\[(\d+)\])?: (\S+) nhảy vị trí đột ngột/;
 const MOVE_RE = /step-in|dash|run|slide-in/;
@@ -13,7 +17,10 @@ function cutsAfter(direction, beat, target) {
   return i < 0 ? [] : all.slice(i + 1);
 }
 
-/** Returns { direction, fixed: [{ref, cutIndex, who}] }. The input direction is never mutated. */
+const NESTED_STAGE_RE = /trường lạ: stage\b/;
+
+/** Returns { direction, fixed: [{ref, cutIndex, who}] }. The input direction is never mutated. Running it again on its
+ *  own result changes nothing. */
 export function autoFixDirection(direction, guardErrors = []) {
   const next = structuredClone(direction ?? {});
   const fixed = [];
@@ -45,17 +52,43 @@ export function autoFixDirection(direction, guardErrors = []) {
     next.stage.location = next.location;
     fixed.push({ ref: null, cutIndex: null, who: '*stage.location' });
   }
-  // L1 DSL: a cut lists performers as act:{alias:{pose,face,...}}; models often write the older actors:[{who,...}].
-  // Rewrite it when every name is on the scene cast (no recipe) — the stage keeps everyone visible either way.
-  if (next.stage && Array.isArray(next.cast) && guardErrors.some(e => /act\/move\/exit để thay đổi diễn viên/.test(String(e)))) {
-    const cast = new Set(next.cast);
+  // Stage DSL: a cut lists performers as act:{alias:{pose,face,...}}; models often write the older actors:[{who,...}].
+  // Rewrite it when every name is on stage (stage.blocking, or the cast list) and the cut has no recipe. Each field goes
+  // where the spec says (dsl-spec actorFieldInDsl): act fields into act.<who>, `at` stays with stage.blocking (the
+  // stage keeps everyone where they stand), and a field the DSL has no place for (speaking, faceSteps, flip, …) is
+  // dropped and listed in `dropped` — copying it into act would only trade this error for "trường lạ trong act".
+  if (next.stage && guardErrors.some(e => String(e?.message ?? e ?? '').includes(FORBIDDEN_FIELD_MARK))) {
+    const cast = new Set([...Object.keys(next.stage?.blocking ?? {}), ...(Array.isArray(next.cast) ? next.cast : [])]);
     for (const beat of next.beats ?? []) for (const [i, cut] of (beat.cuts ?? []).entries()) {
       if (!Array.isArray(cut?.actors) || cut.recipe || !cut.actors.every(a => cast.has(a?.who))) continue;
       const act = { ...(cut.act ?? {}) };
-      for (const { who, at, ...rest } of cut.actors) act[who] = { ...rest, ...(act[who] ?? {}) };
+      const dropped = new Set();
+      for (const actor of cut.actors) {
+        const mine = {};
+        for (const [k, v] of Object.entries(actor)) {
+          const to = actorFieldInDsl(k);
+          if (to === 'act') mine[k] = v;
+          else if (to === null) dropped.add(k);
+        }
+        // what the model already wrote in act wins (a "pose / face" string stays as written)
+        const current = act[actor.who];
+        if (typeof current !== 'string') act[actor.who] = { ...mine, ...(current ?? {}) };
+      }
       delete cut.actors;
       cut.act = act;
-      fixed.push({ ref: beat.ref, cutIndex: i, who: '*actors→act' });
+      fixed.push({ ref: beat.ref, cutIndex: i, who: '*actors→act', ...(dropped.size ? { dropped: [...dropped] } : {}) });
+    }
+  }
+  // a `stage` inside a beat or cut (the scene's stage belongs to the root): drop it only when every part of it repeats
+  // what is already set, so nothing is lost; one with its own layout stays for the director, with the repair hint
+  if (guardErrors.some(e => NESTED_STAGE_RE.test(String(e?.message ?? e ?? '')))) {
+    for (const beat of next.beats ?? []) {
+      for (const [node, cutIndex] of [[beat, null], ...(Array.isArray(beat?.cuts) ? beat.cuts.map((c, i) => [c, i]) : [])]) {
+        if (!node || typeof node !== 'object' || !Object.hasOwn(node, 'stage')) continue;
+        if (nestedStageExtra(node.stage, next, node).length) continue;
+        delete node.stage;
+        fixed.push({ ref: beat.ref ?? null, cutIndex, who: '*stage', field: 'stage', reason: 'redundant' });
+      }
     }
   }
   return { direction: next, fixed };

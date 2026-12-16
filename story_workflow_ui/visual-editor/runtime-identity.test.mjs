@@ -28,3 +28,13 @@ test('same-path source, dependency and compiled changes invalidate reuse; projec
  const withScene=await runtimeVersion(config);await writeFile(join(source,'scene-data.json'),'{"duration":120}');assert.notEqual(await runtimeVersion(config),withScene);
  await writeFile(join(source,'utility.mjs'),"const generated = \"import data from './missing.json';\";");await runtimeVersion(config);
 });
+test('a missing imported JSON changes the version instead of stopping startup',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'runtime-missing-json-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const editor=join(root,'editor');await mkdir(editor);
+ await writeFile(join(editor,'scene.tsx'),"import data from './gone.json';\nexport default data;\n");
+ const opts={editorDirectory:editor,sourceDirectories:[editor],dependencyFiles:[],frontendDirectory:join(root,'dist')};
+ const missing=await runtimeVersion(opts);
+ assert.equal(missing.length,64);
+ await writeFile(join(editor,'gone.json'),'{}');
+ assert.notEqual(await runtimeVersion(opts),missing);
+});

@@ -49,7 +49,7 @@ export const CUT_PASSES = Object.freeze([
     Object.assign(c, castCut(ctx, b, c));
     Object.assign(c, blockCut(ctx, c));
   }),
-  cutPass('camera', ['cut', 'from', 'to', 'seg', 'S', 'cutLabel', 'locked', 'stableStage', 'cutAngle', 'lockedH', 'actorEntries', 'beatPositions', 'flipPositions', 'primaryWho', 'otsShoulderWho', 'focusSet', 'effectiveSpeech'],
+  cutPass('camera', ['cut', 'from', 'to', 'seg', 'S', 'cutLabel', 'locked', 'stableStage', 'cutAngle', 'lockedH', 'actorEntries', 'beatPositions', 'flipPositions', 'primaryWho', 'otsShoulderWho', 'focusSet', 'effectiveSpeech', 'speechWho'],
     ['camSpan', 'camOffset', 'otsShoulderSide', 'primaryFacesRight', 'primaryOnRight', 'view', 'px', 'py', 'ps'], (ctx, b, c) => {
     Object.assign(c, angleFraming(c, ctx.stage));
     c.camSpan = cutCamera(ctx, b, c);

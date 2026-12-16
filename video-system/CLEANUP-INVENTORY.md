@@ -38,9 +38,16 @@ Lập 2026-11-14. Đây là danh sách ứng viên, **không** phải lệnh xó
 ## File lẻ ở gốc (nghi không còn dùng, chưa kiểm chứng bằng chạy thử)
 `elder_*.png/svg/html`, `test_*.png`, `character_scene_studio.html`, `multi_agent_workflow_ui.html`, `add-s06-courtyard.mjs`, `serve_studio.mjs`.
 
-## Script một lần trong `visual-editor` (không thấy file nào khác tham chiếu)
-`build-ep02-*.mjs` (4), `integrate.mjs`, `add-graphics.mjs`, `qa-long-project.mjs`, `authoring-benchmark.mjs`, `s0x-*.json`, `Scene4Memory.tsx`, `PastLifeSequence.tsx`, `SystemAbilityPanel.tsx`.
-Cần chạy `video:edit:test` và `tsc` sau khi di chuyển để xác nhận không vỡ.
+## Đã dọn mã (2026-12-16, qua git; khôi phục bằng `git checkout <commit>^ -- <file>`)
+- Quét khả năng chạm tới từ mọi điểm vào (script npm, server, MCP, CLI ghi trong tài liệu) và test. Xóa 51 file được track mà không điểm vào nào dùng: 35 script một lần theo cảnh trong `visual-editor/scripts/` (s04–s07, system art), `build-ep02-*.mjs` (4), `ScriptTrace.tsx`, `SystemAbilityPanel.tsx`, `SystemArtwork.tsx`, `SystemVietnameseFont.tsx`, `system-art.json`, `authoring-benchmark.mjs`, `qa-long-project.mjs`, `story-scene-cli.mjs`, `verify-assemblies.mjs`, `verify-export-audio.py`, `test-tts-sentences.mjs`.
+- Hai file test đặt tên sai nên chưa từng chạy được đổi tên: `workflow-features.test.mjs`, `keyframe-operations.test.mjs`.
+- Test đo composition EP01 cũ (`composition-dependencies`, `composition-media`) tự bỏ qua khi composition không còn nạp EP01; ngưỡng thời gian của `fast-preview` chỉ kiểm khi `PERF_BUDGET=1`.
+
+## Đã chuyển vào Thùng rác Windows (2026-12-16, theo yêu cầu; khôi phục được từ Thùng rác)
+- `visual-editor/`: `scratch-build-*.mjs` (9), `Scene4Memory.tsx`, `PastLifeSequence.tsx`, `scripts/import-*.mjs` (6), `source-preservation.test.mjs` (test cục bộ cho EP01 đã gỡ), 130 thư mục `data.lease-stale-*`. Không file nào được git theo dõi. `stage2-casting.mjs --import-legacy` không còn file `scratch-build-*` cũ để nhập; casting các tập đó đã khóa trong `series-casting.json`.
+- Đã khôi phục lại 10 file `visual-editor/s0x-*.json`: mã cảnh EP01 cũ trong `preproduction/nhat-thanh/EP01` import chúng, và Studio băm mã đó lúc khởi động. Từ nay `runtime-identity.mjs` ghi nhận JSON bị thiếu thay vì dừng khởi động. Gỡ EP01 cũ (mã TSX, `s0x-*.json`, `legacy-scenes.local.tsx`, `saved-edits.json`) là một bước riêng.
+- Gỡ EP01 cũ khỏi Studio (2026-12-16): bỏ alias `@legacy-scenes` và `legacy-scenes.ts`, bước tự nhập EP01 vào SQLite (`migrateLegacy`), shim của chặng 5, đường dẫn EP01 trong bộ băm phiên bản và trong tìm tài nguyên. Studio không còn đọc `preproduction/nhat-thanh/EP01`, `legacy-scenes.local.tsx`, `saved-edits.json` hay `s0x-*.json`; các file đó (không track) giờ chỉ là dữ liệu cục bộ, có thể bỏ nếu không cần xem lại EP01.
+- Thêm 73 mục không track vào Thùng rác (2026-12-16, theo yêu cầu): 67 script xem thử/kiểm chứng một lần trong `visual-editor/test-fixtures/` (s04–s08, `verify-*`, `prepare-*-ui`), 2 thư mục `test-fixtures/placement-independent/`, `stage-ir-demo/`, cùng `add-graphics.mjs`, `integrate.mjs`, `audit-film-library.py`, `rebuild-film-library.py`. Giữ `test-fixtures/compiler-snapshots/` (CI), `wall-*` và `render_wall_hud.py` (máy chủ Studio dùng qua `wall-quad-server.mjs`), `work.json` (skill nhắc tới).
 
 ## Không đụng
 `visual-editor/data/projects.sqlite` (+wal/shm), `data/media`, `asset_browser/library`, `motion_intro/node_modules`, `creative-memory`.

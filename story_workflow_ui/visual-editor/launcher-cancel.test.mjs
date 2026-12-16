@@ -11,7 +11,7 @@ test('cancelling the actual launcher during build stops its child and never open
  const folder=await mkdtemp(join(tmpdir(),'doyin-editor-test-')),reservation=createServer();reservation.listen(0,'127.0.0.1');await once(reservation,'listening');const port=reservation.address().port;await new Promise(ok=>reservation.close(ok));
  let buildPid,child,logs='',ready=false;
  try{
-  child=fork(resolve(import.meta.dirname,'launch-editor.mjs'),[],{windowsHide:true,stdio:['ignore','pipe','pipe','ipc'],env:{...process.env,EDITOR_DATA_DIR:join(folder,'data'),EDITOR_PORT:String(port),EDITOR_SKIP_LEGACY_MIGRATION:'1',EDITOR_NO_BROWSER:'1'}});
+  child=fork(resolve(import.meta.dirname,'launch-editor.mjs'),[],{windowsHide:true,stdio:['ignore','pipe','pipe','ipc'],env:{...process.env,EDITOR_DATA_DIR:join(folder,'data'),EDITOR_PORT:String(port),EDITOR_NO_BROWSER:'1'}});
   child.stdout.on('data',chunk=>logs+=chunk);child.stderr.on('data',chunk=>logs+=chunk);
   child.on('message',message=>{if(message.type==='building'){buildPid=message.pid;child.send('shutdown');}if(message.type==='ready')ready=true;});
   const timeout=setTimeout(()=>child.kill(),15000);try{await once(child,'exit');}finally{clearTimeout(timeout);}

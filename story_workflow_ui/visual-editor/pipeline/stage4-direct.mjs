@@ -19,6 +19,7 @@ import { directionSha } from '../agent-runtime/events.mjs';
 import { expandRecipes, RECIPE_KEYS, renderRecipeMenu } from './shot-recipes.mjs';
 import { checkDirectionResources } from './resource-check.mjs';
 import { expandStagedDirection, isDslStage, validateStageFlags } from './direction-dsl.mjs';
+import { dslFieldLines, dslSampleDirection, misplacedRecipeMessage } from './dsl-spec.mjs';
 import { dialogueChecks } from './dialogue-checks.mjs';
 import { resolveWordAnchors, wordTimingsPath } from './word-timing.mjs';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -99,12 +100,15 @@ export function previousSceneResources(paths, sceneId) {
   const files = precedingScenes(paths, sceneId);
   for (let j = files.length - 1; j >= 0; j--) {
     const d = readJson(join(paths.scenesDir, `${files[j]}.json`), null);
-    const cast = (d?.cast ?? []).filter(a => typeof a === 'string' && !a.startsWith('<'));
+    const staged = isDslStage(d);
+    // a staged scene has no cast list: its cast is who stands in stage.blocking
+    const cast = (staged ? Object.keys(d.stage?.blocking ?? {}) : (d?.cast ?? [])).filter(a => typeof a === 'string' && !a.startsWith('<'));
     if (!cast.length) continue;
     const props = new Set();
     for (const b of d.beats ?? []) for (const c of [b, ...(b.cuts ?? [])]) for (const p of c.props ?? []) if (typeof p.prop === 'string') props.add(p.prop);
-    // a real, guard-passing scene of the same episode is the best format example for a model director
-    const beat = (d.beats ?? []).find(b => Array.isArray(b.cuts) && b.cuts.length && b.cuts.every(c => !String(c?._intent ?? '').startsWith('<')));
+    // a real, guard-passing scene of the same episode is the best format example for a model director — but only a
+    // staged one: an actors[] file would teach the form the brief no longer teaches (the model copies examples)
+    const beat = staged ? (d.beats ?? []).find(b => Array.isArray(b.cuts) && b.cuts.length && b.cuts.every(c => !String(c?._intent ?? '').startsWith('<'))) : undefined;
     const example = beat ? { scene: files[j], stage: d.stage ?? null, cast, beat: { ...beat, cuts: beat.cuts.slice(0, 2) } } : null;
     return { cast, props: [...props], example };
   }
@@ -237,7 +241,7 @@ export function composePlan({ direction, storyBeats, castingLock, timingLock, pa
     for (const [ci, cut] of (Array.isArray(rest.cuts) ? rest.cuts : []).entries()) {
       const misplaced = RECIPE_KEYS.filter(k => cut && typeof cut === 'object' && k in cut);
       if (!misplaced.length) continue;
-      errors.push(`beat ${ref}[${ci}]: ${misplaced.join('/')} thuộc cấp beat, thay cho cuts — viết {"ref":"${ref}","recipe":"<tên>","with":{…}} và bỏ "cuts" của beat này`);
+      errors.push(misplacedRecipeMessage(`beat ${ref}[${ci}]`, misplaced, ref));
       rest.cuts = rest.cuts.map((c, i) => i === ci ? Object.fromEntries(Object.entries(c).filter(([k]) => !RECIPE_KEYS.includes(k))) : c);
     }
     const normLocation = l => l === undefined ? undefined : typeof l === 'string' ? { asset: resolveAsset(l, castingLock.locations) } : { ...l, asset: resolveAsset(l.asset, castingLock.locations) };
@@ -693,19 +697,19 @@ export function renderDirectorGuide({ sceneId = '<sceneId>', series = '<series>'
     `- \`scenes/${sceneId}.json\` là **JSON thuần**: không code, không vòng lặp, không \`repeat/repeats/loop\`; không tự gõ \`quote\`/\`frames\`/\`id\` (lấy từ story-beats và timing-lock). Khi sửa hãy ghi mới hoàn toàn file sạch, không để trùng khóa.`,
     '- **Trước khi dựng, viết `_understanding` ở đầu file** (2–4 câu, ≥ 60 ký tự, bằng lời của bạn): cảnh này kể gì, cảm xúc chính, ai đối đầu ai ở đâu, và điểm nào dễ hiểu sai. Thiếu thì `scene_apply` từ chối.',
     '- **Mỗi cut bắt buộc có `_intent`** ở đầu: ≥ 8 ký tự, ý đồ góc máy & cảm xúc thật, không để `<điền…>`, không trùng cut liền trước. Khóa `_` chỉ là ghi chú, bị bỏ khi ghép.',
-    '- **Ưu tiên DSL dàn cảnh cho một bối cảnh.** Khai `stage: {location, blocking: {a: "left", b: {near: "a", gap: "touch|talk|far"}}, props: {table: "center-left"}}`; `"under:table"`/`"behind:table"` cho đạo cụ. Mỗi cut chọn `shot` + `on` (hai alias cho `two-shot`), chỉ khai thay đổi `act: {a: "pose / face"}`, `move: {a: "right"}` hay `move: {a: {to: {near: "b", gap: "touch"}}}`, `exit: {a: "left"}`; từ tay: `fx: [{effect, from: {who: "a", point: "hand"}, toward: "b"}]`. `recipe` ở **cấp beat thay cho `cuts`**, vd `{"ref":"b4","recipe":"walk_out","with":{"who":"…"}}`. Compiler tự tính tọa độ, hướng.',
+    '- **Chỉ viết DSL dàn cảnh.** Chỗ đứng khai một lần ở `stage.blocking` (`"under:table"`/`"behind:table"` cho quan hệ với đạo cụ), chỉ đổi bằng `move`; cắt `wide → close` là máy quay tiến lại, người không nhảy chỗ. `on` nhận hai alias cho `two-shot`. Đích dưới 5 KB.',
+    ...dslFieldLines({ recipeMenuShown: includeRecipes }),
     '- **Cú pháp DSL mở rộng:** `act.<who>.motion` nhận mảng nối bước có `at`/`frames`/`"stop"` (vd `[{type:"walk-in-left",frames:24,toX:900},{type:"stop",frames:8}]`); `path` đặt quỹ đạo `[{x:400,y:960,at:0},{x:900,y:960,at:24}]` và `attach` hỗ trợ gắn lên đạo cụ `{"prop":"table","point":"top"}` hoặc 2 điểm neo `{"who":"a","points":["hand","hand2"]}`; chiều sâu bật bằng `stage.placement:"depth"` kèm `blocking:{a:{at:"left",depth:"near"}}`/`stageDepth`/`move:{a:{to:"right",toDepth:0.7}}` hoặc recipe ≥ 3 người `with.staging:"depth"`; bật solver chống đè chữ bằng `stage.layout:"solve"`.',
     '- Chỉ chọn `pose`/`face` trong thực đơn ở mục 2 (ngoài thực đơn = cảnh báo cho Reviewer; trong `poseBlacklist`, hoặc có `face` ở nhân vật `omitFace` = lỗi chặn).',
-    '- Không hai cut liền nhau trùng cấu hình; không giữ ≥ 3 cut liên tiếp dùng `shot: "wide"` tĩnh; cut > 3.5s phải có camera/chuyển động/`faceSteps`.',
+    '- Không hai cut liền nhau trùng cấu hình; không giữ ≥ 3 cut liên tiếp dùng `shot: "wide"` tĩnh; cut > 3.5s phải có camera hoặc chuyển động (`act.<who>.motion`).',
     '- **Đạo cụ trong một cut:** `"props": [{ "id"?, "prop": "<alias>", "at": <x 0–1920>, "y"?, "height"?, "enter"?: "pop-in|fade-in|drop-in", "exit"?: "fade-out", "motion"?: "throw-right|throw-left|arc|float|spin" hoặc {"type":"throw-right","distance":600,"spin":0,"arcHeight":0,"frames":14} }]`. Hiệu ứng chiêu thức (lửa, nước, gió, đao khí, khói) cũng là đạo cụ: đặt vào cut chiêu xảy ra và cho bay bằng `motion`; gỡ bằng `leaveProps: ["<id>"]`.',
-    '- Đặc tả đạo cụ bằng `on: "aliasDaoCu"` trong DSL. Đạo cụ tạm thời có `id` đi theo đến khi đổi `location` hoặc khai `leaveProps`. Với cut kiểu `actors: []`, dùng `focusProp` trên sân khấu khóa hoặc `solo` cho một chèn hình riêng.',
-    '- `ambientGrade` / `eyeCut` / `reactionCorner` / `focusRack` / `faceSteps` chỉ dùng đúng cao trào hoặc điểm phản ứng, không rải đều.',
+    '- Đặc tả đạo cụ bằng `on: "aliasDaoCu"`. Đạo cụ tạm thời có `id` đi theo đến khi khai `leaveProps`.',
+    '- `ambientGrade` / `eyeCut` / `reactionCorner` / `focusRack` chỉ dùng đúng cao trào hoặc điểm phản ứng, không rải đều.',
     '- Beat có 1 câu `"…"` khai `speech` (`{"who":"alias","fromQuote":true}`); beat có ≥ 2 câu `"…"` **bắt buộc** gắn `speech: {"who":"…","text":"…"}` trên từng cut ứng với đúng người nói (không đặt `beat.speech.fromQuote` ở cấp beat); beat thuần lời dẫn **không** gắn `speech.fromQuote`.',
-    '- **Khóa trục vị trí**: Trên cùng 1 bối cảnh, giữ nguyên `at` của nhân vật xuyên suốt các cut (cắt `wide → medium → close` là máy quay tiến lại gần, KHÔNG nhảy `left ↔ center ↔ right`); chỉ đổi chỗ khi có `motion` di chuyển.',
     '- **Diễn hành động thuần 2D trên sprite PSD gốc (CẤM vẽ tranh hành động AI)**: Mọi hành động (nhảy lao đi, đáp đất, bước đi, lùi, vọt tới) đều dựng trực tiếp trên sprite PSD gốc bằng `motion` (`leap-out-left/right`, `drop-in`, `walk-in-left/right`, `dash-left/right`, `run-left/right`, `recoil`) kết hợp `trail`, `lines`, `cameraShake`, `sfx`.',
     `- Chạy \`node visual-editor/pipeline/stage4-direct.mjs --series=${series} --episode=${episode} --scene=${sceneId}\` đến khi hết lỗi, rồi \`--tier1\`.`, '',
     '## 3b. Gia vị điện ảnh có sẵn (đừng để cảnh khô/tĩnh)', '',
-    '- Cách viết: `cameraShake`: `true` hoặc `{"intensity":12,"frames":8}` · `cutTransition` có thể là `{"type":"shutter","sfx":"whoosh"}` · `actor.speaking`: `true|"calm"|"excited"` · `bgm`/`ambience` bỏ trống nếu chỉ dùng thoại + SFX.',
+    '- Cách viết: `cameraShake`: `true` hoặc `{"intensity":12,"frames":8}` · `cutTransition` có thể là `{"type":"shutter","sfx":"whoosh"}` · người nói tự nhép miệng theo `speech.who` · `bgm`/`ambience` bỏ trống nếu chỉ dùng thoại + SFX.',
     '- **Phối âm theo đoạn [E6]**: Nếu có dùng nhạc, `"bgm": [{"preset":"naruto-sorrow"},{"at":"b4.1","preset":"naruto-resolve"}]` — đổi nhạc chỉ ở chỗ truyện đổi cảm xúc (2–5 đoạn/cảnh); `ambience` viết cùng kiểu, đổi theo bối cảnh. Nếu người dùng muốn bản sạch chỉ thoại + SFX, bỏ hẳn `bgm` & `ambience`. Mỗi `sfx` phải gắn với một hành động thấy được; để mặc định âm lượng; không dùng âm thanh meme.',
     '- Thực đơn đầy đủ (sinh từ ontology — chỉ dùng đúng các tên này):',
     ontologyMenuText(), ''];
@@ -732,7 +736,7 @@ export function renderHardLimits({ locations = [], castingLock, registry, series
     '- Đứng yên cạnh nhau cách ≥ 160px và **cùng `depth`** (khác depth = khác cỡ, C11). `depth` đổi cả cỡ lẫn lớp vẽ (near trên mid trên far).',
     '- Giữ khung chính: cut cùng cỡ cảnh không để camera trôi quá 120px (C2); cận một người rồi trở về đúng khung chính.',
     '- Đạo cụ cố định đặt đúng bố trí hiện tại của bối cảnh (C10, mục "Bố trí bối cảnh hiện tại"); đổi phải khai `_setChange`.',
-    '- Người rời cảnh mà còn đạo cụ gắn theo (`attach`) thì khai cả `leave` và `leaveProps`.',
+    '- Người rời cảnh mà còn đạo cụ gắn theo (`attach`) thì khai cả `exit` và `leaveProps`.',
     '- Trước khi apply: `--probe` (hoặc tool `scene_layout_probe`) đo thật ai che mặt ai, mặt ai bị cắt khung — đừng đoán thứ tự lớp.',
   );
   return L;
@@ -800,7 +804,7 @@ export function renderBrief({ sceneId, episode, series, storyBeats, castingLock,
     printedInventoryByAsset.set(assetKey, alias);
     L.push(`  - pose gợi ý: ${paletteLine(e.posePalette)}`);
     if (e.inventory?.poses?.length) L.push(`  - **toàn bộ ${e.inventory.poses.length} pose có thật** (dùng được hết): ${inventoryLine(e.inventory.poses, e.posePalette)}`);
-    L.push(e.omitFace ? '  - face: **KHÔNG gán `face`** (omitFace: mặt nạ/không đè mặt lên đầu) — không dùng `face`/`faceSteps.face` cho nhân vật này' : `  - face gợi ý: ${paletteLine(e.facePalette)}`);
+    L.push(e.omitFace ? '  - face: **KHÔNG gán `face`** (omitFace: mặt nạ/không đè mặt lên đầu) — không dùng `face` cho nhân vật này' : `  - face gợi ý: ${paletteLine(e.facePalette)}`);
     if (!e.omitFace && e.inventory?.faces?.length) L.push(`  - **toàn bộ ${e.inventory.faces.length} nét mặt có thật**: ${inventoryLine(e.inventory.faces, e.facePalette)}`);
     if (bl.length) L.push(`  - ⛔ poseBlacklist: ${bl.join(', ')}`);
   }
@@ -865,24 +869,21 @@ export function renderBrief({ sceneId, episode, series, storyBeats, castingLock,
     }
   }
   if (setLayout.length) L.push('', ...setLayout);
-  if (worldState?.sceneId) L.push('', ...renderWorldStateBriefSection(worldState).trimEnd().split(/\r?\n/), '', '> Giữ liên tục với trạng thái trên (luật W1–W5): cùng bối cảnh thì giữ biến thể nhân vật, đạo cụ đang cầm, vị trí và chỗ đứng sau bàn; muốn đổi phải có lối vào, `leave`/`leaveProps` hoặc lời dẫn giải thích.');
-  const first = shownCast[0], fe = first ? castingLock.cast[first] : undefined, pose = Object.keys(fe?.posePalette ?? {})[0] ?? '<pose>', faces = fe?.omitFace ? [] : Object.keys(fe?.facePalette ?? {}), face = faces[0];
-  const sample = {
-    version: 1, scene: sceneId, planId: `${episode.toUpperCase()}-${sceneId}`, title: scene.title, location: wanted[0] ?? '<khóa bối cảnh>', persistStage: true, flatCamera: true, lockedStage: true, ...(previousExample?.stage ? { stage: previousExample.stage } : {}), cast: shownCast.slice(0, 3),
-    beats: [{
-      ref: scene.beats[0]?.id ?? 'b1', cuts: [
-        { _intent: 'Cảnh rộng thiết lập không khí, camera trôi chậm', ratio: 0.5, shot: 'wide', camera: 'drift', actors: [{ who: first ?? 'alias', pose, ...(face ? { face } : {}), at: 'left' }] },
-        { _intent: 'Cận mặt nhấn cảm xúc ở câu thoại then chốt', ratio: 0.5, shot: 'close', camera: 'push-in', actors: [{ who: first ?? 'alias', pose, ...(face ? { face } : {}), at: 'center', ...(face ? { faceSteps: [{ atRatio: 0.6, face: faces[1] ?? face }] } : {}) }] }]
-    }]
-  };
+  if (worldState?.sceneId) L.push('', ...renderWorldStateBriefSection(worldState).trimEnd().split(/\r?\n/), '', '> Giữ liên tục với trạng thái trên (luật W1–W5): cùng bối cảnh thì giữ biến thể nhân vật, đạo cụ đang cầm, vị trí và chỗ đứng sau bàn; muốn đổi phải có lối vào, `exit`/`leaveProps` hoặc lời dẫn giải thích.');
+  const sampleCast = shownCast.slice(0, 2).map(who => {
+    const e = castingLock.cast?.[who] ?? {};
+    const faces = e.omitFace ? [] : Object.keys(e.facePalette ?? {});
+    return { who, pose: Object.keys(e.posePalette ?? {})[0], face: faces[0], faces, omitFace: Boolean(e.omitFace) };
+  });
+  const sample = dslSampleDirection({ sceneId, planId: `${episode.toUpperCase()}-${sceneId}`, title: scene.title, location: wanted[0] ?? '<khóa bối cảnh>', beatIds: scene.beats.map(b => b.id), cast: sampleCast });
   if (!omitGuide) L.push(...renderDirectorGuide({ sceneId, series, episode, includeRecipes }));
   else L.push('', '## 3. Quy tắc & thực đơn', '', '- Xem phần hướng dẫn cố định trong system instruction (quy tắc §3, thực đơn §3b sinh từ ontology).', '');
   L.push(
     `## 4. Mẫu \`scenes/${sceneId}.json\``, '', '```json', JSON.stringify(sample, null, 2), '```', '');
-  if (previousExample?.beat) L.push(`### Ví dụ ĐÚNG CHUẨN từ cảnh trước (${previousExample.scene}, đã qua guard) — chép đúng cấu trúc này`, '',
-    '- Mỗi cut liệt kê người xuất hiện trong `actors:[{who, pose, face, at?, faceTo?, look?, motion?, speaking?}]` — khóa là `who` (alias), KHÔNG dùng `alias`.',
-    '- Giữ nguyên các cờ trong `stage` như cảnh mẫu. Nếu thêm `stage.blocking`/`stage.props` thì giá trị là VỊ TRÍ SÂN KHẤU (left, center-left, center, center-right, right) hoặc {at, depth}, KHÔNG phải alias nhân vật.', '',
-    '```json', JSON.stringify({ stage: previousExample.stage ?? undefined, cast: previousExample.cast, beats: [previousExample.beat] }), '```', '');
+  // only a staged scene is shown (previousSceneResources gives no other): its stage sets who stands where
+  if (previousExample?.beat && previousExample.stage?.blocking && isDslStage(previousExample)) L.push(`### Ví dụ ĐÚNG CHUẨN từ cảnh trước (${previousExample.scene}, đã qua guard)`, '',
+    '- Cùng DSL như mẫu trên: `stage.blocking` đặt chỗ đứng, cut chỉ khai `on` và thay đổi `act`/`move`/`exit`. Giá trị trong `blocking` là VỊ TRÍ SÂN KHẤU (left, center-left, center, center-right, right) hoặc {at, depth}, KHÔNG phải alias.', '',
+    '```json', JSON.stringify({ stage: previousExample.stage, beats: [previousExample.beat] }), '```', '');
   return L.join('\n');
 }
 

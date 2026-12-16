@@ -1,7 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
-import {mkdirSync,readFileSync,writeFileSync,readdirSync,existsSync,copyFileSync,statSync} from 'node:fs';
-import {resolve,dirname,relative,join} from 'node:path';
-import {createHash,randomUUID} from 'node:crypto';
+import {mkdirSync} from 'node:fs';
+import {resolve,dirname} from 'node:path';
+import {randomUUID} from 'node:crypto';
 import {validateDocument} from './model.mjs';
 import {productionFingerprint} from './production-workflow.mjs';
 import {productionInputsDigest} from './production-inputs.mjs';
@@ -152,36 +152,5 @@ export class ProjectStore{
   restore(sceneId,{revision,restoreRevision},projectId){const previous=this.db.prepare('SELECT document FROM edit_history WHERE scene_id=? AND revision=?').get(sceneId,restoreRevision);if(!previous)fail('Không tìm thấy phiên bản cần khôi phục.',404);return this.saveEdits(sceneId,{...parse(previous.document),revision},projectId);}
 }
 
-const json=file=>parse(readFileSync(file,'utf8').replace(/^\uFEFF/,''));
-const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-function copyVerifiedTree(from,to,records){
-  if(!existsSync(from))return;mkdirSync(to,{recursive:true});
-  for(const entry of readdirSync(from,{withFileTypes:true})){const src=join(from,entry.name),dest=join(to,entry.name);if(entry.isSymbolicLink())fail('Không chuyển tài nguyên qua symbolic link.');if(entry.isDirectory())copyVerifiedTree(src,dest,records);else{const bytes=readFileSync(src),sha256=hash(bytes);if(!existsSync(dest))copyFileSync(src,dest);if(hash(readFileSync(dest))!==sha256)fail('Bản sao tài nguyên khác nguồn: '+src);records.push({source:src,destination:dest,sha256,bytes:bytes.length});}}
-}
-const ranges=(points,duration)=>{const list=[0,...points,duration].filter((n,i,a)=>a.indexOf(n)===i).sort((a,b)=>a-b);return list.slice(0,-1).map((from,i)=>({from,to:list[i+1]}));};
-export function migrateLegacy(store,{editorRoot=import.meta.dirname,targetRoot=dataRoot}={}){
-  if(store.db.prepare("SELECT value FROM meta WHERE key='legacy-migration-v1'").get())return;
-  const ep=resolve(editorRoot,'../preproduction/nhat-thanh/EP01'),backup=resolve(targetRoot,'backups','legacy-v1'),records=[];
-  mkdirSync(backup,{recursive:true});
-  const savedPath=resolve(editorRoot,'saved-edits.json'),saved=json(savedPath),episode=json(resolve(ep,'episode.json'));
-  for(const file of [savedPath,resolve(ep,'episode.json')]){const dest=resolve(backup,file===savedPath?'saved-edits.json':'episode.json');if(!existsSync(dest))copyFileSync(file,dest);if(hash(readFileSync(file))!==hash(readFileSync(dest)))fail('Bản sao lưu đã khác nguồn; dừng chuyển đổi.');}
-  copyVerifiedTree(resolve(editorRoot,'created-scenes'),resolve(backup,'created-scenes'),records);
-  copyVerifiedTree(resolve(ep,'S01/public'),resolve(targetRoot,'media'),records);
-  mkdirSync(resolve(targetRoot,'jobs'),{recursive:true});
-  for(const name of readdirSync(resolve(editorRoot,'created-scenes')).filter(n=>n.endsWith('.audio.json')))copyFileSync(resolve(editorRoot,'created-scenes',name),resolve(targetRoot,'jobs',name));
-  const s01=json(resolve(ep,'S01/scene-data.json')),s03=json(resolve(ep,'S03/edit-v4.json')),s05=json(resolve(ep,'S05/scene-data.json')),s06=json(resolve(ep,'S06/scene-data.json'));
-  const meta={S01:{duration:1506,shots:s01.shots},S02:{duration:1732,shots:ranges([328,688,1000,1324],1732)},S03:{duration:s03.total,shots:ranges(Object.values(s03.cuts),s03.total)},S04:{duration:1197,shots:ranges([90,158,238,312,374,450,555,604,685,779,839,935,1022,1108],1197)},S05:{duration:1516,shots:s05.shots},S06:{duration:1396,shots:s06.beats.map(b=>({...b,label:b.view}))}};
-  const additions=readdirSync(resolve(editorRoot,'created-scenes')).filter(n=>n.endsWith('.scene.json')).map(n=>{const source=json(resolve(editorRoot,'created-scenes',n));return {source,doc:json(resolve(editorRoot,'created-scenes',n.replace('.scene.json','.edits.json')))};});
-  const locked=[];for(const s of episode.scenes??[]){if(s.status!=='approved-by-user')break;if(meta[s.id])locked.push(s.id);}
-  writeFileSync(resolve(backup,'migration-evidence.json'),encode({at:now(),episodeRevision:episode.revision,project:legacyProjectId,sceneCount:6+additions.length,lockedPrefix:locked,files:records},null,2));
-  store.transaction(()=>{
-    store.create('Nhật Thành · EP01',legacyProjectId);
-    const order=[];
-    for(const [id,m] of Object.entries(meta)){const source={id,title:id,kind:'authored',compositionKey:id,...m};const doc=validateDocument(saved[id],m.duration);store.db.prepare('INSERT INTO scenes VALUES(?,?,?,?,?)').run(id,legacyProjectId,encode(source),encode(doc),doc.revision);order.push(id);}
-    for(const {source,doc} of additions){validateDocument(doc,source.duration);store.db.prepare('INSERT INTO scenes VALUES(?,?,?,?,?)').run(source.id,legacyProjectId,encode({...source,kind:'created'}),encode(doc),doc.revision);order.push(source.id);}
-    store.db.prepare('UPDATE projects SET scene_order=?,locked_prefix=? WHERE id=?').run(encode(order),encode(locked),legacyProjectId);
-    store.db.prepare('INSERT INTO meta VALUES(?,?)').run('legacy-migration-v1',encode({at:now(),episodeRevision:episode.revision,backup}));
-  });
-}
 let singleton;
-export function getProjectStore(){if(!singleton){const candidate=new ProjectStore(resolve(dataRoot,'projects.sqlite'),{productionMode:true});try{if(process.env.EDITOR_SKIP_LEGACY_MIGRATION!=='1')migrateLegacy(candidate);singleton=candidate;}catch(error){candidate.close();throw error;}}return singleton;}
+export function getProjectStore(){if(!singleton){const candidate=new ProjectStore(resolve(dataRoot,'projects.sqlite'),{productionMode:true});singleton=candidate;}return singleton;}

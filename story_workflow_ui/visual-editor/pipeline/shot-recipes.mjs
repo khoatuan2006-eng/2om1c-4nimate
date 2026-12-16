@@ -11,11 +11,12 @@
 
 import { walkExitX, motionEndX } from '../scene-compiler/motions.mjs';
 import { Z, DEFAULT_STAGE } from '../scene-compiler/constants.mjs';
+import { RECIPE_KEYS, RECIPE_LEVEL_RULE } from './dsl-spec.mjs';
 
 const QUOTE_RE = /["“”「」『』]/;
 /** Quoted sentences of a story quote, in order. */
 export const quotedLines = quote => [...String(quote ?? '').matchAll(/["“「『]([^"”」』]+)["”」』]/g)].map(m => m[1].trim()).filter(Boolean);
-export const RECIPE_KEYS = Object.freeze(['recipe', 'with', 'poses', 'ratios', 'set']);
+export { RECIPE_KEYS };
 export const THROW_RESULTS = Object.freeze(['hit', 'miss', 'dodge', 'blocked']);
 
 // ── action geometry (C13/C14 by construction) ───────────────────────────────────────────────────────────────────
@@ -466,7 +467,7 @@ function expandOnce(direction, { castingLock = null, storyBeats = null, prevStat
 /** Short recipe menu for the director brief/guide. */
 export function renderRecipeMenu() {
   return [
-    'SHOT RECIPES (khuyên dùng: chỉ chọn recipe + vai + cảm xúc, code tự bung cut/camera/FX/SFX; viết "cuts" tay khi cần thủ pháp riêng; recipe/with ở CẤP BEAT thay cho cuts, không trong cut):',
+    `SHOT RECIPES (khuyên dùng: chỉ chọn recipe + vai + cảm xúc, code tự bung cut/camera/FX/SFX; viết "cuts" tay khi cần thủ pháp riêng; ${RECIPE_LEVEL_RULE}):`,
     ...RECIPE_NAMES.map(n => `- ${n}(${SHOT_RECIPES[n].roles.join(', ') || '—'}): ${SHOT_RECIPES[n].purpose}`),
     `  cách viết: {"ref":"b3","recipe":"table_dialogue","with":{"speaker":"<alias>","listener":"<alias>","emotion":"${EMOTIONS.join('|')}","others"?:[...],"table"?:"<prop alias>","staging"?:"depth"},"poses"?:{"<alias>":{"pose":"…","face":"…"}},"ratios"?:[…],"_intent":"…"}`,
     `  dàn dựng: enter {"who","from"?} · walk_out {"who","exit"?} · melee_knockback {"attacker","target","result"?:"knockback|fall"}`,

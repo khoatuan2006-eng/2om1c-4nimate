@@ -442,21 +442,18 @@ test('stage 4 tier-1 frame picker takes the middle of each cut and thins long sc
   const frames=stage4.tier1Frames(many,manyLock,5);assert.equal(frames.length,5);assert.equal(frames[0],15);assert.equal(frames.at(-1),585);
 });
 
-test('stage 5 captures bound to document.revision, stitches tier-2 boards, writes the QA report and cleans the shim up',async()=>{
+test('stage 5 captures bound to document.revision, stitches tier-2 boards, writes the QA report',async()=>{
   const scenes=[
     {id:'S01',title:'Rừng đêm',duration:300,shots:[{from:0,to:100,label:'b1'},{from:100,to:300,label:'b2.1'}],planState:{status:'plan-managed'},document:{revision:7,beats:{items:[{review:{status:'pending'}},{review:{status:'pending'}}]}}},
     {id:'S02',title:'Đối thoại',duration:120,shots:[],planState:{status:'detached'},document:{revision:2,beats:{items:[]}}},
   ];
   const studio=await startFakeStudio({scenes}),ctx=setup('ep01'),out=quiet();
-  const root=mkdtempSync(join(tmpdir(),'shim-root-'));
   try{
     writeJson(ctx.paths.config,{projectId:'qa-project'});
-    const shimFile=join(stage5.STUDIO_ROOT,'node_modules','@legacy-scenes.mjs'),shimExisted=existsSync(shimFile);
     const rows=await stage5.main(ctx.args({scene:'S01'}),{client:studio.client,log:out.log});
     assert.deepEqual(rows.map(row=>row.id),['S01']);
     assert.equal(existsSync(join(ctx.paths.boardsDir,'S02-tier2.jpg')),false);
     rows.push(...await stage5.main(ctx.args({scene:'S02'}),{client:studio.client,log:out.log}));
-    assert.equal(existsSync(shimFile),shimExisted,'a shim created for the run is removed again');
     assert.equal(rows.length,2);assert.equal(rows[0].documentRevision,7);
     const captures=studio.calls.filter(c=>c.method==='POST'&&c.path==='/api/preview-evidence/qa-project');
     assert.deepEqual(captures.map(c=>c.body.sceneId),['S01','S02']);
@@ -472,18 +469,8 @@ test('stage 5 captures bound to document.revision, stitches tier-2 boards, write
     assert.match(report,/document\.revision \*\*7\*\*/);assert.match(report,/boards\/S01-tier2\.jpg/);
     assert.match(report,/cut b2\.1 dài 6\.7s/);assert.doesNotMatch(report,/\| S02 \|/);assert.match(readFileSync(scenePaths(ctx.paths,'S02').qaReport,'utf8'),/detached/);
 
-    // Stale revision from Studio's perspective → the capture is refused and the report says so (exit code 1).
-    const stale=startFakeStudioClientWithRevision;void stale;
-    // Shim lifecycle on its own: created for the task, removed even when the task throws, kept when it pre-existed.
-    const shim=join(root,'node_modules','@legacy-scenes.mjs');
-    await assert.rejects(()=>stage5.withLegacyShim(async()=>{assert.ok(existsSync(shim));assert.match(readFileSync(shim,'utf8'),/legacy-scenes\.ts/);throw Error('capture exploded');},{root}),/capture exploded/);
-    assert.equal(existsSync(shim),false,'removed in finally');
-    mkdirSync(join(root,'node_modules'),{recursive:true});writeFileSync(shim,'// user file\n');
-    await stage5.withLegacyShim(async()=>{},{root});assert.equal(readFileSync(shim,'utf8'),'// user file\n','a pre-existing shim is left untouched');
-    await stage5.withLegacyShim(async()=>assert.equal(existsSync(join(root,'x')),false),{root,enabled:false});
   }finally{await studio.close();}
 });
-const startFakeStudioClientWithRevision=null;
 
 test('stage 5 helpers: frame picking is bounded, distinct and inside the scene',()=>{
   assert.deepEqual(stage5.pickFrames({duration:90,shots:[]}),[7,22,37,52,67,82].map(f=>f).length?stage5.pickFrames({duration:90,shots:[]}):[]);
@@ -828,7 +815,7 @@ test('stage 4 --prepare sets up stage 3, projectId, one scaffold, blocks --apply
     assert.equal(studio.calls.filter(c=>c.path==='/api/scene-plans/apply').length-beforeApply,1,'only S01 was applied');
 
     // Stage 5 short --scene=S01 matches EP07-S01
-    await stage5.main(ctx.args({project:'qa-project',scene:'S01','no-shim':true}),{client:studio.client,log:out.log});
+    await stage5.main(ctx.args({project:'qa-project',scene:'S01'}),{client:studio.client,log:out.log});
     assert.ok(existsSync(join(ctx.paths.boardsDir,'EP07-S01-tier2.jpg')));
     assert.equal(existsSync(join(ctx.paths.boardsDir,'EP07-S02-tier2.jpg')),false);
   }finally{await studio.close();}
@@ -994,7 +981,7 @@ test('Phase 1.3 Stage 5 emits review-packet, validates independent review (A4), 
     s1.beats[0].cuts[0]._intent='Thiết lập nhân vật đứng giữa rừng đêm';
     writeJson(join(ctx.paths.scenesDir,'S01.json'),s1);
 
-    await stage5.main(ctx.args({project:'qa-project',scene:'S01','no-shim':true}),{client:studio.client,log:out.log});
+    await stage5.main(ctx.args({project:'qa-project',scene:'S01'}),{client:studio.client,log:out.log});
     const packetFile=join(ctx.paths.scenesDir,'S01.review-packet.json');
     assert.ok(existsSync(packetFile),'stage5 writes S01.review-packet.json');
     const packet=readJson(packetFile);

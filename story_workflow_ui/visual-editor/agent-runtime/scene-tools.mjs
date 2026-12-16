@@ -128,7 +128,7 @@ export async function sceneReviewPacket({ series, episode, sceneId, root, boundP
     throw Error(`pipeline.json của ${series}/${episode} trỏ tới project ${config.projectId}, khác project MCP đang gắn (${boundProjectId})`);
   }
   const client = new StudioClient({ base: studioBase, cookie: sessionCookie, ...(fetchImpl ? { fetchImpl } : {}) });
-  const rows = await keepExitCode(() => stage5.main({ flags: { ...baseFlags({ series, episode, root }), project: boundProjectId ?? config.projectId, scene: sceneId, 'no-shim': true, 'every-cut': true } }, { client, log: quiet }));
+  const rows = await keepExitCode(() => stage5.main({ flags: { ...baseFlags({ series, episode, root }), project: boundProjectId ?? config.projectId, scene: sceneId, 'every-cut': true } }, { client, log: quiet }));
   const row = rows?.[0];
   if (!row) throw Error(`Không chụp được cảnh ${sceneId}`);
   if (row.error) throw Error(`Chụp ${sceneId} lỗi: ${row.error}`);

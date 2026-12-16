@@ -7,29 +7,19 @@ import { ATTACH_KEYS, ATTACH_OFFSET_MAX, ATTACH_PIVOTS, PROP_ANCHOR_POINTS } fro
 import { ANCHOR_POINTS } from '../pose-anchors.mjs';
 import { expandRecipes, RECIPE_KEYS, SHOT_RECIPES } from './shot-recipes.mjs';
 
-export const ACT_FIELDS = Object.freeze(['pose', 'face', 'look', 'faceTo', 'emote', 'depth', 'stageDepth', 'motion', 'path']);
-/** Cut fields only the stage DSL has (the rest of a staged cut is the plan's own cut fields, minus DSL_FORBIDDEN_FIELDS). */
-export const DSL_CUT_FIELDS = Object.freeze(['on', 'act', 'move', 'exit', 'at']);
-/** Plan fields a staged beat or cut must not carry: the cast is set in stage and changed with act/move/exit. */
-export const DSL_FORBIDDEN_FIELDS = Object.freeze(['actors', 'location', 'solo', 'leave']);
-/** Beat fields of a staged beat besides its cuts (a beat has either cuts or a recipe: RECIPE_KEYS in shot-recipes). */
-export const DSL_BEAT_FIELDS = Object.freeze(['ref', 'cuts', 'speech', 'panel']);
+import {
+  ACT_FIELDS, BLOCKING_OBJECT_KEYS, RELATIVE_GAPS, RELATIVE_KEYS, RELATIVE_SIDES, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, L1_STAGE_KEYS, MOVE_OBJECT_KEYS, STAGE_KEYS,
+  STAGE_PROP_LIST_SLOTS,
+  forbiddenFieldMessage, misplacedRecipeMessage, normalizeDslEnums,
+} from './dsl-spec.mjs';
+
+export { RELATIVE_GAPS, RELATIVE_KEYS, RELATIVE_SIDES };
+const RELATIVE_BLOCKING_KEYS = Object.freeze([...RELATIVE_KEYS, 'depth', 'stageDepth']);
+// The DSL's field lists live in dsl-spec.mjs (one place for the compiler, the schema, the brief and the repair hints).
+export { ACT_FIELDS, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS };
 const DEPTH_LEVELS = Object.freeze(['near', 'mid', 'far']);
 const ACTOR_MOTION_KEYS = Object.freeze(['type', 'at', 'frames', 'toX', 'fromYOffset', 'distance', 'toDepth']);
 const CHAIN_STEP_KEYS = Object.freeze(['type', 'at', 'frames', 'toX', 'fromYOffset', 'distance']);
-const MOVE_OBJECT_KEYS = Object.freeze(['to', 'toDepth', 'frames']);
-const BLOCKING_OBJECT_KEYS = Object.freeze(['at', 'depth', 'stageDepth']);
-/**
- * Director Tools v2 (place_relative / move_to): a mark given as a relation to another actor instead of a stage slot.
- * The engine turns it into x so the model never computes coordinates. Gaps are centre-to-centre world px at the locked
- * stage height (~650 px figures): touch ≈ arm's reach (grab, hand over), talk = conversation, far = apart.
- */
-export const RELATIVE_GAPS = Object.freeze({ touch: 200, talk: 320, far: 640 });
-export const RELATIVE_SIDES = Object.freeze(['left', 'right', 'auto']);
-export const RELATIVE_KEYS = Object.freeze(['near', 'side', 'gap']);
-const RELATIVE_BLOCKING_KEYS = Object.freeze([...RELATIVE_KEYS, 'depth', 'stageDepth']);
-const STAGE_KEYS = Object.freeze(['location', 'blocking', 'props', 'placement', 'layout']);
-const L1_STAGE_KEYS = Object.freeze(['placement', 'layout', 'continuity']);
 const STAGE_PROP_OBJECT_KEYS = Object.freeze(['prop', 'id', 'item', 'at', 'y', 'height', 'z', 'depth', 'flip', 'enter', 'exit', 'motion', 'path', 'trail', 'attach', 'ambientGrade', 'contactShadow', 'wound']);
 const isRecord = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const sides = ['left', 'right'];
@@ -534,14 +524,81 @@ function castMap(value, actors, where, errors, failed = new Set()) {
   });
 }
 
+const kindOf = v => v === null ? 'null' : Array.isArray(v) ? 'mảng' : typeof v === 'object' ? 'object' : typeof v;
+const preview = v => { const s = JSON.stringify(v) ?? String(v); return s.length > 80 ? `${s.slice(0, 77)}…` : s; };
+const aliasOr = (table, i, fallback) => Object.keys(table ?? {})[i] ?? fallback;
+
+/**
+ * stage.props written as a list where the DSL has an alias map: `["diceTable", "sakeCup"]`, or items `{prop|id, at?, …}`.
+ * What it means is plain, so it becomes `{alias: slot | {…}}`; an item with no place of its own takes the next slot of
+ * STAGE_PROP_LIST_SLOTS that no one in `blocking` stands on. Returns {props, warning}, or {error} when an item names no
+ * alias (then the intent is not plain and nothing is guessed).
+ */
+export function propsListToMap(list, blocking) {
+  const taken = new Set(Object.values(isRecord(blocking) ? blocking : {}).map(m => (isRecord(m) ? m.at : m)));
+  const free = STAGE_PROP_LIST_SLOTS.filter(slot => !taken.has(slot));
+  const order = free.length ? free : STAGE_PROP_LIST_SLOTS;
+  const props = {};
+  let next = 0;
+  for (const [i, item] of list.entries()) {
+    const alias = typeof item === 'string' ? item : isRecord(item) ? (item.prop ?? item.id) : undefined;
+    if (typeof alias !== 'string' || !alias.trim()) {
+      return { error: `stage.props[${i}]: ${preview(item)} không phải alias đạo cụ` };
+    }
+    if (Object.hasOwn(props, alias)) continue;
+    const slot = () => order[next++ % order.length];
+    if (typeof item === 'string') { props[alias] = slot(); continue; }
+    const { prop, ...spec } = item;
+    if (spec.id === alias) delete spec.id;
+    const placed = spec.at !== undefined || spec.attach !== undefined || spec.path !== undefined;
+    props[alias] = placed ? spec : (Object.keys(spec).length ? { ...spec, at: slot() } : slot());
+  }
+  return { props, warning: `stage.props: viết dạng mảng, đã đọc thành ${preview(props)} — đổi chỗ trong object này nếu cần` };
+}
+
+/** Why `raw` is not a staged direction the compiler can read: one message per field, each with its path, what it got,
+ *  what it needs and a short valid example built from the casting lock's own aliases. */
+function stageShapeErrors(raw, stage, castingLock) {
+  const a = aliasOr(castingLock.cast, 0, '<alias A>'), b = aliasOr(castingLock.cast, 1, '<alias B>');
+  const named = [].concat(isRecord(stage) ? stage.props ?? [] : []).find(v => typeof v === 'string' && Object.hasOwn(castingLock.props ?? {}, v));
+  const prop = named ?? aliasOr(castingLock.props, 0, '<alias đạo cụ>');
+  const blocking = { [a]: 'left', [b]: 'right' };
+  const errors = [];
+  if (!isRecord(stage)) {
+    errors.push(`stage: cần object {location, blocking, props?}, nhận được ${kindOf(stage)} — vd "stage": ${JSON.stringify({ location: aliasOr(castingLock.locations, 0, '<khóa bối cảnh>'), blocking })}`);
+  } else {
+    if (!isRecord(stage.blocking)) {
+      errors.push(`stage.blocking: cần object {alias: "<chỗ>"}, nhận được ${kindOf(stage.blocking)}${stage.blocking === undefined ? '' : ` ${preview(stage.blocking)}`} — vd "blocking": ${JSON.stringify(blocking)}`);
+    }
+    if (stage.props !== undefined && !isRecord(stage.props)) {
+      errors.push(`stage.props: cần object {alias: "<chỗ>" | {at, …}}, nhận được ${kindOf(stage.props)} ${preview(stage.props)} — vd "props": ${JSON.stringify({ [prop]: 'center' })}`);
+    }
+  }
+  if (!Array.isArray(raw.beats)) {
+    const inside = isRecord(stage) && stage.beats !== undefined ? ' (đang nằm trong stage: đưa ra gốc, cùng cấp với stage)' : '';
+    errors.push(`beats: cần mảng beat ở gốc direction, nhận được ${kindOf(raw.beats)}${inside} — vd "beats": [{"ref":"b1","cuts":[…]}]`);
+  }
+  return errors;
+}
+
 /** Lower the scene-level stage and per-cut decisions to ScenePlan v1 fields. */
 export function expandStagedDirection(raw, { castingLock = {}, storyBeats, sceneId, resolveSpeaker, registry = loadSemanticRegistry() } = {}) {
-  const { stage, ...rest } = raw;
+  // a value from a closed list written a little differently ("far right", "slow-drift") is read as the value it means;
+  // one that means none or several stops below with the list (dsl-spec DSL_ENUM_FIELDS)
+  const enums = isRecord(raw) ? normalizeDslEnums(raw) : { direction: raw, warnings: [], errors: [] };
+  raw = enums.direction;
+  let { stage, ...rest } = raw;
   const direction = { ...rest, scene: raw.scene ?? sceneId, version: raw.version ?? 1, location: stage?.location, lockedStage: true, persistStage: true, flatCamera: true, cast: [], beats: [] };
-  const errors = [], warnings = [], rawMarks = new Set();
+  const errors = [...enums.errors], warnings = [...enums.warnings], rawMarks = new Set();
   const result = { direction, errors, warnings, rawMarks, planStage: undefined };
-  if (!isRecord(stage) || !isRecord(stage.blocking) || !isRecord(stage.props ?? {}) || !Array.isArray(raw.beats)) {
-    errors.push('direction cần stage với blocking/props theo alias và mảng beats');
+  if (isRecord(stage) && Array.isArray(stage.props)) {
+    const listed = propsListToMap(stage.props, stage.blocking);
+    if (listed.error) errors.push(listed.error);
+    else { stage = { ...stage, props: listed.props }; warnings.push(listed.warning); }
+  }
+  const shapeErrors = stageShapeErrors(raw, stage, castingLock);
+  if (shapeErrors.length || errors.length) {
+    errors.push(...shapeErrors);
     return result;
   }
   for (const key of Object.keys(stage)) if (!STAGE_KEYS.includes(key)) errors.push(`stage.${key}: trường lạ`);
@@ -589,7 +646,8 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
     const storyBeat = story.get(beat.ref);
     const quoted = extractQuotedDialogueSegments(storyBeat?.quote).filter(line => line.quoted);
     const lowered = { ...beatFields, cuts: [] };
-    if (beat.location || beat.solo || beat.actors || beat.leave) errors.push(`beat ${beat.ref}: dàn cảnh ở stage và thay đổi bằng act/move/exit trong cut`);
+    const beatForbidden = DSL_FORBIDDEN_FIELDS.filter(k => beat[k] !== undefined && beat[k] !== false);
+    if (beatForbidden.length) errors.push(forbiddenFieldMessage(`beat ${beat.ref}`, beatForbidden));
     if (quoted.length && speech && !cuts.some(cut => cut?.speech !== undefined)) lowered.speech = speech;
     if (panel && (panel.style !== 'speech' || quoted.length)) lowered.panel = panel;
     if (!quoted.length && (speech || panel?.style === 'speech')) warnings.push(`beat ${beat.ref}: bỏ bong bóng trên lời dẫn`);
@@ -605,10 +663,11 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
       const fromRecipe = Boolean(authoredRecipe);
       const misplacedRecipe = RECIPE_KEYS.filter(k => k in visual);
       if (misplacedRecipe.length) {
-        errors.push(`${label}: ${misplacedRecipe.join('/')} thuộc cấp beat, thay cho cuts — viết {"ref":"${beat.ref}","recipe":"<tên>","with":{…}} và bỏ "cuts" của beat này`);
+        errors.push(misplacedRecipeMessage(label, misplacedRecipe, beat.ref));
         for (const k of misplacedRecipe) delete visual[k];
       }
-      if (solo || location || leave || (recipeActors && !fromRecipe)) errors.push(`${label}: dùng stage và act/move/exit để thay đổi diễn viên`);
+      const cutForbidden = [...(recipeActors && !fromRecipe ? ['actors'] : []), ...(location ? ['location'] : []), ...(solo ? ['solo'] : []), ...(leave ? ['leave'] : [])];
+      if (cutForbidden.length) errors.push(forbiddenFieldMessage(label, cutForbidden));
       if (visual.ratio !== undefined && visual.ratio !== 'auto' && (!Number.isFinite(visual.ratio) || visual.ratio <= 0)) {
         errors.push(`${label}.ratio: phải là số > 0 hoặc "auto"`);
       }

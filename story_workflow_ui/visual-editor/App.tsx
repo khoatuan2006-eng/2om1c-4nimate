@@ -28,7 +28,7 @@ import {ExportDialog} from './ExportDialog';
 import {BackupDialog} from './BackupDialog';
 import {ProjectsDialog,SceneList,FilmTimeline,projectApi} from './ProjectPanels';
 import {EditDocument} from './Editable';
-import {sceneMeta} from './scenes';
+import {sceneMeta,metaOf} from './scenes';
 import {valueAt,setValue,trackFields,trackKeys,editTrackKey} from './model.mjs';
 import {effectiveZ} from './layer-order.mjs';
 import {AssetLibrary} from './AssetLibrary';
@@ -116,7 +116,7 @@ function App(){
  const draftKey=projectId+':'+scene;
  const [projectLoading,setProjectLoading]=useState(true),[projectError,setProjectError]=useState(''),[projectReload,setProjectReload]=useState(0);
 
- const totalFrames=timelineMode==='film'?(project?.duration||1):sceneMeta[scene].duration;
+ const totalFrames=timelineMode==='film'?(project?.duration||1):metaOf(scene).duration;
  const transport=useTransport({ready,totalFrames,scope:scene+timelineMode+playerAttempt,onSeek:()=>setChosenKey(null)});
  const {player,frame,setFrame,playing,setPlaying,seek}=transport;
 
@@ -152,7 +152,7 @@ function App(){
  usePreviewPlayback({player,enabled:ready&&!dirty&&timelineMode==='scene'&&savedDocumentMatches,projectId,sceneId:scene,documentRevision:revision,scope:scene+timelineMode+playerAttempt,onError:setStatus,...previewControl});
  useEffect(()=>{let live=true;setReady(false);setStatus('Đang mở…');registry.current.clear();history.current=[];future.current=[];setSelected('');setChosenKey(null);setLocked(new Set());setFrame(0);setPlaying(false);
   setSaveBlocked(false);setSaveError('');setConflictDraft(null);setConflictNeeded(false);setConflictServer(null);setMotionTargeting(false);motionOrigin.current=null;setActiveCueId(null);if(!project||project.id!==projectId)return()=>{live=false};if(scene==='EMPTY'){setStatus('Dự án mới · thêm đoạn để bắt đầu');return()=>{live=false};}
-  loadLatestEdits({session:session.current,projectId,scene,duration:sceneMeta[scene].duration}).then(({document:d,current})=>{if(live&&current){savedRef.current=JSON.stringify(d.layers);savedDocumentRef.current=JSON.stringify(d);const result=resolveDraft(d,draftStore.read(projectId,scene),sceneMeta[scene].duration,scene,!!project.lockedPrefix?.includes(scene));const restored=result.status==='restored';setConflictDraft(result.draft&&result.status==='conflict'?result.draft:null);setDoc(result.document);setRevision(d.revision);const state=readResume(browserCache.getItem('editor-resume:'+projectId));resumeFrame.current=state.scene===scene?Math.max(0,Math.min(sceneMeta[scene].duration-1,state.frame||0)):0;setReady(true);setStatus(project.lockedPrefix?.includes(scene)?'Scene đã duyệt · chỉ xem'+(result.draft?' · nháp được giữ riêng':''):restored?'Đã khôi phục chỉnh sửa chưa lưu':`Đã mở ${createdScenes[scene]?.title??scene} · bản ${d.revision}`);if(result.status==='conflict'){setSaveError('Có nháp từ phiên bản cũ. Chọn bản cần giữ; cả hai bản được bảo toàn trước khi thay thế.');setConflictNeeded(true);setConflictServer(d);}}}).catch(e=>{if(live)setStatus(saveFailureMessage(e,'read'));});return()=>{live=false};
+  loadLatestEdits({session:session.current,projectId,scene,duration:metaOf(scene).duration}).then(({document:d,current})=>{if(live&&current){savedRef.current=JSON.stringify(d.layers);savedDocumentRef.current=JSON.stringify(d);const result=resolveDraft(d,draftStore.read(projectId,scene),metaOf(scene).duration,scene,!!project.lockedPrefix?.includes(scene));const restored=result.status==='restored';setConflictDraft(result.draft&&result.status==='conflict'?result.draft:null);setDoc(result.document);setRevision(d.revision);const state=readResume(browserCache.getItem('editor-resume:'+projectId));resumeFrame.current=state.scene===scene?Math.max(0,Math.min(metaOf(scene).duration-1,state.frame||0)):0;setReady(true);setStatus(project.lockedPrefix?.includes(scene)?'Scene đã duyệt · chỉ xem'+(result.draft?' · nháp được giữ riêng':''):restored?'Đã khôi phục chỉnh sửa chưa lưu':`Đã mở ${createdScenes[scene]?.title??scene} · bản ${d.revision}`);if(result.status==='conflict'){setSaveError('Có nháp từ phiên bản cũ. Chọn bản cần giữ; cả hai bản được bảo toàn trước khi thay thế.');setConflictNeeded(true);setConflictServer(d);}}}).catch(e=>{if(live)setStatus(saveFailureMessage(e,'read'));});return()=>{live=false};
  },[scene,projectId,projectReload,project?.id]);
 
  useEffect(()=>{const id=setInterval(()=>setRefresh(n=>n+1),120);return()=>clearInterval(id)},[]);
@@ -166,7 +166,7 @@ function App(){
  const save=async()=>{
   if(sceneReadOnly)return false;
   if(savingRef.current||!ready)return false;savingRef.current=true;setSaving(true);setStatus('Đang lưu vào dự án…');
-  try{const result=await saveEdits({session:session.current,projectId,scene,duration:sceneMeta[scene].duration,document:docRef.current,revision:revisionRef.current,
+  try{const result=await saveEdits({session:session.current,projectId,scene,duration:metaOf(scene).duration,document:docRef.current,revision:revisionRef.current,
    onSaved:(d:any,snapshot:EditDocument)=>{savedRef.current=JSON.stringify(snapshot.layers);savedDocumentRef.current=JSON.stringify(d);if(JSON.stringify(docRef.current.layers)===savedRef.current)draftStore.clear(projectId,scene);else draftStore.write(projectId,scene,{...docRef.current,revision:d.revision});revisionRef.current=d.revision;setRevision(d.revision);setDoc(current=>({...current,revision:d.revision}));setSaveBlocked(false);setSaveError('');setConflictNeeded(false);setConflictServer(null);setConflictDraft(null);setProject((p:any)=>p?.id===projectId?{...p,scenes:p.scenes.map((entry:any)=>entry.id===scene?{...entry,document:{...snapshot,revision:d.revision}}:entry)}:p);setStatus(`Đã lưu · bản ${d.revision}`);},
    onError:(error:any)=>{const message=saveFailureMessage(error);setSaveError(message);setStatus('Cần xử lý việc lưu');setSaveBlocked(isSceneLockedError(error));if(isSceneLockedError(error))setProject((p:any)=>p?.id===projectId?{...p,lockedPrefix:[...new Set([...(p.lockedPrefix??[]),scene])]}:p);if(isRevisionConflict(error)){setConflictNeeded(true);setConflictServer(null);setConflictDraft(null);}else{setConflictNeeded(false);setConflictServer(null);setConflictDraft(null);}},
   });return result.ok&&result.current&&JSON.stringify(docRef.current.layers)===savedRef.current;}finally{savingRef.current=false;setSaving(false);}
@@ -174,7 +174,7 @@ function App(){
  const reopenLockedScene=async()=>{
   if(savingRef.current||session.current.busy)return;
   await session.current.exclusive(async()=>{setProjectBusy(true);try{
-   const latest=await loadLatestEdits({session:session.current,projectId,scene,duration:sceneMeta[scene].duration});if(!latest.current)return;
+   const latest=await loadLatestEdits({session:session.current,projectId,scene,duration:metaOf(scene).duration});if(!latest.current)return;
    const next=prepareConflictResolution({choice:'server',local:docRef.current,server:latest.document,archive:(snapshot:any)=>draftStore.archive(projectId,scene,snapshot)});
    savedRef.current=JSON.stringify(next.layers);savedDocumentRef.current=JSON.stringify(next);docRef.current=next;revisionRef.current=next.revision;setDoc(next);setRevision(next.revision);history.current=[];future.current=[];setChosenKey(null);
    draftStore.clear(projectId,scene);setSaveError('');setSaveBlocked(false);setConflictNeeded(false);setConflictServer(null);setConflictDraft(null);
@@ -184,19 +184,19 @@ function App(){
  };
  const previewConflict=async()=>{
   if(savingRef.current||session.current.busy)return;
-  await session.current.exclusive(async()=>{setProjectBusy(true);try{const result=await loadLatestEdits({session:session.current,projectId,scene,duration:sceneMeta[scene].duration});if(result.current){setConflictServer(result.document);setConflictNeeded(true);}}catch(error:any){setSaveError(saveFailureMessage(error));}finally{setProjectBusy(false);}});
+  await session.current.exclusive(async()=>{setProjectBusy(true);try{const result=await loadLatestEdits({session:session.current,projectId,scene,duration:metaOf(scene).duration});if(result.current){setConflictServer(result.document);setConflictNeeded(true);}}catch(error:any){setSaveError(saveFailureMessage(error));}finally{setProjectBusy(false);}});
  };
  const previewArchivedDraft=async(document:EditDocument)=>{
   if(savingRef.current||session.current.busy)throw Error('Chờ thao tác lưu hiện tại hoàn tất.');
   await session.current.exclusive(async()=>{setProjectBusy(true);try{
-   const latest=await loadLatestEdits({session:session.current,projectId,scene,duration:sceneMeta[scene].duration});if(!latest.current)return;
+   const latest=await loadLatestEdits({session:session.current,projectId,scene,duration:metaOf(scene).duration});if(!latest.current)return;
    setConflictDraft(copy(document));setConflictServer(latest.document);setConflictNeeded(true);setSaveError(`Đã mở nháp bản ${document.revision}. Chỉnh sửa hiện tại được giữ nguyên; chọn bản cần dùng để tiếp tục.`);
   }catch(error:any){throw Error(saveFailureMessage(error,'read'));}finally{setProjectBusy(false);}});
  };
  const resolveConflict=async(choice:'local'|'server')=>{
   if(!conflictServer||savingRef.current||session.current.busy)return;if(choice==='local'&&sceneReadOnly){setSaveError('Scene đã khóa; nháp được giữ riêng và không thể ghi vào bản gốc.');return;}
   await session.current.exclusive(async()=>{setProjectBusy(true);try{
-   if(choice==='server'){const latest=await loadLatestEdits({session:session.current,projectId,scene,duration:sceneMeta[scene].duration});if(!latest.current)return;if(latest.document.revision!==conflictServer.revision){setConflictServer(latest.document);setSaveError('Bản trên máy chủ vừa thay đổi thêm. Đã đọc bản mới; hãy xem số phiên bản rồi chọn lại.');return;}}
+   if(choice==='server'){const latest=await loadLatestEdits({session:session.current,projectId,scene,duration:metaOf(scene).duration});if(!latest.current)return;if(latest.document.revision!==conflictServer.revision){setConflictServer(latest.document);setSaveError('Bản trên máy chủ vừa thay đổi thêm. Đã đọc bản mới; hãy xem số phiên bản rồi chọn lại.');return;}}
    const next=prepareConflictResolution({choice,local:conflictDraft??docRef.current,server:conflictServer,archive:(snapshot:any)=>draftStore.archive(projectId,scene,snapshot)});
    if(conflictDraft&&JSON.stringify(docRef.current.layers)!==JSON.stringify(conflictServer.layers)&&JSON.stringify(docRef.current.layers)!==JSON.stringify(conflictDraft.layers)&&!draftStore.archive(projectId,scene,docRef.current))throw Error('Chưa sao lưu được chỉnh sửa mới trong phiên này.');
    history.current.push(copy(docRef.current));future.current=[];savedRef.current=JSON.stringify(conflictServer.layers);savedDocumentRef.current=JSON.stringify(conflictServer);revisionRef.current=conflictServer.revision;docRef.current=next;setDoc(next);setRevision(next.revision);
@@ -213,7 +213,7 @@ function App(){
   if(adding||savingRef.current||gesture.current||inputStart.current)throw Error('Chờ thao tác hiện tại hoàn tất.');
   return session.current.exclusive(async()=>{setProjectBusy(true);player.current?.pause();const currentView=session.current.capture();try{
    if(dirty&&!(await save()))throw Error('Chưa lưu được bản hiện tại.');
-   const restored=await restoreEdits({session:session.current,projectId,scene,duration:sceneMeta[scene].duration,revision:revisionRef.current,restoreRevision});if(!restored.current)return;
+   const restored=await restoreEdits({session:session.current,projectId,scene,duration:metaOf(scene).duration,revision:revisionRef.current,restoreRevision});if(!restored.current)return;
    const next=restored.document;savedRef.current=JSON.stringify(next.layers);savedDocumentRef.current=JSON.stringify(next);docRef.current=next;revisionRef.current=next.revision;setDoc(next);setRevision(next.revision);history.current=[];future.current=[];draftStore.clear(projectId,scene);setSaveError('');
    setProject((p:any)=>p?.id===projectId?{...p,scenes:p.scenes.map((entry:any)=>entry.id===scene?{...entry,document:next}:entry)}:p);
    setStatus(`Đã khôi phục bản ${restoreRevision} · lưu thành bản ${next.revision}`);
@@ -286,11 +286,11 @@ function App(){
  };
  const updateKey=(action:any)=>{if(sceneReadOnly||session.current.busy||!chosenKey||isLocked||(chosenKey.field==='z'&&orderLocked))return;try{const next=copy(docRef.current);next.layers[selected]=editTrackKey(next.layers[selected],chosenKey.field,chosenKey.frame,action);commit(next);if(action.remove)setChosenKey(null);else if(action.frame!==undefined){setChosenKey({...chosenKey,frame:action.frame});player.current?.seekTo(action.frame)}}catch(e:any){setStatus(e.message)}};
  const deleteKey=()=>updateKey({remove:true});
- const changeKey=(newFrame:number)=>{if(Number.isInteger(newFrame)&&newFrame>=(info?.start??0)&&newFrame<(info?.end??sceneMeta[scene].duration))updateKey({frame:newFrame})};
+ const changeKey=(newFrame:number)=>{if(Number.isInteger(newFrame)&&newFrame>=(info?.start??0)&&newFrame<(info?.end??metaOf(scene).duration))updateKey({frame:newFrame})};
 
  const {startDrag,drag,endDrag,cancelDrag}=useDragDrop({session,saving,playing,selected,setSelected,setChosenKey,sceneReadOnly,locked,registry,player,stage,gesture,docRef,frame,auto,setDoc,commit,motionTargeting,motionOrigin,motionDuration,scene,setMotionTargeting,setStatus});
 
- const shot=sceneMeta[scene].shots.find(s=>frame>=s.from&&frame<s.to)??sceneMeta[scene].shots[0];
+ const shot=metaOf(scene).shots.find(s=>frame>=s.from&&frame<s.to)??metaOf(scene).shots[0]??{from:0,to:metaOf(scene).duration};
  const labels:Record<string,string>={position:'Vị trí X/Y',x:'X',y:'Y',z:'Z · lớp',scale:'Tỉ lệ',rotation:'Xoay',opacity:'Độ mờ',flipX:'Lật ngang',flipY:'Lật dọc'};
 
  const addAsset=async(selection:any,point?:{x?:number;y?:number;clientX?:number;clientY?:number})=>{
@@ -739,7 +739,7 @@ function App(){
   }}/>
 
   {sceneReadOnly&&timelineMode==='scene'&&<p role="status" className="storage-warning">Scene đã duyệt · chỉ xem. Nháp chỉnh sửa được giữ riêng.</p>}
-  <DraftRecoveryDialog open={draftsOpen} projectId={projectId} scene={scene} duration={sceneMeta[scene].duration} onClose={()=>setDraftsOpen(false)} onSelect={previewArchivedDraft}/>
+  <DraftRecoveryDialog open={draftsOpen} projectId={projectId} scene={scene} duration={metaOf(scene).duration} onClose={()=>setDraftsOpen(false)} onSelect={previewArchivedDraft}/>
   {storageWarning&&<p role="alert" className="storage-warning">{storageWarning}</p>}
   {saveError&&<div className="draft-conflict" role="alert"><strong>{saveBlocked?'Scene đã được khóa':conflictNeeded?'Chọn bản chỉnh sửa cần giữ':'Chưa lưu được chỉnh sửa'}</strong><p>{saveError}</p>{saveBlocked?<div><button disabled={saving||projectBusy} onClick={reopenLockedScene}>Giữ nháp và mở lại bản đã khóa</button><button disabled={saving||projectBusy} onClick={()=>setDraftsOpen(true)}>Xem nháp đã giữ</button></div>:conflictNeeded?conflictServer?<><p>Bản đang sửa: {revision} · Bản trên máy chủ: {conflictServer.revision}. Giữ bản của bạn sẽ thay toàn bộ chỉnh sửa hình ảnh của scene ở bản này.</p><div><button disabled={saving||projectBusy} onClick={()=>resolveConflict('local')}>{conflictDraft?'Dùng nháp trên máy này':'Giữ chỉnh sửa của tôi'}</button><button disabled={saving||projectBusy} onClick={()=>resolveConflict('server')}>Dùng bản trên máy chủ</button><button disabled={saving||projectBusy} onClick={previewConflict}>Đọc lại bản mới</button></div></>:<button disabled={saving||projectBusy} onClick={previewConflict}>Xem bản mới trên máy chủ</button>:<button disabled={saving||projectBusy} onClick={()=>save()}>Thử lưu lại</button>}</div>}
 

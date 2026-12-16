@@ -4,15 +4,22 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { fail, fetchWithRetry } from '../pipeline/common.mjs';
+import { fail, fetchWithRetry, PipelineError } from '../pipeline/common.mjs';
+import { isDslStage } from '../pipeline/direction-dsl.mjs';
 import { compactStoryboard } from '../pipeline/storyboard.mjs';
 import { dslStructureHint, structureErrorsForPrompt } from './dsl-repair-hint.mjs';
-import { compactSchema, directorPatchSchema, geminiSchemaConfig, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema, SCHEMA_LEVELS } from './output-schemas.mjs';
+import { checkDirectionPatches, isLengthStop, parseDirectorJson, patchCheckSummary, withJsonReask } from './director-response.mjs';
+import { compactSchema, directorPatchSchema, geminiSchemaConfig, schemaForm, isSchemaRejection, openAIResponseFormat, reviewerOutputSchema, SCHEMA_LEVELS } from './output-schemas.mjs';
 
-/** Pick the response schema for a director call: full-scene schema, or its PATCH variant on repair rounds. */
+/** Pick the response schema for a director call: full-scene schema, or its PATCH variant on repair rounds.
+ *  A repair of an older actors[] file against the stage DSL's schema (the one the brief builds) gets no schema (plain
+ *  JSON mode): the DSL patch schema would forbid the very `actors` fields such a file is written in. */
 export function directorSchemaFor(input, isRepair) {
   if (!input?.outputSchema) return null;
-  return isRepair ? (input.patchSchema ?? directorPatchSchema(input.outputSchema)) : input.outputSchema;
+  if (!isRepair) return input.outputSchema;
+  if (input.patchSchema) return input.patchSchema;
+  if (input.currentDirection && !isDslStage(input.currentDirection) && schemaForm(input.outputSchema) === 'dsl') return null;
+  return directorPatchSchema(input.outputSchema);
 }
 
 /** Send with a response schema while the provider accepts it. If the API rejects the schema itself (HTTP 400,
@@ -40,7 +47,7 @@ export const DIRECTOR_SYSTEM_PROMPT = [
   'Bạn là Đạo diễn hình ảnh Studio 3022. Chỉ trả về DUY NHẤT một JSON object hợp lệ.',
   'Quy tắc bất biến:',
   '- Giữ nguyên version, scene, planId, beats[].ref; không tự gõ quote/frames/id trong beat; không dùng repeat/repeats/loop.',
-  '- Mọi cut bắt buộc có _intent >= 8 ký tự riêng biệt; giữ persistStage:true, flatCamera:true, lockedStage:true.',
+  '- Mọi cut bắt buộc có _intent >= 8 ký tự riêng biệt; dàn cảnh một lần ở stage, mỗi cut chỉ khai on và thay đổi act/move/exit.',
   '- Nếu nhận chế độ PATCH, chỉ trả JSON tối giản {"sceneSet"?:{...},"patches":[{"ref":"b1","cutIndex":0,"set":{...},"remove"?:[...]}]} thay vì viết lại toàn bộ file.',
 ].join('\n');
 
@@ -94,35 +101,49 @@ export function compactPacketForPrompt(packet) {
   return { ...rest, ...(compactStats ? { stats: compactStats } : {}) };
 }
 
-/** Apply minimal `{ sceneSet, patches }` onto `direction`, with safe full-object fallback if LLM returned a full `beats[]` doc. */
-/** Merge plain objects recursively; arrays and scalars replace; null deletes the key. */
-function mergePatch(target, patch) {
-  for (const [k, v] of Object.entries(patch)) {
-    if (v === null) delete target[k];
-    else if (v && typeof v === 'object' && !Array.isArray(v) && target[k] && typeof target[k] === 'object' && !Array.isArray(target[k])) mergePatch(target[k], v);
-    else target[k] = v;
-  }
-  return target;
+/** Apply minimal `{ sceneSet, patches }` onto `direction`, with safe full-object fallback if LLM returned a full `beats[]` doc.
+ *  sceneSet merges deeply (null deletes a key); a patch's set replaces fields, remove deletes them. Each patch is checked
+ *  first (checkDirectionPatches): one aimed at a beat or cut the direction does not have is skipped, never written on
+ *  the beat. Same signature as before; the check itself is returned by directScene as `patchCheck`. */
+export function applyDirectionPatches(direction, payload) {
+  return checkDirectionPatches(direction, payload).direction;
 }
 
-export function applyDirectionPatches(direction, payload) {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return direction;
-  if (Array.isArray(payload.beats) && !Array.isArray(payload.patches)) return payload;
+/** Director answers: the existing parser first, then only a certain syntax repair (trailing comma); else BAD_LLM_JSON. */
+export const parseDirectorAnswer = text => parseDirectorJson(text, extractJsonObject);
+const parsePlain = text => ({ json: extractJsonObject(text), recovered: [] });
 
-  const next = structuredClone(direction ?? {});
-  if (payload.sceneSet && typeof payload.sceneSet === 'object' && !Array.isArray(payload.sceneSet)) {
-    mergePatch(next, payload.sceneSet); // deep: {stage:{props}} must not wipe stage.blocking
+/** The director result shared by every provider: full JSON on the first round, a checked PATCH on a repair. */
+function directorResult(input, isRepair, res) {
+  const check = isRepair ? checkDirectionPatches(input.currentDirection, res.json) : null;
+  return {
+    direction: check ? check.direction : res.json,
+    raw: res.json,
+    mode: check ? (check.mode === 'full' ? 'full' : 'patch') : 'full',
+    ...(check ? { patchCheck: patchCheckSummary(check) } : {}),
+    ...(res.recovered?.length ? { jsonRecovered: res.recovered } : {}),
+  };
+}
+
+/** An answer that could not be read, with what the provider said about it: its stop reason and the call's usage (the
+ *  call was billed, so a run log can count it). Stopped at the output-token limit (OpenAI-compatible/DeepSeek
+ *  finish_reason "length", Gemini finishReason "MAX_TOKENS") is PROVIDER_TRUNCATED, as on the Anthropic path; any other
+ *  unreadable answer stays BAD_LLM_JSON. A readable answer never comes here, whatever its stop reason. */
+function unreadableAnswer(err, { finishReason = null, usage = null } = {}) {
+  if (err?.code !== 'BAD_LLM_JSON') return err;
+  const details = { ...(err.details ?? {}), finishReason, ...(usage ? { usage } : {}) };
+  if (isLengthStop(finishReason)) {
+    const { raw, ...kept } = details; // no answer text on the error
+    return new PipelineError(`Model dừng vì chạm giới hạn token đầu ra (${finishReason}) — JSON bị cắt`, { code: 'PROVIDER_TRUNCATED', details: { ...kept, truncated: true, status: 'unscored' } });
   }
-  for (const p of payload.patches ?? []) {
-    if (!p || typeof p !== 'object') continue;
-    const beat = (next.beats ?? []).find(b => b.ref === p.ref);
-    if (!beat) continue;
-    const target = p.cutIndex !== undefined && Array.isArray(beat.cuts) ? beat.cuts[p.cutIndex] : beat;
-    if (!target || typeof target !== 'object') continue;
-    if (p.set && typeof p.set === 'object' && !Array.isArray(p.set)) Object.assign(target, p.set);
-    for (const k of p.remove ?? []) delete target[k];
-  }
-  return next;
+  err.details = details;
+  return err;
+}
+
+/** Connection attempts made before a call failed, carried on the error so a run log can record them. */
+function withAttempts(err, attempts) {
+  if (err && typeof err === 'object') err.details = { ...(err.details ?? {}), attempts: err.details?.attempts ?? attempts };
+  return err;
 }
 
 export function buildDirectorPrompt({ briefMarkdown, currentDirection, guardErrors = [] }) {
@@ -141,28 +162,50 @@ export function buildDirectorPrompt({ briefMarkdown, currentDirection, guardErro
   return parts.join('\n');
 }
 
-/** Where every cast member stands, beat by beat and cut by cut (path → at), in the guard's own path notation.
- *  Repairs of axis/jump errors need the whole track: patching one beat in isolation moves the jump to its neighbour. */
+/** Where every cast member stands, beat by beat and cut by cut, in the guard's own path notation.
+ *  Repairs of axis/jump errors need the whole track: patching one beat in isolation moves the jump to its neighbour.
+ *  A staged direction: stage.blocking, then each move/exit/at of a cut. An actors[] file: every actors[].at. */
 export function actorPositionTrack(direction) {
   const track = {};
-  const visit = (node, path) => {
-    for (const a of node?.actors ?? []) if (a?.who) (track[a.who] ??= []).push(`${path}=${a.at === undefined ? '(giữ)' : typeof a.at === 'string' ? a.at : Math.round(a.at)}`);
-  };
-  for (const beat of direction?.beats ?? []) {
-    visit(beat, beat.ref);
-    (beat.cuts ?? []).forEach((cut, i) => visit(cut, `${beat.ref}[${i}]`));
+  const push = (who, step) => (track[who] ??= []).push(step);
+  if (isDslStage(direction)) {
+    const slot = v => (v && typeof v === 'object' ? v.at ?? v.to : v);
+    for (const [who, v] of Object.entries(direction?.stage?.blocking ?? {})) push(who, `stage=${slot(v)}`);
+    for (const beat of direction?.beats ?? []) (Array.isArray(beat?.cuts) ? beat.cuts : []).forEach((cut, i) => {
+      const path = `${beat.ref}[${i}]`;
+      for (const [who, v] of Object.entries(cut?.move ?? {})) push(who, `${path}=move ${slot(v)}`);
+      for (const [who, x] of Object.entries(cut?.at ?? {})) push(who, `${path}=${typeof x === 'number' ? Math.round(x) : x}`);
+      for (const [who, v] of Object.entries(cut?.exit ?? {})) push(who, `${path}=exit ${slot(v)}`);
+    });
+  } else {
+    const visit = (node, path) => {
+      for (const a of node?.actors ?? []) if (a?.who) push(a.who, `${path}=${a.at === undefined ? '(giữ)' : typeof a.at === 'string' ? a.at : Math.round(a.at)}`);
+    };
+    for (const beat of direction?.beats ?? []) {
+      visit(beat, beat.ref);
+      (beat.cuts ?? []).forEach((cut, i) => visit(cut, `${beat.ref}[${i}]`));
+    }
   }
   return Object.fromEntries(Object.entries(track).map(([who, steps]) => [who, steps.join(' → ')]));
 }
 
-export const REPAIR_RULES = [
+const REPAIR_COMMON = [
   'Luật PATCH:',
   '- Trả ÍT NHẤT một patch cho mỗi lỗi trong GUARD_ERRORS; patches rỗng bị coi là thất bại.',
   '- Không làm hỏng chỗ đang đúng: chỉ set các trường cần đổi, giữ nguyên phần còn lại.',
+];
+const REPAIR_TAIL = '- Lỗi Studio "pose … không có trong …": thay bằng một pose có thật trong danh sách "Có:" đi kèm lỗi.';
+/** Repair rules for a staged (DSL) direction: the form the brief and the schema teach. */
+export const REPAIR_RULES = [...REPAIR_COMMON,
+  '- Lỗi "nhảy vị trí"/trục: xem ACTOR_POSITIONS. Chỗ đứng khai MỘT lần ở sceneSet.stage.blocking; muốn đổi chỗ thì set `move` của đúng cut (kèm act.<alias>.motion đi/chạy nếu xa), rời cảnh thì set `exit`.',
+  '- Sửa diễn viên trong một cut thì set `act` của cut đó (set thay cả object act: giữ lại người không đổi). KHÔNG thêm `actors`/`location`/`solo`/`leave` vào cut hay beat.',
+  REPAIR_TAIL].join('\n');
+/** Repair rules for an older actors[] file (no stage DSL): patch it in its own form. */
+export const LEGACY_REPAIR_RULES = [...REPAIR_COMMON,
   '- Lỗi "nhảy vị trí"/trục: xem ACTOR_POSITIONS. Chọn MỘT vị trí cho nhân vật trong cả bối cảnh, rồi ở mọi beat/cut sau lần xuất hiện đầu đặt actors[].at = "keep" (hoặc đúng cùng giá trị đó). Muốn đổi chỗ thì phải kèm motion di chuyển (step-in, dash-*, run-*, slide-in-*).',
   '- Sửa actors trong một beat/cut thì gửi lại CẢ mảng actors của beat/cut đó (set thay cả mảng).',
-  '- Lỗi Studio "pose … không có trong …": thay bằng một pose có thật trong danh sách "Có:" đi kèm lỗi.',
-].join('\n');
+  REPAIR_TAIL].join('\n');
+export const repairRulesFor = direction => (isDslStage(direction) ? REPAIR_RULES : LEGACY_REPAIR_RULES);
 
 /** Pose/face names each cast member in the direction may use (the casting lock's curated palettes). */
 export function castPalettes(direction, castingLock) {
@@ -189,9 +232,9 @@ export const PROP_PATCH_HINT = 'PROP_SYNTAX (lỗi [A5] thiếu hiệu ứng chi
 export function buildDirectorRepairPrompt({ currentDirection, guardErrors = [], reviewDefects = [], palettes = null, storyQuotes = null, storyboard = null, defectImages = [] }) {
   const parts = [
     'CHẾ ĐỘ PATCH: chỉ sửa đúng phần lỗi bên dưới và trả JSON {"sceneSet"?:{...},"patches":[{"ref":"b1","cutIndex":0,"set":{...},"remove"?:[...]}]}.',
-    REPAIR_RULES,
+    repairRulesFor(currentDirection),
     'CURRENT_JSON:' + JSON.stringify(compactDirectionForPrompt(currentDirection)),
-    'ACTOR_POSITIONS (đường dẫn=at, theo thứ tự thời gian):' + JSON.stringify(actorPositionTrack(currentDirection)),
+    'ACTOR_POSITIONS (đường dẫn=vị trí, theo thứ tự thời gian):' + JSON.stringify(actorPositionTrack(currentDirection)),
   ];
   if (storyQuotes && Object.keys(storyQuotes).length) parts.push('STORY_BEATS (nguyên văn & quan hệ nhân quả giữa các beat liền kề — bám sát diễn biến, không làm trái câu sau):' + JSON.stringify(storyQuotes));
   const board = compactStoryboard(storyboard);
@@ -311,7 +354,7 @@ export function createGeminiProvider({
     return { res, data, attempts: attempts + 1 };
   }
 
-  async function callGemini({ activeModel, systemPrompt, parts, schema = null }) {
+  async function callGemini({ activeModel, systemPrompt, parts, schema = null, parse = parsePlain }) {
     const t0 = Date.now();
     const models = [activeModel, ...fallbackModels.filter(m => m !== activeModel)];
     const tried = [];
@@ -338,14 +381,17 @@ export function createGeminiProvider({
         if (res.ok) {
           const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? '';
           const usageMeta = data?.usageMetadata ?? {};
+          const usage = {
+            inputTokens: usageMeta.promptTokenCount ?? 0,
+            outputTokens: usageMeta.candidatesTokenCount ?? 0,
+            cachedInputTokens: usageMeta.cachedContentTokenCount ?? 0,
+            thoughtsTokens: usageMeta.thoughtsTokenCount ?? 0, // billed as output, not included in candidatesTokenCount
+          };
+          let parsed;
+          try { parsed = parse(text); } catch (err) { throw withAttempts(unreadableAnswer(err, { finishReason: data?.candidates?.[0]?.finishReason ?? null, usage: { ...usage, model: m } }), attempts); }
           return {
-            json: extractJsonObject(text),
-            usage: {
-              inputTokens: usageMeta.promptTokenCount ?? 0,
-              outputTokens: usageMeta.candidatesTokenCount ?? 0,
-              cachedInputTokens: usageMeta.cachedContentTokenCount ?? 0,
-              thoughtsTokens: usageMeta.thoughtsTokenCount ?? 0, // billed as output, not included in candidatesTokenCount
-            },
+            ...parsed,
+            usage,
             durationMs: Date.now() - t0,
             attempts,
             model: m,
@@ -359,7 +405,7 @@ export function createGeminiProvider({
         if (res.status === 429) { pool.park(entry.index); continue; }                                    // next key
         if ([401, 403].includes(res.status) || (res.status === 400 && INVALID_KEY_RE.test(message))) { pool.park(entry.index, { invalid: true }); continue; }
         if ([404, 503].includes(res.status)) break;                                                        // next model
-        fail(`Gemini HTTP ${res.status}: ${message}`, { code: 'PROVIDER_HTTP', details: { model: m, keyIndex: entry.index } });
+        fail(`Gemini HTTP ${res.status}: ${message}`, { code: 'PROVIDER_HTTP', details: { model: m, keyIndex: entry.index, status: res.status, attempts } });
       }
       if (keys.every(k => deadKeys.has(k))) break; // no valid key left at all
     }
@@ -371,7 +417,7 @@ export function createGeminiProvider({
     }
     const last = [...tried].reverse().find(t => t.model !== '*');
     fail(`Gemini: hết đường gọi (${tried.map(t => `${t.model}#k${t.keyIndex}→${t.status}`).join(', ') || 'không còn key dùng được'})`, {
-      code: last?.status === 429 || !last ? 'PROVIDER_QUOTA' : last.status === 'network' ? 'PROVIDER_NETWORK' : 'PROVIDER_HTTP', details: { tried, keys: poolFor(activeModel).status() },
+      code: last?.status === 429 || !last ? 'PROVIDER_QUOTA' : last.status === 'network' ? 'PROVIDER_NETWORK' : 'PROVIDER_HTTP', details: { tried, keys: poolFor(activeModel).status(), attempts },
     });
   }
 
@@ -383,10 +429,9 @@ export function createGeminiProvider({
     async directScene(input) {
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
-      const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
-      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ inlineData: { mimeType: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : [])], schema }), isRepair ? 'patch' : 'director');
-      const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, raw: res.json, mode: isRepair ? 'patch' : 'full', usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
+      const prompt = withJsonReask(isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input), input.jsonReask, { isRepair });
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callGemini({ activeModel, systemPrompt: directorSystemPrompt(input), parts: [{ text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ inlineData: { mimeType: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : [])], schema, parse: parseDirectorAnswer }), isRepair ? 'patch' : 'director');
+      return { ...directorResult(input, isRepair, res), usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured, schemaLevel: res.schemaLevel, keyIndex: res.keyIndex, fallbackFrom: res.fallbackFrom };
     },
     async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
       const parts = [{ text: buildReviewerPrompt({ packet, boardImages, validationErrors, recheck }) }];
@@ -416,7 +461,7 @@ export function createOpenAICompatibleProvider({
   if (!apiKey) fail('Thiếu OPENAI_API_KEY cho provider "openai"', { code: 'MISSING_API_KEY' });
   const endpoint = `${String(baseUrl).replace(/\/$/, '')}/chat/completions`;
 
-  async function callChat({ activeModel, systemPrompt, content, schema = null, strict = false }) {
+  async function callChat({ activeModel, systemPrompt, content, schema = null, strict = false, parse = parsePlain }) {
     const t0 = Date.now();
     let attempts = 0;
     const res = await fetchWithRetry(fetchImpl, endpoint, {
@@ -431,22 +476,25 @@ export function createOpenAICompatibleProvider({
           { role: 'user', content },
         ],
       }),
-    }, { ...retry, onRetry: () => { attempts++; } });
+    }, { ...retry, onRetry: () => { attempts++; } }).catch(err => { throw withAttempts(err, attempts + 1); });
     const data = await res.json();
     if (!res.ok) {
       const message = data?.error?.message ?? JSON.stringify(data).slice(0, 200);
-      fail(`OpenAI-compatible HTTP ${res.status}: ${message}`, { code: schema && isSchemaRejection(res.status, message) ? 'SCHEMA_REJECTED' : 'PROVIDER_HTTP' });
+      fail(`OpenAI-compatible HTTP ${res.status}: ${message}`, { code: schema && isSchemaRejection(res.status, message) ? 'SCHEMA_REJECTED' : 'PROVIDER_HTTP', details: { status: res.status, attempts: attempts + 1 } });
     }
     const text = data?.choices?.[0]?.message?.content ?? '';
-    const usage = data?.usage ?? {};
+    const u = data?.usage ?? {};
+    const usage = {
+      inputTokens: u.prompt_tokens ?? 0,
+      outputTokens: u.completion_tokens ?? 0, // already includes reasoning tokens
+      cachedInputTokens: u.prompt_tokens_details?.cached_tokens ?? 0,
+      thoughtsTokens: 0,
+    };
+    let parsed;
+    try { parsed = parse(text); } catch (err) { throw withAttempts(unreadableAnswer(err, { finishReason: data?.choices?.[0]?.finish_reason ?? null, usage: { ...usage, model: activeModel } }), attempts + 1); }
     return {
-      json: extractJsonObject(text),
-      usage: {
-        inputTokens: usage.prompt_tokens ?? 0,
-        outputTokens: usage.completion_tokens ?? 0, // already includes reasoning tokens
-        cachedInputTokens: usage.prompt_tokens_details?.cached_tokens ?? 0,
-        thoughtsTokens: 0,
-      },
+      ...parsed,
+      usage,
       durationMs: Date.now() - t0,
       attempts: attempts + 1,
       model: activeModel,
@@ -461,11 +509,10 @@ export function createOpenAICompatibleProvider({
     async directScene(input) {
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
-      const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
+      const prompt = withJsonReask(isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input), input.jsonReask, { isRepair });
       // director schema keeps rare effect fields open and keys optional, so it cannot use strict mode
-      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image_url', image_url: { url: `data:${img.mimeType ?? 'image/jpeg'};base64,${img.base64}` } })) : [])], schema }), isRepair ? 'patch' : 'director');
-      const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, raw: res.json, mode: isRepair ? 'patch' : 'full', usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
+      const res = await sendWithSchema(schemaState, directorSchemaFor(input, isRepair), schema => callChat({ activeModel, systemPrompt: directorSystemPrompt(input), content: [{ type: 'text', text: prompt }, ...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image_url', image_url: { url: `data:${img.mimeType ?? 'image/jpeg'};base64,${img.base64}` } })) : [])], schema, parse: parseDirectorAnswer }), isRepair ? 'patch' : 'director');
+      return { ...directorResult(input, isRepair, res), usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: res.structured };
     },
     async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
       const content = [{ type: 'text', text: buildReviewerPrompt({ packet, boardImages, validationErrors, recheck }) }];
@@ -495,27 +542,31 @@ export function createAnthropicCompatibleProvider({
   if (!apiKey) fail('Thiếu ANTHROPIC_API_KEY (hoặc OPENAI_API_KEY) cho provider "anthropic"', { code: 'MISSING_API_KEY' });
   const endpoint = `${String(baseUrl).replace(/\/$/, '').replace(/\/v1$/, '')}/v1/messages`;
 
-  async function callMessages({ activeModel, systemPrompt, content }) {
+  async function callMessages({ activeModel, systemPrompt, content, parse = parsePlain }) {
     const t0 = Date.now();
     let attempts = 0;
     const res = await fetchWithRetry(fetchImpl, endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey, authorization: `Bearer ${apiKey}`, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: activeModel, max_tokens: maxTokens, temperature: 0.3, system: systemPrompt, messages: [{ role: 'user', content }] }),
-    }, { ...retry, onRetry: () => { attempts++; } });
+    }, { ...retry, onRetry: () => { attempts++; } }).catch(err => { throw withAttempts(err, attempts + 1); });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) fail(`Anthropic-compatible HTTP ${res.status}: ${data?.error?.message ?? JSON.stringify(data).slice(0, 200)}`, { code: 'PROVIDER_HTTP' });
+    if (!res.ok) fail(`Anthropic-compatible HTTP ${res.status}: ${data?.error?.message ?? JSON.stringify(data).slice(0, 200)}`, { code: 'PROVIDER_HTTP', details: { status: res.status, attempts: attempts + 1 } });
     const text = (data?.content ?? []).filter(c => c?.type === 'text').map(c => c.text).join('');
-    if (data?.stop_reason === 'max_tokens') fail(`Model dừng vì hết max_tokens (${maxTokens}) — JSON bị cắt`, { code: 'PROVIDER_TRUNCATED' });
-    const usage = data?.usage ?? {};
+    const u = data?.usage ?? {};
+    const usage = {
+      inputTokens: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+      outputTokens: u.output_tokens ?? 0,
+      cachedInputTokens: u.cache_read_input_tokens ?? 0,
+      thoughtsTokens: 0,
+    };
+    const billed = { ...usage, model: data?.model ?? activeModel };
+    if (data?.stop_reason === 'max_tokens') fail(`Model dừng vì hết max_tokens (${maxTokens}) — JSON bị cắt`, { code: 'PROVIDER_TRUNCATED', details: { attempts: attempts + 1, finishReason: 'max_tokens', truncated: true, status: 'unscored', usage: billed } });
+    let parsed;
+    try { parsed = parse(text); } catch (err) { throw withAttempts(unreadableAnswer(err, { finishReason: data?.stop_reason ?? null, usage: billed }), attempts + 1); }
     return {
-      json: extractJsonObject(text),
-      usage: {
-        inputTokens: (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
-        outputTokens: usage.output_tokens ?? 0,
-        cachedInputTokens: usage.cache_read_input_tokens ?? 0,
-        thoughtsTokens: 0,
-      },
+      ...parsed,
+      usage,
       durationMs: Date.now() - t0,
       attempts: attempts + 1,
       model: data?.model ?? activeModel,
@@ -530,10 +581,9 @@ export function createAnthropicCompatibleProvider({
     async directScene(input) {
       const isRepair = Boolean(input.currentDirection && ((input.attempt ?? 1) >= 2 || (input.round ?? 1) >= 2));
       const activeModel = isRepair ? repairModel : model;
-      const prompt = isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input);
-      const res = await callMessages({ activeModel, systemPrompt: directorSystemPrompt(input), content: [...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : []), { type: 'text', text: prompt }] });
-      const direction = isRepair ? applyDirectionPatches(input.currentDirection, res.json) : res.json;
-      return { direction, raw: res.json, mode: isRepair ? 'patch' : 'full', usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: 'off' };
+      const prompt = withJsonReask(isRepair ? buildDirectorRepairPrompt(input) : buildDirectorPrompt(input), input.jsonReask, { isRepair });
+      const res = await callMessages({ activeModel, systemPrompt: directorSystemPrompt(input), content: [...(isRepair ? (input.defectImages ?? []).map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } })) : []), { type: 'text', text: prompt }], parse: parseDirectorAnswer });
+      return { ...directorResult(input, isRepair, res), usage: res.usage, durationMs: res.durationMs, attempts: res.attempts, model: res.model, structured: 'off' };
     },
     async reviewScene({ packet, boardImages = [], validationErrors = [], recheck = [] }) {
       const content = boardImages.map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType ?? 'image/jpeg', data: img.base64 } }));

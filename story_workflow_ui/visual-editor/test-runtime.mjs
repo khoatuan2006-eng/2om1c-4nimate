@@ -11,7 +11,7 @@ const privateVoicesMissing=()=>voiceRegistry().then(()=>false,error=>{if(error.c
 export async function testRuntime(options={}){
  if(options.audioGenerator&&!options.voices&&await privateVoicesMissing())options={...options,voices:fixtureVoices};
  const folder=await mkdtemp(join(tmpdir(),'doyin-editor-test-'));
- process.env.EDITOR_DATA_DIR=join(folder,'data');process.env.EDITOR_SKIP_LEGACY_MIGRATION='1';
+ process.env.EDITOR_DATA_DIR=join(folder,'data');
  process.env.EDITOR_LIBRARY_DIR=join(folder,'library');process.env.EDITOR_FILM_LIBRARY_DIR=join(folder,'film-library');process.env.EDITOR_IMPORTS_DIR=join(folder,'imports');
  const frontendRoot=join(folder,'frontend');await mkdir(frontendRoot,{recursive:true});
  await writeFile(join(frontendRoot,'index.html'),'<!doctype html><title>Isolated editor fixture</title>');

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "location": "酒馆大厅",
+  "alias": "tanzakuTavern",
+  "asset": "import/psd_c185c0ce206e592328f4",
+  "space": "stage",
+  "spaceNote": "Toạ độ của chính ảnh nền 1920×1080 (= toạ độ sân khấu của trình biên dịch: mọi lớp người và đạo cụ là con của lớp nền). Đổi sang màn hình bằng stage-space.mjs theo camera thật của từng khung.",
+  "source": "Claude đo trên ảnh nền sạch có lưới toạ độ (library-assets/991908af…png), không qua camera. Thay cho tanzaku-tavern.json (toạ độ khung F0, đo trên ảnh dựng lại). Hai bàn xanh trong bản dựng là đạo cụ diceTable, không thuộc nền, nên không có ở đây.",
+  "reviewed": false,
+  "reviewer": null,
+  "floor": {
+    "id": "floor",
+    "label": "Sàn gỗ đứng được, giữa hai ghế bọc da",
+    "polygon": [[232, 872], [1606, 872], [1606, 990], [1920, 1000], [1920, 1080], [0, 1080], [0, 978], [232, 975]],
+    "backEdgeY": 872,
+    "note": "Mép sau của sàn là chân ghế dài và chân bàn của nền ở y≈872. Trên mức đó là ghế dài, bàn và tường."
+  },
+  "frameLimits": {
+    "safe": [40, 24, 1880, 1056],
+    "subtitleBand": [35, 960, 1885, 1038],
+    "note": "Giới hạn khung tính trên màn hình, không phải sân khấu; bộ đo màn hình dùng chúng."
+  },
+  "tables": [],
+  "occluders": [
+    { "id": "chairL", "label": "Ghế bọc da bên trái (vẽ trong nền)", "box": [0, 330, 232, 978] },
+    { "id": "chairR", "label": "Ghế bọc da bên phải (vẽ trong nền)", "box": [1600, 245, 1920, 992] }
+  ],
+  "noStand": [
+    { "id": "backBench", "label": "Ghế dài, bàn và chân bàn phía sau (vẽ trong nền)", "polygon": [[232, 560], [1606, 560], [1606, 872], [232, 872]] }
+  ],
+  "depth": {
+    "model": "linear-horizon",
+    "horizonY": 650,
+    "refY": 960,
+    "refHeight": 535,
+    "note": "Đường chân trời ước từ hai đường ván sàn hội tụ (≈ y 650, tin cậy trung bình). Mốc: người 'near' của trình biên dịch cao 535 px khi chân ở y 960 (Stage IR: mid 439 = 535 × 0.82)."
+  }
+}
