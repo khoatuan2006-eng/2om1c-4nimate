@@ -312,6 +312,23 @@ test('emit for props: a prop with from/toward flies from the thrower\'s chest to
   assert.match(composeS({ stage: { location: 'street', blocking: { hero: 'center', rival: { near: 'hero', gap: 'touch' } } }, beats: [{ ref: 'b1', cuts: [{ _intent: 'đứng sát nhau', props: [{ prop: 'fireball', from: 'hero', toward: 'rival' }] }] }] }).errors.join('\n'), /quá gần để ném/);
 });
 
+// D2 regressions: messages the model could not act on.
+test('D2: flight fields without from get one clear DSL error, not UNKNOWN_FIELD "size → z"; on refuses mixing an actor and a prop by name', () => {
+  const run = cut => composeS({ stage: { location: 'street', blocking: { hero: 'left', rival: 'right' }, props: { fireball: 'center' } }, beats: [{ ref: 'b1', cuts: [{ _intent: 'D2', ...cut }] }] });
+  const hand = run({ props: [{ prop: 'fireball', at: 900, y: 560, size: 240, result: 'hit' }] }).errors.join('\n');
+  assert.match(hand, /props\[0\]: result\/size chỉ dùng cùng from/);
+  assert.match(hand, /vật đặt tay dùng height/);
+  assert.doesNotMatch(hand, /UNKNOWN_FIELD|trường lạ: size|thành "z"/);
+
+  const mixed = run({ on: ['rival', 'fireball'] }).errors.join('\n');
+  assert.match(mixed, /on: không trộn người và đạo cụ/);
+  assert.match(mixed, /"on": "rival"/);
+  const cutProp = run({ on: 'ember', props: [{ id: 'ember', prop: 'fireball', at: 900, y: 560 }] }).errors.join('\n');
+  assert.match(cutProp, /"ember" là vật trong props của cut/);
+  assert.deepEqual(run({ on: ['hero', 'rival'] }).errors, [], 'two actors stay valid');
+  assert.deepEqual(run({ on: 'fireball' }).errors, [], 'one stage prop stays valid');
+});
+
 import { auditToolUsage } from './evals/tool-usage.mjs';
 import { directorToolExamples } from './pipeline/dsl-spec.mjs';
 

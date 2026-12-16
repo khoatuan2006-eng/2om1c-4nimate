@@ -8,7 +8,7 @@ import { ANCHOR_POINTS } from '../pose-anchors.mjs';
 import { expandRecipes, lockedHeight, RECIPE_KEYS, SHOT_RECIPES, THROW_RESULTS, throwProp } from './shot-recipes.mjs';
 
 import {
-  ACT_FIELDS, BLOCKING_OBJECT_KEYS, OTHERS_VALUES, RELATIVE_GAPS, RELATIVE_KEYS, RELATIVE_SIDES, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, L1_STAGE_KEYS, MOVE_OBJECT_KEYS, STAGE_KEYS,
+  ACT_FIELDS, BLOCKING_OBJECT_KEYS, OTHERS_VALUES, PROP_FLIGHT_KEYS, RELATIVE_GAPS, RELATIVE_KEYS, RELATIVE_SIDES, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, L1_STAGE_KEYS, MOVE_OBJECT_KEYS, STAGE_KEYS,
   STAGE_PROP_LIST_SLOTS,
   forbiddenFieldMessage, misplacedRecipeMessage, normalizeDslEnums,
 } from './dsl-spec.mjs';
@@ -686,6 +686,11 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
       const label = `beat ${beat.ref}[${i}]`;
       if (!isRecord(cut)) { errors.push(`${label}: cut không hợp lệ`); continue; }
       const { on, act, move, exit, at, others, actors: recipeActors, solo, location, leave, ...visual } = cut;
+      if (Array.isArray(visual.props)) visual.props = visual.props.map((p, pi) => {
+        const loose = isRecord(p) && p.from === undefined ? PROP_FLIGHT_KEYS.filter(k => k !== 'from' && p[k] !== undefined) : [];
+        if (loose.length) errors.push(`${label}.props[${pi}]: ${loose.join('/')} chỉ dùng cùng from (vật bay, engine tự tính đường bay) — thêm "from":"<người ném>" và bỏ at/y/motion, hoặc bỏ ${loose.join('/')}${loose.includes('size') ? ' (vật đặt tay dùng height)' : ''}`);
+        return loose.length ? Object.fromEntries(Object.entries(p).filter(([k]) => !loose.includes(k))) : p;
+      });
       if (Array.isArray(visual.props) && visual.props.some(p => isRecord(p) && p.from !== undefined)) {
         visual.props = visual.props.map((p, pi) => isRecord(p) && p.from !== undefined ? lowerPropFlight(p, `${label}.props[${pi}]`, actors, errors) : p).filter(Boolean);
       }
@@ -708,9 +713,15 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
       const next = { ...visual, actors: [] };
       if (on !== undefined) {
         const targets = Array.isArray(on) ? on : [on];
+        const cutPropIds = new Set((Array.isArray(visual.props) ? visual.props : []).filter(isRecord).flatMap(p => [p.id, p.prop]).filter(Boolean));
         if (targets.length === 1 && props.has(targets[0])) next.focusProp = targets[0];
         else if (targets.length && targets.every(who => actors.has(who)) && new Set(targets).size === targets.length) next.focus = Array.isArray(on) ? targets : targets[0];
-        else if (!targets.some(t => failedActors.has(t) || failedProps.has(t))) errors.push(`${label}.on: cần alias khác nhau của người đang trên sân khấu hoặc một đạo cụ (có: ${[...actors.keys(), ...props.keys()].join(', ')})`);
+        else if (targets.some(t => actors.has(t)) && targets.some(t => !actors.has(t) && (props.has(t) || cutPropIds.has(t)))) {
+          const people = targets.filter(t => actors.has(t)), things = targets.filter(t => !actors.has(t));
+          errors.push(`${label}.on: không trộn người và đạo cụ — on nhận MỘT nhóm người hoặc MỘT đạo cụ sân khấu. Viết "on": ${JSON.stringify(people.length === 1 ? people[0] : people)}; ${things.join(', ')} vẫn hiện trong khung vì nằm trong props`);
+        } else if (targets.some(t => cutPropIds.has(t) && !props.has(t))) {
+          errors.push(`${label}.on: "${targets.find(t => cutPropIds.has(t) && !props.has(t))}" là vật trong props của cut, on chỉ nhận người hoặc đạo cụ khai báo ở stage.props — đặt on vào người ném hoặc người bị trúng`);
+        } else if (!targets.some(t => failedActors.has(t) || failedProps.has(t))) errors.push(`${label}.on: cần alias khác nhau của người đang trên sân khấu hoặc một đạo cụ (có: ${[...actors.keys(), ...props.keys()].join(', ')})`);
       }
       if (next.shot === 'two-shot') {
         if (!Array.isArray(next.focus) || next.focus.length !== 2) errors.push(`${label}: two-shot cần đúng hai diễn viên trong on`);
