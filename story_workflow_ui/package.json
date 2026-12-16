@@ -36,6 +36,8 @@
     "agent:run": "node visual-editor/agent-runtime/orchestrator.mjs",
     "agent:eval": "node visual-editor/evals/run-eval.mjs",
     "agent:eval:agent": "node visual-editor/evals/agent-eval.mjs",
+    "agent:bench": "node visual-editor/evals/agent-bench.mjs",
+    "agent:director-bench": "node visual-editor/evals/director-bench.mjs",
     "agent:metrics": "node visual-editor/pipeline/metrics.mjs",
     "agent:rag": "node visual-editor/memory/knowledge-rag.mjs",
     "agent:doctor": "node visual-editor/agent-runtime/doctor.mjs",

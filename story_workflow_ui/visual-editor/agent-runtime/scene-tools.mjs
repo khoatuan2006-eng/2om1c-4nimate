@@ -5,6 +5,7 @@
 //   sceneGuardCheck   → optional write of scenes/<id>.json, then Auto-Guard + storyboard + World State; free auto-fix
 //   sceneReviewPacket → capture every cut of the applied scene, pixel checks, rubric + checklist, per-cut images
 // None of them renders, exports or writes Studio SQLite.
+import { sceneInputs } from '../pipeline/scene-scope.mjs';
 import { join } from 'node:path';
 import * as stage4 from '../pipeline/stage4-direct.mjs';
 import * as stage5 from '../pipeline/stage5-qa.mjs';
@@ -43,7 +44,7 @@ export async function sceneBrief({ series, episode, sceneId, root, ignoreReview 
     briefFile: res.file,
     brief: res.markdown,
     directorGuide: res.systemGuide,
-    palettes: castPalettes(direction, readJson(paths.castingLock, null)),
+    palettes: castPalettes(direction, readJson(sceneInputs(paths, sceneId).castingLock, null)),
     ...(includeRecipes ? { recipeSuggestions: suggestRecipes((readJson(paths.storyBeats, { scenes: [] }).scenes ?? []).find(s => s.id === sceneId)) } : {}),
     currentDirection: direction,
     briefStats: res.briefStats,

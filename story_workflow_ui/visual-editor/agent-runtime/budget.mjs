@@ -43,13 +43,13 @@ export function estimateCostUsd(model, { inputTokens = 0, outputTokens = 0, cach
   return +cost.toFixed(6);
 }
 
-const DEFAULT_CAPS = Object.freeze({ maxCostUsd: 5.0, maxTotalCalls: 60, maxRepairRounds: 2, maxGuardRetries: 2 });
+const DEFAULT_CAPS = Object.freeze({ maxCostUsd: 5.0, maxTotalCalls: 60, maxSceneCalls: Infinity, maxRepairRounds: 2, maxGuardRetries: 2 });
 const CAP_KEYS = Object.keys(DEFAULT_CAPS);
 
 export class BudgetTracker {
-  /** Caps: explicit option > saved state > default. Counters always come from saved state. */
-  constructor({ maxCostUsd, maxTotalCalls, maxRepairRounds, maxGuardRetries, rates = DEFAULT_MODEL_RATES, state = null } = {}) {
-    const given = { maxCostUsd, maxTotalCalls, maxRepairRounds, maxGuardRetries };
+  /** Caps: explicit option > saved state > default. Counters always come from saved state; `runSceneCalls` resets per invocation. */
+  constructor({ maxCostUsd, maxTotalCalls, maxSceneCalls, maxRepairRounds, maxGuardRetries, rates = DEFAULT_MODEL_RATES, state = null } = {}) {
+    const given = { maxCostUsd, maxTotalCalls, maxSceneCalls, maxRepairRounds, maxGuardRetries };
     for (const k of CAP_KEYS) this[k] = Number.isFinite(given[k]) ? given[k] : Number.isFinite(state?.[k]) ? state[k] : DEFAULT_CAPS[k];
     this.rates = rates;
     this.totalCalls = state?.totalCalls ?? 0;
@@ -60,31 +60,43 @@ export class BudgetTracker {
     this.estimatedCostUsd = state?.estimatedCostUsd ?? 0;
     this.calls = Array.isArray(state?.calls) ? [...state.calls] : [];
     this.reservations = new Map();
+    this.runSceneCalls = new Map();
     this.nextTicket = 1;
   }
 
   get reservedUsd() { let s = 0; for (const r of this.reservations.values()) s += r.usd; return s; }
   get reservedCalls() { return this.reservations.size; }
+  reservedCallsForScene(scene) {
+    let n = 0;
+    for (const r of this.reservations.values()) if (r.scene === scene) n++;
+    return n;
+  }
+  sceneCallsInRun(scene) { return (this.runSceneCalls.get(scene) ?? 0) + this.reservedCallsForScene(scene); }
 
   #exceeded(reason, extra) {
-    const msg = reason === 'maxTotalCalls'
-      ? `Đã chạm giới hạn lượt gọi LLM (${this.totalCalls + this.reservedCalls}/${this.maxTotalCalls}) — dừng an toàn`
-      : `Đã chạm ngân sách chi phí ($${(this.estimatedCostUsd + this.reservedUsd).toFixed(4)} / $${this.maxCostUsd.toFixed(2)}) — dừng an toàn`;
-    return new PipelineError(msg, { code: 'BUDGET_EXCEEDED', details: { reason, totalCalls: this.totalCalls, maxTotalCalls: this.maxTotalCalls, estimatedCostUsd: this.estimatedCostUsd, maxCostUsd: this.maxCostUsd, ...extra } });
+    const msg = reason === 'maxSceneCalls'
+      ? `Đã chạm giới hạn lượt gọi LLM của cảnh ${extra?.scene ?? '?'} trong lần chạy này (${extra?.sceneCalls ?? this.maxSceneCalls}/${this.maxSceneCalls}) — dừng an toàn`
+      : reason === 'maxTotalCalls'
+        ? `Đã chạm giới hạn lượt gọi LLM (${this.totalCalls + this.reservedCalls}/${this.maxTotalCalls}) — dừng an toàn`
+        : `Đã chạm ngân sách chi phí ($${(this.estimatedCostUsd + this.reservedUsd).toFixed(4)} / $${this.maxCostUsd.toFixed(2)}) — dừng an toàn`;
+    return new PipelineError(msg, { code: 'BUDGET_EXCEEDED', details: { reason, totalCalls: this.totalCalls, maxTotalCalls: this.maxTotalCalls, ...(Number.isFinite(this.maxSceneCalls) ? { maxSceneCalls: this.maxSceneCalls } : {}), estimatedCostUsd: this.estimatedCostUsd, maxCostUsd: this.maxCostUsd, ...extra } });
   }
 
-  assertWithinBudget() {
+  assertWithinBudget(scene = null) {
+    if (scene && Number.isFinite(this.maxSceneCalls) && this.sceneCallsInRun(scene) >= this.maxSceneCalls) {
+      throw this.#exceeded('maxSceneCalls', { scene, sceneCalls: this.sceneCallsInRun(scene) });
+    }
     if (this.totalCalls + this.reservedCalls >= this.maxTotalCalls) throw this.#exceeded('maxTotalCalls');
     if (this.estimatedCostUsd + this.reservedUsd >= this.maxCostUsd) throw this.#exceeded('maxCostUsd');
   }
 
   /** Reserve one call worth `estimate` tokens before calling the provider; throws BUDGET_EXCEEDED if it would not fit. */
-  reserve({ model = 'default', inputTokens = 0, outputTokens = 0 } = {}) {
-    this.assertWithinBudget();
+  reserve({ model = 'default', scene = null, inputTokens = 0, outputTokens = 0 } = {}) {
+    this.assertWithinBudget(scene);
     const usd = estimateCostUsd(model, { inputTokens, outputTokens }, this.rates);
     if (this.estimatedCostUsd + this.reservedUsd + usd > this.maxCostUsd) throw this.#exceeded('maxCostUsd', { reserveUsd: usd });
     const ticket = this.nextTicket++;
-    this.reservations.set(ticket, { usd, model });
+    this.reservations.set(ticket, { usd, model, scene });
     return ticket;
   }
 
@@ -101,6 +113,7 @@ export class BudgetTracker {
     const usage = { inputTokens: n0(inputTokens), outputTokens: n0(outputTokens), cachedInputTokens: Math.min(n0(cachedInputTokens), n0(inputTokens)), thoughtsTokens: n0(thoughtsTokens) };
     const costUsd = estimateCostUsd(model, usage, this.rates);
     this.totalCalls += 1;
+    if (scene) this.runSceneCalls.set(scene, (this.runSceneCalls.get(scene) ?? 0) + 1);
     this.inputTokens += usage.inputTokens;
     this.cachedInputTokens += usage.cachedInputTokens;
     this.outputTokens += usage.outputTokens;
@@ -115,6 +128,7 @@ export class BudgetTracker {
     return {
       maxCostUsd: this.maxCostUsd,
       maxTotalCalls: this.maxTotalCalls,
+      ...(Number.isFinite(this.maxSceneCalls) ? { maxSceneCalls: this.maxSceneCalls } : {}),
       maxRepairRounds: this.maxRepairRounds,
       maxGuardRetries: this.maxGuardRetries,
       totalCalls: this.totalCalls,

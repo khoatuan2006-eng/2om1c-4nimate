@@ -8,7 +8,7 @@ import { requireStudioProtocol } from './studio-protocol.mjs';
 import { retrieveSceneContext, queryKnowledge, openMemoryDb } from './memory/knowledge-rag.mjs';
 import { episodePaths, loadSeriesBible } from './pipeline/common.mjs';
 import { sceneBrief, sceneGuardCheck, sceneReviewPacket } from './agent-runtime/scene-tools.mjs';
-import { sceneApply, sceneLabel, sceneLayoutProbe, sceneNextStep, sceneResources, sceneReviewSubmit } from './agent-runtime/ide-workflow.mjs';
+import { sceneApply, sceneLabel, sceneLayoutProbe, sceneNextStep, sceneResourceDecide, sceneResourceGateStatus, sceneResources, sceneReviewSubmit } from './agent-runtime/ide-workflow.mjs';
 import { loadOntology, term as ontologyTerm, terms as ontologyTerms, relations as ontologyRelations, suggest as ontologySuggest, rules as ontologyRules } from './ontology/index.mjs';
 
 const id = z.string().regex(/^[a-zA-Z0-9-]+$/).max(150), revision = z.number().int().nonnegative();
@@ -32,6 +32,8 @@ export const WORKING_LAYER_V2_TOOLS = Object.freeze([
     'scene_review_packet',
     'scene_next_step',
     'scene_resources',
+    'scene_resource_gate',
+    'scene_resource_decide',
     'scene_apply',
     'scene_layout_probe',
     'scene_review_submit',
@@ -44,7 +46,7 @@ export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, 
     projectId = id.parse(projectId); const projectPath = '/api/projects/' + projectId, workflowPath = '/api/episode-workflows/' + projectId;
     const onlyV2 = mode === 'v2';
     const allow = name => !onlyV2 || WORKING_LAYER_V2_TOOLS.includes(name);
-    const server = new McpServer({ name: 'doyin-studio', version: '2.0.0' }, { instructions: 'Operate only on the bound Studio project. Directing a preproduction scene (no model API needed; you are director and first reviewer): call scene_next_step and do exactly what it says. Loop: scene_brief -> write direction JSON (prefer recipes; only palette poses/faces; studio_ontology_query for names) -> scene_guard_check until no errors -> scene_apply -> scene_review_packet -> look at every cut image and scene_review_submit your defects -> fix your own director defects -> show the board to the human and stop -> scene_label with their words -> next scene only after they pass it. Otherwise prefer the Working Layer v2 pipeline: studio_state -> studio_catalog_search/studio_asset_sheet -> scene_plan_preview (Tier-1 fast layout check, NOT for review) -> scene_plan_apply (auto-tts/draft + Detach Guard) -> studio_preview_capture/studio_capture_image (Tier-2 Remotion verification). Never write SQLite directly or overwrite detached/locked scenes.' });
+    const server = new McpServer({ name: 'doyin-studio', version: '2.0.0' }, { instructions: 'Operate only on the bound Studio project. Directing a preproduction scene (no model API needed; you are director and first reviewer): call scene_next_step and do exactly what it says (scene_resource_gate: show the candidate thumbnails to the human and wait for their approve/decline — never extract on your own). Loop: scene_brief -> write direction JSON (prefer recipes; only palette poses/faces; studio_ontology_query for names) -> scene_guard_check until no errors -> scene_apply -> scene_review_packet -> look at every cut image and scene_review_submit your defects -> fix your own director defects -> show the board to the human and stop -> scene_label with their words -> next scene only after they pass it. Otherwise prefer the Working Layer v2 pipeline: studio_state -> studio_catalog_search/studio_asset_sheet -> scene_plan_preview (Tier-1 fast layout check, NOT for review) -> scene_plan_apply (auto-tts/draft + Detach Guard) -> studio_preview_capture/studio_capture_image (Tier-2 Remotion verification). Never write SQLite directly or overwrite detached/locked scenes.' });
     const api = async (path, body, method = body ? 'POST' : 'GET') => {
         const response = await fetchImpl(base.origin + path, { method, redirect: 'error', signal: AbortSignal.timeout(60000), headers: { Origin: base.origin, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(sessionCookie ? { Cookie: sessionCookie } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
         const data = await response.json(); if (!response.ok) throw Object.assign(Error(data.error ?? 'Studio request failed'), { httpStatus: response.status, code: data.code }); return data;
@@ -259,14 +261,27 @@ export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, 
         inputSchema: { series, episode, sceneId: sceneKey },
         annotations: { readOnlyHint: false, openWorldHint: false },
     }, args => localResult(() => sceneResources({ ...args, root })));
-    rawTool('scene_next_step', {
-        description: 'Start here for any scene and after every step. Reads the scene files only and says the one next action: scene_brief, scene_guard_check, scene_apply, scene_review_packet, scene_review_submit, revise_direction, human_label or done. Survives chat restarts; never reconstruct the cursor from chat history.',
+    rawTool('scene_resource_gate', {
+        description: 'Gate 2.5 (after the casting lock, before scene_prepare): things the story names that the casting lock cannot show, not even by a same-kind stand-in, while the Studio library or PSD archive has a candidate (a shuriken sheet, a water stream). Writes scenes/<S>.resource-gate.md. Returns blocking items with candidate PSD ids, and review items the lock shows only by a stand-in (not blocking; thumbnails of the stand-in and of the archive candidates): show each to the human with psd_archive_thumb (a "template" candidate is a character PSD — always look first), then ask them to approve one or decline. Extracts nothing.',
         inputSchema: { series, episode, sceneId: sceneKey },
+        annotations: { readOnlyHint: false, openWorldHint: false },
+    }, args => localResult(() => sceneResourceGateStatus({ ...args, root, studioBase: base.origin })));
+    rawTool('scene_resource_decide', {
+        description: 'Record the HUMAN\'s answer for one scene_resource_gate item — only with their explicit word in chat, never your own choice. approve: extracts the chosen candidate PSD through Studio as a prop and locks it into this scene\'s casting lock under an alias of the need\'s kind (default suggested alias; rejected if the alias would not be recognised). decline: no extraction; note says how the action is shown instead (motion/pose, built-in effect) and the brief tells the director not to borrow a wrong-meaning prop. near: keep the same-kind stand-in already in the casting lock (alias = which one) as a deliberate substitute.',
+        inputSchema: { series, episode, sceneId: sceneKey, need: z.string().max(40), decision: z.enum(['approve', 'decline', 'near']), candidate: z.string().regex(/^psd_[a-f0-9]{20}$/).optional(), alias: z.string().regex(/^[A-Za-z][A-Za-z0-9]{1,39}$/).optional(), beats: z.array(z.string().max(40)).max(40).optional(), note: z.string().max(300).optional() },
+        annotations: { readOnlyHint: false, openWorldHint: false },
+    }, async args => {
+        if (args.decision === 'approve') { try { await requireStudioProtocol(base.origin, { sessionCookie, fetchImpl }); } catch (error) { return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: error.message }) }] }; } }
+        return localResult(() => sceneResourceDecide({ ...args, root, studioBase: base.origin, sessionCookie, fetchImpl }));
+    });
+    rawTool('scene_next_step', {
+        description: 'Start here for any scene and after every step. Enforces the single-scene sequential lock: returns blocked_previous_scene if an earlier scene has not yet received human approval (scene_label pass). Otherwise reads the scene files only and says the one next action: scene_casting, scene_casting_approval, scene_resources, scene_resource_gate, scene_prepare, scene_brief, scene_guard_check, scene_understanding, scene_apply, scene_review_packet, scene_review_submit, revise_direction, human_label or done. Survives chat restarts; never reconstruct the cursor from chat history.',
+        inputSchema: { series, episode, sceneId: sceneKey, allowUnapprovedPrevious: z.boolean().optional() },
         annotations: { readOnlyHint: true, openWorldHint: false },
     }, args => localResult(() => sceneNextStep({ ...args, root, studioBase: base.origin, sessionCookie, fetchImpl })));
     rawTool('scene_apply', {
-        description: 'Apply scenes/<sceneId>.json to the bound Studio project through the HTTP API (guard errors block; never writes SQLite, never renders). Keeps the compiled document for detach diff mining. If the user edited the scene in Studio (409 detached) it does NOT overwrite and stores the AI/user pair instead.',
-        inputSchema: { series, episode, sceneId: sceneKey },
+        description: 'Apply scenes/<sceneId>.json to the bound Studio project through the HTTP API (sequential scene lock + guard errors block; never writes SQLite, never renders). Refuses to apply if a preceding scene has not yet been approved by the human (scene_label pass) unless allowUnapprovedPrevious is explicitly true. Keeps the compiled document for detach diff mining.',
+        inputSchema: { series, episode, sceneId: sceneKey, allowUnapprovedPrevious: z.boolean().optional() },
         annotations: { readOnlyHint: false, openWorldHint: false },
     }, async args => { try { await requireStudioProtocol(base.origin, { sessionCookie, fetchImpl }); } catch (error) { return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: error.message }) }] }; } return localResult(() => sceneApply({ ...args, root, boundProjectId: projectId, studioBase: base.origin, sessionCookie, fetchImpl })); });
     rawTool('scene_layout_probe', {

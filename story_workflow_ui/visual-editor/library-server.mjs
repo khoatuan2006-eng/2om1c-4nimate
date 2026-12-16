@@ -148,6 +148,7 @@ export async function catalog() {
               sourceLayerId: item.sourceLayerId ?? item.id,
               name: item.name,
               bbox,
+              ...(item.registered === true ? { registered: true } : {}),
               width: bytes.readUInt32BE(16),
               height: bytes.readUInt32BE(20),
               url: "/api/library/image?id=" + key,

@@ -570,7 +570,9 @@ export async function runAgentEval({
         })
         : null;
 
-      const outputSchema = directorOutputSchema({ sceneId: c.sceneId, storyBeats: c.storyBeats, castingLock: EVAL_CASTING_LOCK });
+      // a real provider gets the stage DSL's schema, as in production; the mock replays fixtures written in the older
+      // actors[] form, so it is checked against that form's schema
+      const outputSchema = directorOutputSchema({ sceneId: c.sceneId, storyBeats: c.storyBeats, castingLock: EVAL_CASTING_LOCK, form: providerName === 'mock' ? 'legacy' : 'dsl' });
       const briefMarkdown = renderBrief({
         sceneId: c.sceneId,
         episode: c.episode,

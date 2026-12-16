@@ -31,11 +31,18 @@ export function parseCamera(cam, where) {
  * A bystander whose face would sit half on a frame edge in a close shot (layout probe L2) is pushed fully out instead:
  * returns a horizontal shift (≤ maxShift px) for the screen anchor, 0 when nobody is cut.
  */
+/** Half a face's width as a fraction of figure height: the face layer's own box when its art is wider than the default
+ * 0.12 (big-headed figures, face art drawn on a wide sheet), so a bystander's face is never left half on a frame edge. */
+export const faceHalfRatio = sel => {
+  const f = sel?.parts?.length > 1 ? sel.parts.at(-1) : null;
+  return f && sel.height > 0 ? Math.max(0.12, Math.min(0.25, f.width / 2 / sel.height)) : 0.12;
+};
+
 export function edgeFaceNudge({ X, tx, scale, others = [], maxShift = 140 }) {
   let shift = 0;
   for (const e of others) {
     if (!Number.isFinite(e.x) || !Number.isFinite(e.h)) continue;
-    const sx = tx + shift + scale * (e.x - X), w = e.h * 0.12 * scale;
+    const sx = tx + shift + scale * (e.x - X), w = e.h * (e.face ?? 0.12) * scale;
     if (sx > -w && sx < w) shift -= sx + w;                     // left edge: push out to the left
     else if (sx > 1920 - w && sx < 1920 + w) shift += 1920 + w - sx; // right edge: push out to the right
   }
@@ -68,14 +75,88 @@ export function lockedFraming({ shot = 'medium', angle = 'standard', entities, t
   // Medium = Douyin waist-up / 70-85% height framing so characters and expressions fill the screen.
   const feet = Math.max(...entities.map(e => e.y)), eh = Math.max(...entities.map(e => e.h));
   const ax = [...ex, ...setXs]; // big set creatures/props (a caged beast) belong to the master framing too
-  return { X: (Math.max(...ax) + Math.min(...ax)) / 2, Y: feet - eh * 0.66, tx: 960, ty: 470, scale: angle === 'hero-low' ? 1.55 : 1.42 };
+  // a cast spread wide would leave the outer faces on the frame edge at the Douyin scale: pull back just enough that
+  // every face is fully in frame (never past a wide); a tight group keeps 1.42
+  const faceSpan = Math.max(...entities.map(e => e.x + e.h * (e.face ?? 0.12))) - Math.min(...entities.map(e => e.x - e.h * (e.face ?? 0.12)));
+  const fit = entities.length > 1 ? (1920 - 2 * MEDIUM_FACE_MARGIN) / faceSpan : Infinity;
+  // faces: frameSpan keeps them in frame on every key of a camera move (push-in, whip, pan) laid over this framing
+  const faces = entities.length > 1 ? entities.map(e => ({ x: e.x, half: e.h * (e.face ?? 0.12) })) : undefined;
+  return { X: (Math.max(...ax) + Math.min(...ax)) / 2, Y: feet - eh * 0.66, tx: 960, ty: 470, scale: Math.max(1, Math.min(angle === 'hero-low' ? 1.55 : 1.42, fit)), ...(faces ? { faces } : {}) };
 }
 
+/** Room kept between an outer face and the frame edge in a group medium (the head outline runs past the features). */
+export const MEDIUM_FACE_MARGIN = 100;
 /** Studio's camera validator accepts scale 1..2; a close shot plus push-in must stay inside it. */
 export const MAX_CAMERA_SCALE = 2;
 export const CAMERA_JUMP_PX = 250;
 export const CAMERA_DRIFT_SAME_SHOT_PX = 120;
 export const cameraGrammarOn = plan => plan.stage?.camera === 'grammar';
+
+/** Static camera that frameSpan renders for a lockedFraming at its own scale: {x, scale}, x kept inside the set. */
+export function framedCamera(fr) {
+  const scale = +Math.min(MAX_CAMERA_SCALE, Math.max(1, fr.scale)).toFixed(4), m = Math.floor(960 * (scale - 1));
+  return { scale, x: Math.max(-m, Math.min(m, Math.round(960 + scale * (fr.X - 960) - fr.tx))) };
+}
+/** Screen x of a world x under a locked-stage camera {x, scale}. */
+export const cameraScreenX = (camera, x) => 960 + camera.scale * (x - 960) - camera.x;
+/**
+ * [C2] How far the cut moves what the eye is on: same size, the whole frame slides (|Δx|); new size, the subject of the
+ * tighter shot (its framing centre X) moves on screen. previous = {x, scale, X}.
+ */
+export function eyeTraceJump(camera, X, previous, sameShot) {
+  if (sameShot) return Math.round(Math.abs(camera.x - previous.x));
+  const poi = camera.scale >= previous.scale ? X : previous.X ?? X;
+  return Math.round(Math.abs(cameraScreenX(camera, poi) - cameraScreenX(previous, poi)));
+}
+const EYE_SLACK = 0.9;
+/**
+ * [C2] Eye trace (Murch): on one locked stage, a cut with no reason to re-frame (shot/reverse-shot, insert, solo, new
+ * subject, transition) keeps the point of interest where the viewer's eye already is — a cut-in lands the subject near
+ * where it stood in the wider shot instead of snapping it to the centre, so the cast reads as anchored. Moves only the
+ * screen anchor (tx), never the scale, and only as far as a lone subject keeps its looking room (rule-of-thirds band on
+ * the side it faces) and a group stays in frame; when both cannot hold it gets as close as it can.
+ * previous = {x, scale, X} (last camera and its framing centre), or null for a cut that may re-frame (new subject, first
+ * cut on the set): it then keeps only the master anchor. list = who the framing must keep; look = lone subject's gaze.
+ */
+export function keepEyeTrace(fr, previous, { sameShot = false, list = [], look, others = [] } = {}) {
+  const camera = framedCamera(fr);
+  const s = camera.scale, m = Math.floor(960 * (s - 1)), k = x => 960 + s * (x - 960);
+  let eye = [-Infinity, Infinity];
+  if (previous) {
+    const poi = s >= previous.scale ? fr.X : previous.X ?? fr.X;
+    const slack = (sameShot ? CAMERA_DRIFT_SAME_SHOT_PX : CAMERA_JUMP_PX) * EYE_SLACK;
+    const centre = sameShot ? previous.x : k(poi) - cameraScreenX(previous, poi);
+    eye = [centre - slack, centre + slack];
+  }
+  // the master anchor ("cận cùng một phía"): the framing centre stays near where it stands in the wide, so a close keeps
+  // its person on their own side of the screen and a chain of cuts never drifts far from what the next wide shows
+  const L = CAMERA_JUMP_PX * EYE_SLACK, home = [k(fr.X) - fr.X - L, k(fr.X) - fr.X + L];
+  const inside = (r, x) => x >= r[0] && x <= r[1];
+  if (inside(eye, camera.x) && inside(home, camera.x)) return { fr, camera };
+  // where the framed people may sit: a lone face keeps looking room (soft: rule-of-thirds band on the side it faces;
+  // hard: never within 300px of an edge), a group stays in frame
+  const xs = list.map(e => e.x).filter(Number.isFinite), lone = xs.length === 1;
+  const span = ([lo, hi]) => xs.length ? [k(Math.max(...xs)) - hi, k(Math.min(...xs)) - lo] : [-Infinity, Infinity];
+  const meet = (a, b) => [Math.max(a[0], b[0]), Math.min(a[1], b[1])];
+  const room = meet([-m, m], span(lone ? [300, 1620] : [150, 1770]));
+  if (room[0] > room[1]) return { fr, camera };
+  const band = span(lone ? (look === 'right' ? [480, 1100] : look === 'left' ? [820, 1440] : [560, 1360]) : [150, 1770]);
+  // a bystander's face never sits half on a frame edge (layout probe L2): fully in or fully out
+  const faces = others.filter(e => Number.isFinite(e.x) && Number.isFinite(e.h)).map(e => ({ at: k(e.x), w: e.h * (e.face ?? 0.12) * s }));
+  const halfFace = x => faces.some(({ at, w }) => { const sx = at - x; return (sx > -w && sx < w) || (sx > 1920 - w && sx < 1920 + w); });
+  const dist = (r, x) => x < r[0] ? r[0] - x : x > r[1] ? x - r[1] : 0;
+  const clip = x => Math.round(Math.max(room[0], Math.min(room[1], x)));
+  const edges = [eye, home, band, meet(eye, home), meet(eye, band), meet(meet(eye, home), band)].flatMap(r => r[0] <= r[1] ? r : []);
+  const candidates = [camera.x, ...edges, ...faces.flatMap(({ at, w }) => [at - w - 1, at + w + 1, at - 1920 + w + 1, at - 1920 - w - 1])].filter(Number.isFinite).map(clip);
+  // a real jump (past the C2 limit) is worst, then a half face, then the rest of the eye-trace slack, the looking room, the master
+  const over = (CAMERA_JUMP_PX - CAMERA_JUMP_PX * EYE_SLACK) * (sameShot ? CAMERA_DRIFT_SAME_SHOT_PX / CAMERA_JUMP_PX : 1);
+  const score = x => [dist(eye, x) > over ? 1 : 0, halfFace(x) ? 1 : 0, dist(eye, x), dist(band, x), dist(home, x), Math.abs(x - camera.x)];
+  const better = (a, b) => { for (let n = 0; n < a.length; n++) if (Math.abs(a[n] - b[n]) > 0.5) return a[n] < b[n]; return false; };
+  let x = camera.x, best = score(x);
+  for (const c of candidates) { const sc = score(c); if (better(sc, best)) { x = c; best = sc; } }
+  if (x === camera.x) return { fr, camera };
+  return { fr: { ...fr, tx: k(fr.X) - x }, camera: { scale: s, x } };
+}
 
 const byIntent = edit => [edit.focus ?? edit.speaker ?? []].flat();
 const cameraType = spec => spec?.type ?? spec;
@@ -210,20 +291,44 @@ function bakeGrammarShake(keyMaps, spans) {
   }
 }
 
-/** Bound the projected displacement at the edit, then reach the current framing within the cut. */
-export function limitCameraCut(span, previous, sameShot) {
+/** Share of a face's width a cut's first frame may leave past the frame edge: half of what the draft review already
+ *  calls a cut face (FACE_CUT_MIN 0.1 in pipeline/draft-review.mjs), so a start the review reads as clean stays as it is. */
+export const CUT_START_FACE_SLACK = 0.05;
+/** True when every face in `faces` ({x, h, face?}: world x, figure height, half face width as a share of height) is
+ *  inside the frame of camera {x, scale}, at most CUT_START_FACE_SLACK of its width past an edge. */
+export const facesFitCamera = (faces, camera) => faces.every(f => {
+  const sx = cameraScreenX(camera, f.x), w = camera.scale * f.h * (f.face ?? 0.12), slack = 2 * w * CUT_START_FACE_SLACK;
+  return sx - w >= -slack && sx + w <= 1920 + slack;
+});
+
+/**
+ * Bound the projected displacement at the edit, then reach the current framing within the cut. The bounded start is a
+ * blend of the previous cut's last framing and this cut's own, so it shows part of the old view; `keep` are the faces
+ * this cut is about ({x, h, face?}), and the start never leaves one of them cut by the frame edge: the blend moves on
+ * toward this cut's framing until they all fit (all the way when they only fit there).
+ */
+export function limitCameraCut(span, previous, sameShot, keep = []) {
   if (!previous) return span;
   const start = span.a;
   const zoom = Math.abs(start.scale - previous.scale);
   const shift = Math.max(Math.abs(start.x - previous.x) + 960 * zoom, Math.abs(start.y - previous.y) + 540 * zoom);
   const limit = sameShot ? CAMERA_DRIFT_SAME_SHOT_PX : CAMERA_JUMP_PX;
   if (shift <= limit) return span;
-  const t = (limit - 2) / shift;
   const blend = (a, b, ratio) => a + (b - a) * ratio;
   const mix = (a, b, ratio) => ({
     x: blend(a.x, b.x, ratio), y: blend(a.y, b.y, ratio),
     scale: blend(a.scale, b.scale, ratio),
   });
+  let t = (limit - 2) / shift;
+  const fits = ratio => facesFitCamera(keep, mix(previous, start, ratio));
+  if (keep.length && !fits(t)) {
+    // the faces fit at this cut's own framing (or nowhere: then the cut simply starts on its framing)
+    if (!fits(1)) return span;
+    let lo = t, hi = 1;
+    for (let n = 0; n < 16; n++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    if (hi >= 0.999) return span;
+    t = hi;
+  }
   const a = mix(previous, start, t);
   // An early preset key already brings the camera to the new framing.
   const settle = Math.min(span.from + 12, span.endFrame, span.midKeys[0]?.frame ?? Infinity);
@@ -233,13 +338,36 @@ export function limitCameraCut(span, previous, sameShot) {
   return { ...span, a, midKeys: [{ frame: settle, ...point, easing: 'smooth' }, ...span.midKeys] };
 }
 export function frameSpan(span, fr, margin = 0) {
-  const put = pt => {
-    const s = +Math.min(MAX_CAMERA_SCALE, Math.max(1, pt.scale * fr.scale)).toFixed(4); // Studio rejects camera scale > 2 (parallax.mjs)
-    const c = (v, half) => { const m = Math.max(0, Math.floor(half * (s - 1)) - margin); return Math.max(-m, Math.min(m, Math.round(v))); };
-    return { ...pt, scale: s, x: c(960 + s * (fr.X - 960) - fr.tx + pt.x, 960), y: c(540 + s * (fr.Y - 540) - fr.ty + pt.y, 540) };
+  const put = pt => frameSpan.put(fr, pt, margin);
+  // a group medium (fr.faces): a move laid on top (push-in, whip, pan) may zoom past or swing off the faces the framing
+  // fits. First pull the whole cut back toward a wider medium so the move keeps its full swing; only if even that is
+  // not enough, ease the keys that still cut a face back toward the plain framing (the move keeps its direction)
+  if (!fr.faces?.length) return { ...span, a: put(span.a), b: put(span.b), midKeys: (span.midKeys ?? []).map(put) };
+  const fits = cam => fr.faces.every(f => { const sx = 960 + cam.scale * (f.x - 960) - cam.x, w = f.half * cam.scale; return sx - w >= MEDIUM_FACE_MARGIN - 1 && sx + w <= 1920 - MEDIUM_FACE_MARGIN + 1; });
+  const all = [span.a, span.b, ...(span.midKeys ?? [])];
+  const at = base => all.every(pt => fits(frameSpan.put({ ...fr, scale: base }, pt, margin)));
+  let base = fr.scale;
+  if (!at(base)) {
+    let lo = 1, hi = fr.scale;
+    for (let n = 0; n < 12; n++) { const mid = (lo + hi) / 2; if (at(mid)) lo = mid; else hi = mid; }
+    base = lo;
+  }
+  const f = { ...fr, scale: base }, place = pt => frameSpan.put(f, pt, margin);
+  const keep = pt => {
+    if (fits(place(pt))) return place(pt);
+    const towards = t => place({ ...pt, x: pt.x * t, y: pt.y * t, scale: 1 + (pt.scale - 1) * t });
+    let lo = 0, hi = 1;
+    for (let n = 0; n < 12; n++) { const mid = (lo + hi) / 2; if (fits(towards(mid))) lo = mid; else hi = mid; }
+    return towards(lo);
   };
-  return { ...span, a: put(span.a), b: put(span.b), midKeys: (span.midKeys ?? []).map(put) };
+  return { ...span, a: keep(span.a), b: keep(span.b), midKeys: (span.midKeys ?? []).map(keep) };
 }
+/** One camera key of a framed cut: the preset move laid over the framing, inside the set and Studio's scale range. */
+frameSpan.put = (fr, pt, margin = 0) => {
+  const s = +Math.min(MAX_CAMERA_SCALE, Math.max(1, pt.scale * fr.scale)).toFixed(4); // Studio rejects camera scale > 2 (parallax.mjs)
+  const c = (v, half) => { const m = Math.max(0, Math.floor(half * (s - 1)) - margin); return Math.max(-m, Math.min(m, Math.round(v))); };
+  return { ...pt, scale: s, x: c(960 + s * (fr.X - 960) - fr.tx + pt.x, 960), y: c(540 + s * (fr.Y - 540) - fr.ty + pt.y, 540) };
+};
 
 export function cameraSpan(spec, from, to, offset = null) {
   const k = spec.intensity ?? 1, endFrame = Math.max(from, to - 1), snap = Math.min(endFrame, from + 8);
@@ -325,6 +453,15 @@ export function angleFraming(c, state) {
   return { camOffset, otsShoulderSide, primaryFacesRight, primaryOnRight };
 }
 
+/** Who a locked-stage cut is about: its focus; else its speaker (and, in a wider shot, everyone with them); else the
+ *  person a close frames; else everyone on stage. Entities are {who, x, h, face}. */
+export function cutSubjects(entities, { focusSet = null, speaker = null, closeUp = false, primaryWho = null } = {}) {
+  if (focusSet) return entities.filter(e => focusSet.has(e.who) || (!closeUp && e.who === speaker));
+  if (speaker && entities.some(e => e.who === speaker)) return entities.filter(e => e.who === speaker);
+  if (closeUp) return entities.filter(e => e.who === primaryWho);
+  return entities;
+}
+
 /** Camera span of one cut: preset move, then (lockedStage) framed on its targets and limited against the previous cut. */
 export function cutCamera(ctx, b, c) {
   const { plan, registry, defaultCam, stage: state } = ctx, { beat } = b;
@@ -341,6 +478,7 @@ export function cutCamera(ctx, b, c) {
       who: a.who, x: beatPositions.get(a.who), y: S.groundY + (a.yOffset ?? 0),
       look: a.look ?? (stableStage && beatPositions.has(a.faceTo) ? (beatPositions.get(a.faceTo) < beatPositions.get(a.who) ? 'left' : 'right') : undefined),
       h: a.height ?? Math.round(lockedH * S.depth[effDepth] * (characterMetaFor(use.asset, registry)?.heightScale ?? 1) * (plan.cast[a.who]?.scale ?? 1) * (a.scale ?? 1)),
+      face: faceHalfRatio(ctx.selections?.[use?.key]),
     }));
     const spId = cut.focusProp ?? (focusSet ? null : effectiveSpeech?.prop), sp = spId ? (cut.props ?? []).find(p => (p.id ?? `${p.prop}:${p.item ?? 0}`) === spId) ?? state.stageProps.get(spId)?.p : null;
     if (cut.focusProp && !sp) fail(`${cutLabel}: focusProp "${cut.focusProp}" không có trong cut`);
@@ -351,15 +489,37 @@ export function cutCamera(ctx, b, c) {
       if (cut.focus || c.speechWho) subjects = targets;
     }
     const setProps = [...(cut.props ?? []), ...[...state.stageProps.values()].map(v => v.p).filter(q => !(cut.props ?? []).some(p => (p.id ?? p.prop) === (q.id ?? q.prop)))];
-    camSpan = frameSpan(camSpan, lockedFraming({
+    let framing = lockedFraming({
       setXs: setProps.filter(p => typeof p.at === 'number' && (p.height ?? 0) >= 600 && (p.z ?? 0) < Z.FRONT_PROP_MIN).map(p => p.at),
       shot: cut.shot ?? 'medium', angle: cutAngle, entities, targets,
       targetFraming: stableStage && Boolean(focusSet),
       prop: sp && typeof sp.at === 'number' ? { x: sp.at, y: sp.y ?? S.groundY, h: sp.height ?? 280, focus: Boolean(cut.focusProp) } : null,
-    }), cut.cameraShake ? 24 : 0);
+    });
+    // [C2] recipes run lockedStage without stageContinuity or grammar: no later limiter, so the cut keeps the eye trace here
+    // a close is about one person: without focus or speech it frames the first actor listed (primaryWho)
+    const closeUp = (cut.shot ?? 'medium') === 'close' || cutAngle === 'reverse';
+    const subject = focusSet ? (focusSet.size === 1 ? [...focusSet][0] : null) : (c.speechWho ?? (closeUp ? primaryWho : null));
+    const eye = { X: framing.X, subject, solo: Boolean(cut.solo), reframe: ['ots', 'reverse'].includes(cutAngle) || Boolean(sp) };
+    // continuity/depth/grammar plans have their own C2 solver (face-edge pans, grammar limiter): leave the camera to them
+    const solverOwnsCamera = plan.stage?.continuity === 'episode' || plan.stage?.placement === 'depth';
+    if (!stableStage && !grammar && !solverOwnsCamera) {
+      const previous = seg.camSpans.at(-1), last = previous?.eye, pb = (previous?.faceBaseSpan ?? previous)?.b;
+      const transition = cut.cutTransition ?? (cut.index === 0 ? beat.cutTransition : undefined);
+      // shot/reverse-shot, insert, solo and transitions re-frame freely; a new subject (or the first cut on the set)
+      // keeps only the master anchor; any other cut also keeps the eye trace from the previous one
+      const reframe = last?.reframe || eye.reframe || last?.solo || eye.solo || transition;
+      const fresh = !last || !pb || (last.subject && subject && last.subject !== subject);
+      if (!reframe) {
+        const list = closeUp && targets.length ? targets : entities;
+        framing = keepEyeTrace(framing, fresh ? null : { x: pb.x, scale: pb.scale, X: last.X }, { sameShot: last?.shot === (cut.shot ?? 'medium'), list, look: list.length === 1 ? list[0].look : undefined, others: entities.filter(e => !list.includes(e)) }).fr;
+      }
+    }
+    camSpan = { ...frameSpan(camSpan, framing, cut.cameraShake ? 24 : 0), eye: { ...eye, shot: cut.shot ?? 'medium' } };
     if (stableStage) {
+      // bounded against the previous cut, never with the people this cut is about off the edge at its first frame
       const previous = seg.camSpans.at(-1), shot = cut.shot ?? 'medium';
-      camSpan = { ...limitCameraCut(camSpan, (previous?.faceBaseSpan ?? previous)?.b, previous?.shot === shot), shot };
+      const keep = cutSubjects(entities, { focusSet, speaker: c.speechWho, closeUp, primaryWho });
+      camSpan = { ...limitCameraCut(camSpan, (previous?.faceBaseSpan ?? previous)?.b, previous?.shot === shot, keep), shot };
     }
   }
   const edgePan = ctx.faceEdgePans?.get(from);

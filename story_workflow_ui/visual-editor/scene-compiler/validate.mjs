@@ -29,11 +29,32 @@ export const PROP_KEYS = Object.freeze(['id', 'prop', 'item', 'at', 'y', 'height
 export const BEAT_KEYS = Object.freeze(['id', 'quote', 'frames', 'shot', 'framing', 'angle', 'speaker', 'speech', 'action', 'before', 'after', 'location', 'actors', 'props', 'clips', 'panel', 'fx', 'shake', 'cameraShake', 'lines', 'backdrop', 'hitstop', 'popText', 'lottieFx', 'mangaPanels', 'flash', 'mood', 'particles', 'impact', 'lightning', 'sfxText', 'signatureFx', 'camera', 'cuts', 'sfx', 'cutTransition', 'filmBurn', 'halftone', 'letterbox', 'portalGlow', 'swarm', 'dof', 'impactFrame', 'lighting', 'splitPanel', 'titleCard', 'slashWave', 'beatPulse', 'beatPunch', 'highlightColor', 'focus', 'focusProp', 'solo', 'leave', 'leaveProps', 'ambientGrade', 'contactShadow', 'foreground', 'eyeCut', 'reactionCorner', 'focusRack', 'pauseBefore', 'pauseAfter']);
 export const CUT_KEYS = Object.freeze(['ratio', 'shot', 'framing', 'angle', 'speaker', 'speech', 'location', 'camera', 'cameraShake', 'lines', 'backdrop', 'hitstop', 'popText', 'lottieFx', 'mangaPanels', 'flash', 'mood', 'particles', 'impact', 'lightning', 'sfxText', 'signatureFx', 'shake', 'actors', 'props', 'clips', 'panel', 'fx', 'sfx', 'cutTransition', 'filmBurn', 'halftone', 'letterbox', 'portalGlow', 'swarm', 'dof', 'impactFrame', 'lighting', 'splitPanel', 'titleCard', 'slashWave', 'beatPulse', 'beatPunch', 'focus', 'focusProp', 'solo', 'leave', 'leaveProps', 'ambientGrade', 'contactShadow', 'foreground', 'eyeCut', 'reactionCorner', 'focusRack']);
 
+/** Scene-level keys (the plan root); caption keys depend on the plan version and are added where the plan is checked. */
+export const PLAN_KEYS = Object.freeze(['version', 'id', 'title', 'location', 'cast', 'transitions', 'timing', 'camera', 'bgm', 'ambience', 'ambientGrade', 'persistStage', 'flatCamera', 'lockedStage', 'stageContinuity', 'stage', 'beats']);
+const CAPTION_KEYS = Object.freeze(['captions', 'captionStyle', 'hideSubtitles']);
+const LEVEL_NAMES = Object.freeze({ plan: 'cảnh', beat: 'beat', cut: 'cut' });
+/**
+ * A key that is not allowed in a beat or cut but is a real field one level up or down (a scene flag such as `stage` in a
+ * beat, a beat-only field in a cut, `ratio` on a beat): the level it belongs to, else null. Such a key is misplaced, not
+ * misspelled, so it gets no did-you-mean (`stage` is not a typo of `shake`).
+ */
+export function misplacedFieldLevel(key, where) {
+  if (where !== 'beat' && where !== 'cut') return null;
+  const here = where === 'beat' ? BEAT_KEYS : CUT_KEYS;
+  if (here.includes(key)) return null;
+  if (where === 'cut' && BEAT_KEYS.includes(key)) return 'beat';
+  if (where === 'beat' && CUT_KEYS.includes(key)) return 'cut';
+  if (PLAN_KEYS.includes(key) || CAPTION_KEYS.includes(key)) return 'plan';
+  return null;
+}
+
 const id = /^[a-zA-Z0-9_-]{1,40}$/;
 const PREFIX = 'Kế hoạch cảnh: ';
 const fail = message => { throw Error(PREFIX + message); };
 const keys = (object, allowed, where) => {
   for (const key of Object.keys(object)) if (!allowed.includes(key)) {
+    const level = misplacedFieldLevel(key, where);
+    if (level) fail(`${where} có trường lạ: ${key} (trường cấp ${LEVEL_NAMES[level]}, không đặt trong ${where})`);
     const near = didYouMean(key, allowed, { max: 1 })[0];
     fail(where + ' có trường lạ: ' + key + (near ? ` (ý bạn là "${near}"?)` : ''));
   }
@@ -48,6 +69,13 @@ const section = (path, container, fn) => {
 /** Turn a thrown validation error into {code, path, message, fix}; enum errors get a did-you-mean from the offending value. */
 function structuredError(e, path, container) {
   const message = String(e?.message ?? e).replace(PREFIX, '');
+  const misplaced = message.match(/có trường lạ: ([^\s(]+) \(trường cấp (cảnh|beat|cut), không đặt trong (beat|cut)\)/);
+  if (misplaced) {
+    const [, key, level, here] = misplaced;
+    const fix = level === 'cảnh' ? `bỏ "${key}" khỏi ${here} này ("remove":["${key}"]); cờ/trường cấp cảnh chỉ khai một lần ở gốc direction`
+      : `bỏ "${key}" khỏi ${here} này ("remove":["${key}"]) và đặt nó ở ${level}`;
+    return { code: 'UNKNOWN_FIELD', path, message, fix, field: key, level: level === 'cảnh' ? 'scene' : level };
+  }
   const unknown = message.match(/có trường lạ: ([^\s(]+)(?: \(ý bạn là "([^"]+)"\?\))?/);
   if (unknown) return { code: 'UNKNOWN_FIELD', path, message, fix: unknown[2] ? `đổi "${unknown[1]}" thành "${unknown[2]}"` : `bỏ trường "${unknown[1]}"` };
   const enumHit = message.match(/(?:^|[\s.:])([a-zA-Z]+(?:\.[a-zA-Z]+)*) phải (?:thuộc|là) ([^\s(]+)/);
@@ -637,7 +665,7 @@ export function prepareScenePlan(input) {
   const migrated = migrateScenePlan(input);
   const { plan } = migrated;
   const captionKeys = input.version === 1 ? ['captionStyle', 'hideSubtitles'] : ['captions', 'captionStyle', 'hideSubtitles'];
-  section('plan', input, () => keys(input, ['version', 'id', 'title', 'location', 'cast', 'transitions', 'timing', 'camera', 'bgm', 'ambience', 'ambientGrade', ...captionKeys, 'persistStage', 'flatCamera', 'lockedStage', 'stageContinuity', 'stage', 'beats'], 'kế hoạch'));
+  section('plan', input, () => keys(input, [...PLAN_KEYS, ...captionKeys], 'kế hoạch'));
   section('plan.stage', plan.stage, () => {
     if (plan.stage === undefined) return;
     if (!plan.stage || typeof plan.stage !== 'object' || Array.isArray(plan.stage)) fail('stage phải là object');

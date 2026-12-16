@@ -1,27 +1,30 @@
 /* ==========================================================================
-   DOYIN STUDIO PRO SHELL — Unified Dark NLE Theme (CapCut / DaVinci / Linear)
+   DOYIN STUDIO PRO SHELL — Occamus Minimalist Dark NLE Theme
    ========================================================================== */
 
 :root {
-  --bg-canvas: #090a0d;
-  --bg-app: #0d0f13;
-  --bg-panel: #13161c;
-  --bg-elevated: #1a1e26;
-  --bg-hover: #232934;
+  --bg-canvas: #09090d;
+  --bg-app: #0c0c10;
+  --bg-panel: #131318;
+  --bg-elevated: #1c1c23;
+  --bg-hover: #25252f;
   --border-subtle: rgba(255, 255, 255, 0.06);
-  --border-default: rgba(255, 255, 255, 0.11);
+  --border-default: rgba(255, 255, 255, 0.10);
   --border-strong: rgba(255, 255, 255, 0.18);
-  --text-primary: #f3f5f8;
-  --text-secondary: #9aa4b2;
-  --text-muted: #667080;
-  --accent: #2dd4bf;
-  --accent-dim: rgba(45, 212, 191, 0.14);
-  --action-primary: #6366f1;
-  --action-hover: #4f46e5;
+  --text-primary: #ffffff;
+  --text-secondary: #a6a5b3;
+  --text-muted: #6e6d7a;
+  --accent: #46bcaa;
+  --accent-dim: rgba(70, 188, 170, 0.16);
+  --action-primary: #a06efb;
+  --action-hover: #8b5cf6;
+  --occamus-playhead: #fdff84;
+  --occamus-yellow: #feea38;
+  --occamus-orange: #fc6917;
   --danger: #ef4444;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 15px;
 }
 
 body {
@@ -56,7 +59,7 @@ body {
 header.studio-header {
   height: 48px;
   padding: 0 14px;
-  background: #0b0d11;
+  background: var(--bg-app);
   border-bottom: 1px solid var(--border-subtle);
   box-shadow: none;
   gap: 12px;
@@ -76,24 +79,24 @@ header.studio-header {
   gap: 7px;
   height: 30px;
   padding: 0 10px 0 8px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-default);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: 12px;
 }
 .studio-brand-btn:hover:not(:disabled) {
   background: var(--bg-hover);
-  border-color: var(--border-strong);
+  border-color: var(--border-default);
 }
 .brand-badge {
-  background: linear-gradient(135deg, #2dd4bf, #0ea5e9);
-  color: #061417;
+  background: linear-gradient(135deg, #a06efb, #46bcaa);
+  color: #ffffff;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  padding: 2px 5px;
-  border-radius: 3px;
+  padding: 2px 6px;
+  border-radius: 5px;
 }
 .brand-name {
   font-size: 12px;
@@ -153,19 +156,19 @@ header.studio-header {
   height: 30px;
   min-width: 30px;
   padding: 0 8px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-default);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   border-radius: var(--radius-sm);
 }
 .studio-icon-btn:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text-primary);
-  border-color: var(--border-strong);
+  border-color: var(--border-default);
 }
 .studio-icon-btn.active {
   background: var(--accent-dim);
-  border-color: rgba(45, 212, 191, 0.45);
+  border-color: rgba(70, 188, 170, 0.45);
   color: var(--accent);
 }
 
@@ -243,8 +246,8 @@ button.studio-status-indicator.saved .status-dot {
   gap: 5px;
   height: 30px;
   padding: 0 10px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-default);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: 11px;
@@ -255,9 +258,9 @@ button.studio-status-indicator.saved .status-dot {
   color: var(--text-primary);
 }
 .studio-mode-pill.pro-active {
-  background: rgba(99, 102, 241, 0.16);
-  border-color: rgba(99, 102, 241, 0.5);
-  color: #a5b4fc;
+  background: rgba(160, 110, 251, 0.18);
+  border-color: rgba(160, 110, 251, 0.5);
+  color: #ddd6fe;
 }
 
 .studio-btn-export {
@@ -267,8 +270,9 @@ button.studio-status-indicator.saved .status-dot {
   height: 30px;
   padding: 0 12px;
   background: var(--action-primary);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: var(--radius-sm);
+  color: var(--text-primary);
   font-size: 12px;
   font-weight: 600;
 }
@@ -1146,28 +1150,29 @@ button.studio-status-indicator.saved .status-dot {
   color: var(--text-secondary);
 }
 
-/* ── 6. CLEAN NLE TIMELINE COLORS ────────────────────────────────────────── */
+/* ── 6. CLEAN NLE TIMELINE COLORS (OCCAMUS MINIMALIST) ────────────────────── */
 .studio-timeline-container {
-  background: #0b0d11 !important;
+  background: var(--bg-app) !important;
   border: 1px solid var(--border-subtle) !important;
-  border-radius: var(--radius-md) !important;
+  border-radius: var(--radius-lg) !important;
   margin-top: 0 !important;
 }
 .studio-timeline-toolbar {
   height: 32px;
   padding: 0 10px !important;
-  background: #101319 !important;
+  background: var(--bg-panel) !important;
   border-bottom: 1px solid var(--border-subtle) !important;
 }
 .timeline-title {
   font-size: 10px !important;
   letter-spacing: 0.08em !important;
-  color: var(--text-muted) !important;
+  color: var(--text-secondary) !important;
 }
 .timeline-range-badge {
-  background: var(--bg-elevated) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
   color: var(--text-secondary) !important;
   border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
 }
 .timeline-toolbar-right {
   display: flex;
@@ -1180,9 +1185,10 @@ button.studio-status-indicator.saved .status-dot {
   gap: 4px !important;
   height: 23px;
   padding: 0 8px !important;
-  background: var(--bg-elevated) !important;
-  border-color: var(--border-default) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-color: var(--border-subtle) !important;
   color: var(--text-secondary) !important;
+  border-radius: var(--radius-sm) !important;
 }
 .studio-tool-btn:hover:not(:disabled),
 .studio-tool-btn.active {
@@ -1191,52 +1197,73 @@ button.studio-status-indicator.saved .status-dot {
 }
 .studio-time-ruler {
   height: 22px !important;
-  background: #0e1116 !important;
+  background: #101016 !important;
   border-bottom: 1px solid var(--border-subtle) !important;
 }
 .studio-tracks-scroll {
-  background: #090b0f !important;
+  background: #16161d !important;
 }
 .studio-group-header {
-  background: #101319;
+  background: var(--bg-panel);
   border-color: var(--border-subtle);
   height: 22px;
 }
 .studio-group-header:hover {
-  background: #151922;
+  background: var(--bg-elevated);
 }
 .studio-track {
-  height: 28px !important;
+  height: 30px !important;
 }
 .track-header {
   border-right: 1px solid var(--border-subtle) !important;
+  color: var(--text-secondary);
+}
+.studio-timeline-container .playhead-diamond {
+  width: 11px;
+  height: 14px;
+  background: linear-gradient(180deg, var(--occamus-playhead), var(--occamus-yellow));
+  border-radius: 50% 50% 50% 0;
+  clip-path: none;
+  transform: translateX(-50%) rotate(-45deg);
+  box-shadow: 0 1px 6px rgba(253, 255, 132, 0.45);
+}
+.studio-timeline-container .timeline-playhead-line {
+  width: 2px;
+  background: var(--occamus-playhead);
+  box-shadow: 0 0 8px rgba(253, 255, 132, 0.35);
+}
+.studio-timeline-container .studio-cue-block,
+.studio-timeline-container .studio-clip-block {
+  border-radius: 10px !important;
 }
 .studio-cue-block {
-  background: rgba(16, 185, 129, 0.14);
-  border-color: rgba(16, 185, 129, 0.38);
+  background: rgba(70, 188, 170, 0.16);
+  border-color: rgba(70, 188, 170, 0.42);
+  color: var(--text-secondary);
 }
 .studio-cue-block.active,
 .studio-cue-block.playing {
-  background: rgba(16, 185, 129, 0.28);
-  border-color: #10b981;
+  background: rgba(70, 188, 170, 0.28);
+  border-color: var(--accent);
+  color: var(--text-primary);
 }
 .clip-char {
-  background: rgba(45, 212, 191, 0.22);
-  border: 1px solid rgba(45, 212, 191, 0.5) !important;
-  color: #ccfbf1;
+  background: rgba(70, 188, 170, 0.20);
+  border: 1px solid rgba(70, 188, 170, 0.52) !important;
+  color: #dffaf4;
 }
 .clip-bg {
-  background: rgba(99, 102, 241, 0.22);
-  border: 1px solid rgba(99, 102, 241, 0.48) !important;
-  color: #e0e7ff;
+  background: rgba(160, 110, 251, 0.20);
+  border: 1px solid rgba(160, 110, 251, 0.48) !important;
+  color: #ede9fe;
 }
 .clip-prop {
-  background: rgba(168, 85, 247, 0.22);
-  border: 1px solid rgba(168, 85, 247, 0.48) !important;
-  color: #f3e8ff;
+  background: rgba(252, 105, 23, 0.20);
+  border: 1px solid rgba(252, 105, 23, 0.48) !important;
+  color: #ffedd5;
 }
 .studio-clip-block.selected {
-  box-shadow: 0 0 0 1.5px var(--accent), 0 2px 10px rgba(45, 212, 191, 0.3);
+  box-shadow: 0 0 0 1.5px var(--action-primary), 0 2px 10px rgba(160, 110, 251, 0.35);
 }
 
 /* ── 7. SHORTCUTS MODAL ──────────────────────────────────────────────────── */

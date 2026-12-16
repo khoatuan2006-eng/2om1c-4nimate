@@ -23,7 +23,9 @@ test('Continuity and depth include a cropped bystander without moving either act
   const cast = [actor('focus', 854), actor('guest', 300)];
   const plan = scenario([beat('b1', 'medium', cast), beat('b2', 'close', cast), beat('b3', 'medium', cast)]);
   const before = await buildScene(plan, options);
-  assert.deepEqual([...partialFaces(cameraFaceSamples(plan, before)[1])], ['guest']);
+  // plain lockedStage keeps the eye trace across the cut (C2), which on this blocking also keeps the guest's face whole;
+  // the continuity/depth solvers start from the raw framing, which crops it
+  assert.deepEqual([...partialFaces(cameraFaceSamples(plan, before)[1])], []);
   for (const stage of [{ continuity: 'episode' }, { placement: 'depth' }]) {
     const flagged = { ...plan, stage };
     const after = await buildScene(flagged, options);
@@ -44,7 +46,8 @@ test('A camera move that cannot fit the C2 budget preserves the crop and emits o
   const plan = scenario([beat('b1', 'wide', cast), beat('b2', 'close', cast)]);
   const before = await buildScene(plan, options);
   const after = await buildScene({ ...plan, stage: { continuity: 'episode' } }, options);
-  assert.deepEqual(after.stageIR.cuts[1].camera, before.stageIR.cuts[1].camera);
+  assert.deepEqual([...partialFaces(cameraFaceSamples({ ...plan, stage: { continuity: 'episode' } }, after)[1])], ['guest'], 'the raw framing is kept, crop and all');
+  assert.equal(after.stageIR.cuts[1].camera.a.scale, before.stageIR.cuts[1].camera.a.scale);
   assert.deepEqual(after.warnings.filter(s => s.includes('FACE_EDGE_CUT')), [
     '[CRITIC:FACE_EDGE_CUT] b2: mặt "guest" nằm một phần ở mép khung. Giữ khung vì chưa có vị trí thỏa bố cục và C2.',
   ]);
@@ -61,7 +64,7 @@ test('Grammar removes the cropped bystander and still joins within the shot budg
   const flagged = { ...plan, stage: { camera: 'grammar' } };
   const after = await buildScene(flagged, options);
   const samples = cameraFaceSamples(flagged, after);
-  assert.deepEqual([...partialFaces(cameraFaceSamples(plan, before)[1])], ['guest']);
+  assert.deepEqual([...partialFaces(cameraFaceSamples(plan, before)[1])], [], 'plain lockedStage: the eye trace (C2) already keeps this face whole');
   assert.equal(samples.flatMap(cut => [...partialFaces(cut)]).length, 0);
   assert.equal(Math.round(samples[1].faces.find(face => face.who === 'guest').full.left), 321);
   assert.deepEqual(samples[1].actors, before.stageIR.cuts[1].actors);

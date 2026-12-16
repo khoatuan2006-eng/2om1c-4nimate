@@ -337,7 +337,7 @@ export function validateWorldTransition(prevState, nextDirection, options) {
   return evaluateScene(prevState, nextDirection, options).report;
 }
 
-export function buildEpisodeWorldStates(sceneDirections, { series, episode, castingLock = {}, storyBeats = null, initialState = null } = {}) {
+export function buildEpisodeWorldStates(sceneDirections, { series, episode, castingLock = {}, sceneLocks = null, storyBeats = null, initialState = null } = {}) {
   const storyScenes = new Map((storyBeats?.scenes ?? []).map(scene => [scene.id, scene]));
   let finalState = initialState === null ? createEmptyWorldState({ series, episode }) : WorldStateSchema.parse(initialState);
   const states = new Map();
@@ -347,7 +347,7 @@ export function buildEpisodeWorldStates(sceneDirections, { series, episode, cast
   for (const direction of sceneDirections) {
     const fromScene = finalState.sceneId;
     const storyScene = storyScenes.get(sceneIdOf(direction));
-    const { state, report } = evaluateScene(finalState, direction, { castingLock, storyScene });
+    const { state, report } = evaluateScene(finalState, direction, { castingLock: sceneLocks?.get(sceneIdOf(direction)) ?? castingLock, storyScene });
     finalState = state;
     if (state.sceneId !== null) states.set(state.sceneId, state);
     if (fromScene === null) continue;

@@ -5,16 +5,19 @@ import { nearestStageX, resolveBlocking, walkableRanges } from '../scene-compile
 import { leavesStage, motionChainSpans, motionEndX, walkExitX } from '../scene-compiler/motions.mjs';
 import { ATTACH_KEYS, ATTACH_OFFSET_MAX, ATTACH_PIVOTS, PROP_ANCHOR_POINTS } from '../scene-compiler/attachment.mjs';
 import { ANCHOR_POINTS } from '../pose-anchors.mjs';
-import { expandRecipes, SHOT_RECIPES } from './shot-recipes.mjs';
+import { expandRecipes, RECIPE_KEYS, SHOT_RECIPES } from './shot-recipes.mjs';
 
-export const ACT_FIELDS = Object.freeze(['pose', 'face', 'look', 'faceTo', 'emote', 'depth', 'stageDepth', 'motion', 'path']);
+import {
+  ACT_FIELDS, BLOCKING_OBJECT_KEYS, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS, L1_STAGE_KEYS, MOVE_OBJECT_KEYS, STAGE_KEYS,
+  STAGE_PROP_LIST_SLOTS,
+  forbiddenFieldMessage, misplacedRecipeMessage, normalizeDslEnums,
+} from './dsl-spec.mjs';
+
+// The DSL's field lists live in dsl-spec.mjs (one place for the compiler, the schema, the brief and the repair hints).
+export { ACT_FIELDS, DSL_BEAT_FIELDS, DSL_CUT_FIELDS, DSL_FORBIDDEN_FIELDS };
 const DEPTH_LEVELS = Object.freeze(['near', 'mid', 'far']);
 const ACTOR_MOTION_KEYS = Object.freeze(['type', 'at', 'frames', 'toX', 'fromYOffset', 'distance', 'toDepth']);
 const CHAIN_STEP_KEYS = Object.freeze(['type', 'at', 'frames', 'toX', 'fromYOffset', 'distance']);
-const MOVE_OBJECT_KEYS = Object.freeze(['to', 'toDepth', 'frames']);
-const BLOCKING_OBJECT_KEYS = Object.freeze(['at', 'depth', 'stageDepth']);
-const STAGE_KEYS = Object.freeze(['location', 'blocking', 'props', 'placement', 'layout']);
-const L1_STAGE_KEYS = Object.freeze(['placement', 'layout', 'continuity']);
 const STAGE_PROP_OBJECT_KEYS = Object.freeze(['prop', 'id', 'item', 'at', 'y', 'height', 'z', 'depth', 'flip', 'enter', 'exit', 'motion', 'path', 'trail', 'attach', 'ambientGrade', 'contactShadow', 'wound']);
 const isRecord = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const sides = ['left', 'right'];
@@ -264,7 +267,7 @@ function validatePropItem(p, where, { actors, knownPropIds, slots }, errors) {
 
 function initialStage(stage, casting, registry, errors) {
   const location = casting.locations?.[stage.location];
-  if (!location) errors.push(`stage.location "${stage.location}" chưa có trong casting-lock`);
+  if (!location) errors.push(`stage.location "${stage.location}" chưa có trong casting-lock (có: ${Object.keys(casting.locations ?? {}).join(', ') || 'không có'})`);
   if (stage.placement !== undefined && stage.placement !== 'depth') errors.push('stage.placement: chỉ nhận "depth"');
   if (stage.layout !== undefined && stage.layout !== 'solve') errors.push('stage.layout: chỉ nhận "solve"');
   const depthEnabled = stage.placement === 'depth';
@@ -277,7 +280,7 @@ function initialStage(stage, casting, registry, errors) {
   for (const [id, spec] of Object.entries(stage.props ?? {})) {
     const entry = casting.props?.[id];
     if (!entry?.asset) {
-      errors.push(`stage.props.${id}: alias đạo cụ chưa có trong casting-lock`);
+      errors.push(`stage.props.${id}: alias đạo cụ chưa có trong casting-lock (có: ${Object.keys(casting.props ?? {}).join(', ') || 'không có'}) — bỏ bằng "sceneSet":{"stage":{"props":{"${id}":null}}} hoặc đổi sang alias có thật`);
       continue;
     }
     if (typeof spec === 'string') {
@@ -316,7 +319,7 @@ function initialStage(stage, casting, registry, errors) {
   for (const [who, markSpec] of Object.entries(stage.blocking ?? {})) {
     const entry = casting.cast?.[who];
     if (!entry?.asset) {
-      errors.push(`stage.blocking.${who}: alias nhân vật chưa có trong casting-lock`);
+      errors.push(`stage.blocking.${who}: alias nhân vật chưa có trong casting-lock (có: ${Object.keys(casting.cast ?? {}).join(', ') || 'không có'})`);
       continue;
     }
     let mark = markSpec, depth, stageDepth;
@@ -380,16 +383,32 @@ function initialStage(stage, casting, registry, errors) {
   return { actors, props, ranges, slots, depthEnabled };
 }
 
-function changeAct(state, value, actors, where, errors, { depthEnabled = false } = {}) {
+/** Why an act value is rejected (null when its shape is valid): each cause named, since a model repairs from this text. */
+function actShapeError(value, act, actors, who) {
+  if (typeof value === 'string') return act ? null : `chuỗi "${value}" phải là "pose" hoặc "pose / face" (một dấu /)`;
+  if (!isRecord(act) || !Object.keys(act).length) return `cần chuỗi "pose / face" hoặc đối tượng, không phải ${JSON.stringify(value)}`;
+  const extra = Object.keys(act).filter(k => !ACT_FIELDS.includes(k));
+  if (extra.length) return `trường lạ trong act: ${extra.join(', ')} (act chỉ nhận ${ACT_FIELDS.join(', ')}; lời thoại đặt ở speech của beat hoặc cut, không đặt trong act)`;
+  if (act.look !== undefined && act.faceTo !== undefined) return 'chỉ dùng một hướng nhìn: look HOẶC faceTo, không cả hai';
+  if (act.look !== undefined && !sides.includes(act.look)) return `look "${act.look}" chỉ nhận left/right; nhìn một người thì dùng faceTo: "<alias>"`;
+  if (act.faceTo !== undefined && !actors.has(act.faceTo)) return `faceTo "${act.faceTo}" phải là alias của một người khác đang trên sân khấu (có: ${[...actors.keys()].filter(a => a !== who).join(', ') || 'không ai'})`;
+  return null;
+}
+
+/** A minimal valid act for `who`: its current pose/face, turned to the first other actor on stage. */
+function actExample(state, actors, who) {
+  const other = [...actors.keys()].find(a => a !== who);
+  return JSON.stringify({ [who]: { ...(state.pose ? { pose: state.pose } : {}), ...(state.face ? { face: state.face } : {}), ...(other ? { faceTo: other } : {}) } });
+}
+
+function changeAct(state, value, actors, where, errors, { depthEnabled = false, who } = {}) {
   const parts = typeof value === 'string' ? value.split('/').map(s => s.trim()) : [];
   const act = typeof value === 'string'
     ? (parts.length <= 2 && parts.every(Boolean) ? { pose: parts[0], ...(parts[1] ? { face: parts[1] } : {}) } : null)
     : value;
-  if (!isRecord(act) || !Object.keys(act).length || Object.keys(act).some(k => !ACT_FIELDS.includes(k))
-    || (act.look !== undefined && !sides.includes(act.look))
-    || (act.faceTo !== undefined && !actors.has(act.faceTo))
-    || (act.look !== undefined && act.faceTo !== undefined)) {
-    errors.push(`${where}: dùng "pose / face" hoặc đối tượng ${ACT_FIELDS.join(', ')} với một hướng nhìn`);
+  const shapeError = actShapeError(value, act, actors, who);
+  if (shapeError) {
+    errors.push(`${where}: ${shapeError} — vd "act": ${actExample(state, actors, who)} hoặc "act": {"${who}": "pose / face"}`);
     return {};
   }
   if (act.depth !== undefined && !DEPTH_LEVELS.includes(act.depth)) {
@@ -416,24 +435,92 @@ function changeAct(state, value, actors, where, errors, { depthEnabled = false }
   };
 }
 
-function castMap(value, actors, where, errors) {
+function castMap(value, actors, where, errors, failed = new Set()) {
   if (value === undefined) return [];
   if (!isRecord(value)) { errors.push(`${where}: cần đối tượng với khóa là alias nhân vật`); return []; }
   return Object.entries(value).filter(([who]) => {
     if (actors.has(who)) return true;
-    errors.push(`${where}.${who}: nhân vật chưa có trên sân khấu hoặc đã rời cảnh`);
+    // an alias whose stage blocking already failed has its own error: saying it again on every cut only buries it
+    if (!failed.has(who)) errors.push(`${where}.${who}: nhân vật chưa có trên sân khấu hoặc đã rời cảnh (có: ${[...actors.keys()].join(', ') || 'không ai'})`);
     return false;
   });
 }
 
+const kindOf = v => v === null ? 'null' : Array.isArray(v) ? 'mảng' : typeof v === 'object' ? 'object' : typeof v;
+const preview = v => { const s = JSON.stringify(v) ?? String(v); return s.length > 80 ? `${s.slice(0, 77)}…` : s; };
+const aliasOr = (table, i, fallback) => Object.keys(table ?? {})[i] ?? fallback;
+
+/**
+ * stage.props written as a list where the DSL has an alias map: `["diceTable", "sakeCup"]`, or items `{prop|id, at?, …}`.
+ * What it means is plain, so it becomes `{alias: slot | {…}}`; an item with no place of its own takes the next slot of
+ * STAGE_PROP_LIST_SLOTS that no one in `blocking` stands on. Returns {props, warning}, or {error} when an item names no
+ * alias (then the intent is not plain and nothing is guessed).
+ */
+export function propsListToMap(list, blocking) {
+  const taken = new Set(Object.values(isRecord(blocking) ? blocking : {}).map(m => (isRecord(m) ? m.at : m)));
+  const free = STAGE_PROP_LIST_SLOTS.filter(slot => !taken.has(slot));
+  const order = free.length ? free : STAGE_PROP_LIST_SLOTS;
+  const props = {};
+  let next = 0;
+  for (const [i, item] of list.entries()) {
+    const alias = typeof item === 'string' ? item : isRecord(item) ? (item.prop ?? item.id) : undefined;
+    if (typeof alias !== 'string' || !alias.trim()) {
+      return { error: `stage.props[${i}]: ${preview(item)} không phải alias đạo cụ` };
+    }
+    if (Object.hasOwn(props, alias)) continue;
+    const slot = () => order[next++ % order.length];
+    if (typeof item === 'string') { props[alias] = slot(); continue; }
+    const { prop, ...spec } = item;
+    if (spec.id === alias) delete spec.id;
+    const placed = spec.at !== undefined || spec.attach !== undefined || spec.path !== undefined;
+    props[alias] = placed ? spec : (Object.keys(spec).length ? { ...spec, at: slot() } : slot());
+  }
+  return { props, warning: `stage.props: viết dạng mảng, đã đọc thành ${preview(props)} — đổi chỗ trong object này nếu cần` };
+}
+
+/** Why `raw` is not a staged direction the compiler can read: one message per field, each with its path, what it got,
+ *  what it needs and a short valid example built from the casting lock's own aliases. */
+function stageShapeErrors(raw, stage, castingLock) {
+  const a = aliasOr(castingLock.cast, 0, '<alias A>'), b = aliasOr(castingLock.cast, 1, '<alias B>');
+  const named = [].concat(isRecord(stage) ? stage.props ?? [] : []).find(v => typeof v === 'string' && Object.hasOwn(castingLock.props ?? {}, v));
+  const prop = named ?? aliasOr(castingLock.props, 0, '<alias đạo cụ>');
+  const blocking = { [a]: 'left', [b]: 'right' };
+  const errors = [];
+  if (!isRecord(stage)) {
+    errors.push(`stage: cần object {location, blocking, props?}, nhận được ${kindOf(stage)} — vd "stage": ${JSON.stringify({ location: aliasOr(castingLock.locations, 0, '<khóa bối cảnh>'), blocking })}`);
+  } else {
+    if (!isRecord(stage.blocking)) {
+      errors.push(`stage.blocking: cần object {alias: "<chỗ>"}, nhận được ${kindOf(stage.blocking)}${stage.blocking === undefined ? '' : ` ${preview(stage.blocking)}`} — vd "blocking": ${JSON.stringify(blocking)}`);
+    }
+    if (stage.props !== undefined && !isRecord(stage.props)) {
+      errors.push(`stage.props: cần object {alias: "<chỗ>" | {at, …}}, nhận được ${kindOf(stage.props)} ${preview(stage.props)} — vd "props": ${JSON.stringify({ [prop]: 'center' })}`);
+    }
+  }
+  if (!Array.isArray(raw.beats)) {
+    const inside = isRecord(stage) && stage.beats !== undefined ? ' (đang nằm trong stage: đưa ra gốc, cùng cấp với stage)' : '';
+    errors.push(`beats: cần mảng beat ở gốc direction, nhận được ${kindOf(raw.beats)}${inside} — vd "beats": [{"ref":"b1","cuts":[…]}]`);
+  }
+  return errors;
+}
+
 /** Lower the scene-level stage and per-cut decisions to ScenePlan v1 fields. */
 export function expandStagedDirection(raw, { castingLock = {}, storyBeats, sceneId, resolveSpeaker, registry = loadSemanticRegistry() } = {}) {
-  const { stage, ...rest } = raw;
+  // a value from a closed list written a little differently ("far right", "slow-drift") is read as the value it means;
+  // one that means none or several stops below with the list (dsl-spec DSL_ENUM_FIELDS)
+  const enums = isRecord(raw) ? normalizeDslEnums(raw) : { direction: raw, warnings: [], errors: [] };
+  raw = enums.direction;
+  let { stage, ...rest } = raw;
   const direction = { ...rest, scene: raw.scene ?? sceneId, version: raw.version ?? 1, location: stage?.location, lockedStage: true, persistStage: true, flatCamera: true, cast: [], beats: [] };
-  const errors = [], warnings = [], rawMarks = new Set();
+  const errors = [...enums.errors], warnings = [...enums.warnings], rawMarks = new Set();
   const result = { direction, errors, warnings, rawMarks, planStage: undefined };
-  if (!isRecord(stage) || !isRecord(stage.blocking) || !isRecord(stage.props ?? {}) || !Array.isArray(raw.beats)) {
-    errors.push('direction cần stage với blocking/props theo alias và mảng beats');
+  if (isRecord(stage) && Array.isArray(stage.props)) {
+    const listed = propsListToMap(stage.props, stage.blocking);
+    if (listed.error) errors.push(listed.error);
+    else { stage = { ...stage, props: listed.props }; warnings.push(listed.warning); }
+  }
+  const shapeErrors = stageShapeErrors(raw, stage, castingLock);
+  if (shapeErrors.length || errors.length) {
+    errors.push(...shapeErrors);
     return result;
   }
   for (const key of Object.keys(stage)) if (!STAGE_KEYS.includes(key)) errors.push(`stage.${key}: trường lạ`);
@@ -446,7 +533,12 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
       ...(stage.layout === 'solve' ? { layout: 'solve' } : {}),
     };
   }
-  if (errors.length) return result;
+  // stage errors (an unknown prop or alias, a bad slot) no longer stop here: the beats are checked too, so one repair
+  // round sees every structural error at once instead of one layer per round. Aliases whose stage setup failed are
+  // skipped quietly below (their own error is already listed).
+  const failedActors = new Set(Object.keys(stage.blocking).filter(who => !actors.has(who)));
+  const failedProps = new Set(Object.keys(stage.props ?? {}).filter(id => !props.has(id)));
+  if (actors.size && [...actors.values()].some(a => !Number.isFinite(a.x))) return result; // no positions: nothing to lower
   const recipesByRef = new Map(raw.beats.filter(b => b?.recipe).map(b => [b.ref, b]));
   for (const b of recipesByRef.values()) {
     const prop = b.recipe === 'table_dialogue' ? props.get(b.with?.table) : undefined;
@@ -471,12 +563,13 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
     const authoredRecipe = recipesByRef.get(beat.ref);
     for (const role of SHOT_RECIPES[authoredRecipe?.recipe]?.roles ?? []) {
       const who = authoredRecipe.with?.[role];
-      if (who && !actors.has(who)) errors.push(`beat ${beat.ref}.with.${role}: "${who}" đã rời sân khấu`);
+      if (who && !actors.has(who) && !failedActors.has(who)) errors.push(`beat ${beat.ref}.with.${role}: "${who}" đã rời sân khấu`);
     }
     const storyBeat = story.get(beat.ref);
     const quoted = extractQuotedDialogueSegments(storyBeat?.quote).filter(line => line.quoted);
     const lowered = { ...beatFields, cuts: [] };
-    if (beat.location || beat.solo || beat.actors || beat.leave) errors.push(`beat ${beat.ref}: dàn cảnh ở stage và thay đổi bằng act/move/exit trong cut`);
+    const beatForbidden = DSL_FORBIDDEN_FIELDS.filter(k => beat[k] !== undefined && beat[k] !== false);
+    if (beatForbidden.length) errors.push(forbiddenFieldMessage(`beat ${beat.ref}`, beatForbidden));
     if (quoted.length && speech && !cuts.some(cut => cut?.speech !== undefined)) lowered.speech = speech;
     if (panel && (panel.style !== 'speech' || quoted.length)) lowered.panel = panel;
     if (!quoted.length && (speech || panel?.style === 'speech')) warnings.push(`beat ${beat.ref}: bỏ bong bóng trên lời dẫn`);
@@ -490,7 +583,13 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
       if (!isRecord(cut)) { errors.push(`${label}: cut không hợp lệ`); continue; }
       const { on, act, move, exit, at, actors: recipeActors, solo, location, leave, ...visual } = cut;
       const fromRecipe = Boolean(authoredRecipe);
-      if (solo || location || leave || (recipeActors && !fromRecipe)) errors.push(`${label}: dùng stage và act/move/exit để thay đổi diễn viên`);
+      const misplacedRecipe = RECIPE_KEYS.filter(k => k in visual);
+      if (misplacedRecipe.length) {
+        errors.push(misplacedRecipeMessage(label, misplacedRecipe, beat.ref));
+        for (const k of misplacedRecipe) delete visual[k];
+      }
+      const cutForbidden = [...(recipeActors && !fromRecipe ? ['actors'] : []), ...(location ? ['location'] : []), ...(solo ? ['solo'] : []), ...(leave ? ['leave'] : [])];
+      if (cutForbidden.length) errors.push(forbiddenFieldMessage(label, cutForbidden));
       if (visual.ratio !== undefined && visual.ratio !== 'auto' && (!Number.isFinite(visual.ratio) || visual.ratio <= 0)) {
         errors.push(`${label}.ratio: phải là số > 0 hoặc "auto"`);
       }
@@ -502,7 +601,7 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
         const targets = Array.isArray(on) ? on : [on];
         if (targets.length === 1 && props.has(targets[0])) next.focusProp = targets[0];
         else if (targets.length && targets.every(who => actors.has(who)) && new Set(targets).size === targets.length) next.focus = Array.isArray(on) ? targets : targets[0];
-        else errors.push(`${label}.on: cần alias khác nhau của người đang trên sân khấu hoặc một đạo cụ`);
+        else if (!targets.some(t => failedActors.has(t) || failedProps.has(t))) errors.push(`${label}.on: cần alias khác nhau của người đang trên sân khấu hoặc một đạo cụ (có: ${[...actors.keys(), ...props.keys()].join(', ')})`);
       }
       if (next.shot === 'two-shot') {
         if (!Array.isArray(next.focus) || next.focus.length !== 2) errors.push(`${label}: two-shot cần đúng hai diễn viên trong on`);
@@ -522,11 +621,11 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
       }
       for (const lp of [].concat(visual.leaveProps ?? [])) knownPropIds.delete(lp);
 
-      const actions = new Map(castMap(act, actors, `${label}.act`, errors));
-      const moves = new Map(castMap(move, actors, `${label}.move`, errors));
-      const exits = new Map(castMap(exit, actors, `${label}.exit`, errors));
+      const actions = new Map(castMap(act, actors, `${label}.act`, errors, failedActors));
+      const moves = new Map(castMap(move, actors, `${label}.move`, errors, failedActors));
+      const exits = new Map(castMap(exit, actors, `${label}.exit`, errors, failedActors));
       const overrides = new Set();
-      for (const [who, override] of castMap(at, actors, `${label}.at`, errors)) {
+      for (const [who, override] of castMap(at, actors, `${label}.at`, errors, failedActors)) {
         if (!Number.isFinite(override)) {
           errors.push(`${label}.at.${who}: cần tọa độ x dạng số`);
           continue;
@@ -543,7 +642,7 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
       for (const [who, state] of actors) {
         const source = recipe.get(who) ?? {};
         for (const key of ['pose', 'face', 'depth']) if (source[key] !== undefined) state[key] = source[key];
-        const transient = actions.has(who) ? changeAct(state, actions.get(who), actors, `${label}.act.${who}`, errors, { depthEnabled: effectiveDepth }) : {};
+        const transient = actions.has(who) ? changeAct(state, actions.get(who), actors, `${label}.act.${who}`, errors, { depthEnabled: effectiveDepth, who }) : {};
         const actor = {
           who, pose: state.pose, face: state.face, look: state.look, faceTo: state.faceTo, yOffset: state.yOffset, behindProp: state.behindProp,
           depth: source.depth ?? state.depth, stageDepth: state.stageDepth,

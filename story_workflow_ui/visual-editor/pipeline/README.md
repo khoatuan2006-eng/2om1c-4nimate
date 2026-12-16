@@ -1,5 +1,7 @@
 # Quy trình 5 chặng (pipeline)
 
+**Chỉ chặng 1 phân tích toàn tập.** Từ chặng 2, chọn một cảnh bằng `--scene=S03` hoặc để pipeline chọn cảnh đầu tiên chưa được người dùng duyệt. Duyệt casting cảnh đó, tra tài nguyên, khóa lời đọc và thời lượng, dựng, review, tự sửa rồi dừng ở cảnh này. Sau khi người dùng duyệt, lượt tiếp theo mới xử lý cảnh kế tiếp. Trình điều phối từ chối `--batch`, `--all-scenes`, danh sách nhiều cảnh và chạy song song nhiều cảnh. Có thể chạy song song các câu TTS trong cùng một cảnh.
+
 Bộ CLI gọn để sản xuất một tập từ truyện chữ đến cảnh trong Studio 3022. Mỗi chặng đọc/ghi **một file JSON nhỏ** cạnh nguồn truyện, có **cổng duyệt** riêng; sửa khâu nào chạy lại đúng khâu đó. Công cụ chỉ gọi HTTP API sẵn có của Studio (`/api/library/*`, `/api/psd-archive/*`, `/api/scene-plans/*`, `/api/projects/:id`, `/api/preview-evidence/*`) và `scene-plan.mjs`; **không ghi SQLite, không có renderer hay DB riêng, không gọi `studio_export_request`**.
 
 ```
@@ -10,11 +12,14 @@ preproduction/<series>/
   <episode>/
     pipeline.json              ← (tùy chọn) {"projectId":"…","voiceId":"…","speed":1.5,"padFrames":10}
     story-beats.json  01-beats-review.md                       Chặng 1
-    casting-draft.json  casting-lock.json  02-asset-approval-board.md  boards/*.png   Chặng 2
-    audio-hints.json  timing-lock.json  03-timing-report.md    Chặng 3
+    audio-hints.json
+    scenes/<sceneId>/casting-draft.json  casting-lock.json  02-asset-approval-board.md  Chặng 2
+    scenes/<sceneId>.resources.json  scenes/<sceneId>.resources.md
+    scenes/<sceneId>.resource-gate.md  .resource-gate.json  .resource-decisions.json   Chặng 2.5
+    scenes/<sceneId>/timing-lock.json  03-timing-report.md    Chặng 3
     scenes/<sceneId>.storyboard.json                           Chặng 3.5 (Silent Storyboard)
-    scenes/<sceneId>.json  scenes/_composed/*.plan.json  04-direction-report.md  boards/<scene>-tier1.jpg   Chặng 4
-    boards/<scene>-tier2.jpg  scenes/<sceneId>.review-packet.json  scenes/<sceneId>.review.json  05-qa-report.md   Chặng 5
+    scenes/<sceneId>.json  scenes/_composed/*.plan.json  scenes/<sceneId>/04-direction-report.md  boards/<scene>-tier1.jpg   Chặng 4
+    boards/<scene>-tier2.jpg  scenes/<sceneId>.review-packet.json  scenes/<sceneId>.review.json  scenes/<sceneId>/05-qa-report.md   Chặng 5
 ```
 
 Mọi lệnh chạy từ `story_workflow_ui/` (đổi `naruto-hac-hoa`/`ep07`/`ch07-source.txt` theo tập). Cờ chung: `--series=<s> --episode=<e>`; `--studio=http://127.0.0.1:3022` (mặc định; cookie đăng nhập nếu bật auth: biến môi trường `STUDIO_COOKIE`); `--root=<thư mục preproduction>` (cho thử nghiệm).
@@ -34,9 +39,9 @@ node visual-editor/pipeline/stage1-beats.mjs --series=naruto-hac-hoa --episode=e
 ## Chặng 2 — Casting & Asset Pre-Approval Gate
 
 ```powershell
-node visual-editor/pipeline/stage2-casting.mjs --series=naruto-hac-hoa --episode=ep07 --add-character=zetsu:Zetsu --add-location=hang:Hang đá --add-prop=cua:Cánh cửa
-node visual-editor/pipeline/stage2-casting.mjs --series=naruto-hac-hoa --episode=ep07 --set-character=zetsu=<assetId>[:bean|detailed] --set-location=hang=<assetId>
-node visual-editor/pipeline/stage2-casting.mjs --series=naruto-hac-hoa --episode=ep07 --lock
+node visual-editor/pipeline/stage2-casting.mjs --series=naruto-hac-hoa --episode=ep07 --scene=S03 --add-character=zetsu:Zetsu --add-location=hang:Hang đá --add-prop=cua:Cánh cửa
+node visual-editor/pipeline/stage2-casting.mjs --series=naruto-hac-hoa --episode=ep07 --scene=S03 --set-character=zetsu=<assetId>[:bean|detailed] --set-location=hang=<assetId>
+node visual-editor/pipeline/stage2-casting.mjs --series=naruto-hac-hoa --episode=ep07 --scene=S03 --lock
 ```
 
 - Mặc định đọc `story-beats.json` + `series-casting.json`: thực thể đã khóa mà truyện nhắc tới (kể cả chỉ nhắc tên riêng) được **kế thừa**; tên người nói chưa có thực thể tạo mục `new`. Chỉ mục **mới/chưa khóa** cần quyết định.
@@ -46,12 +51,27 @@ node visual-editor/pipeline/stage2-casting.mjs --series=naruto-hac-hoa --episode
 - `--lock` còn ghi cho **mỗi nhân vật** `posePalette` (≤ 12 pose, đã loại `poseBlacklist`) và `facePalette` (≤ 14 biểu cảm theo `faceStyle`) dạng `{ "站立": "đứng", … }` (nhãn từ `asset-name-translations.txt`; mục có bản dịch được ưu tiên), cộng `omitFace: true` cho nhân vật không nên gán `face` (`--omit-face=zetsu,obito`, bỏ bằng `--keep-face=alias`). Thực đơn đã chỉnh tay trong `series-casting.json` được **giữ nguyên** khi kế thừa sang tập sau (cùng asset); `--regen-palette` tạo lại từ catalog.
 - `poseBlacklist` trong `semantic-registry.json` (ví dụ `"猿飞日斩": ["指责"]`) chặn pose lỗi cứng ở compiler **và** ở Auto-Guard.
 
+## Chặng 2.5 — Cổng duyệt tài nguyên theo truyện (`pipeline/resource-gate.mjs`)
+
+Sau khi khóa casting, trước giọng đọc/timing: lời kể nhắc một thứ (phi tiêu, luồng nước, quạ…) mà casting-lock **không có, kể cả đồ gần nghĩa**, nhưng thư viện hoặc kho PSD có ứng viên → orchestrator dừng ở `awaiting-resource-approval` (IDE: `scene_next_step` trả `scene_resource_gate`). Không có kho PSD trên máy thì cổng bỏ qua.
+
+```powershell
+node visual-editor/pipeline/resource-gate.mjs --series=naruto-hac-hoa --episode=ep09 --scene=S07                       # liệt kê → scenes/S07.resource-gate.md (kèm link ảnh xem trước)
+node ... --approve=shuriken --beats=b30,b31 --candidate=psd_<id> [--as=shuriken] [--no-lock]   # tách qua Studio (loại props) + stage2 --add-prop/--set-prop/--lock
+node ... --decline=shuriken --beats=b30,b31 --note="giữ kunai, ném bằng motion"                                         # không tách; brief báo đạo diễn không chờ ảnh kho
+```
+
+- Alias mới phải đúng loại để guard [A5] và bộ phân giải nhận ra (`waterFx`, `shuriken`, `kuramaChakraHead`…); alias sai loại hoặc trùng bị từ chối kèm gợi ý.
+- Mục đã duyệt tự rời cổng khi casting-lock có đạo cụ; mục từ chối được nhớ theo nhu cầu + beat trong `.resource-decisions.json`.
+- Ứng viên "dạng nhân vật" (PSD có pose/mặt, ví dụ 乌鸦) luôn phải xem ảnh trước.
+- MCP: `scene_resource_gate` (danh sách + id PSD để `psd_archive_thumb`), `scene_resource_decide` (chỉ theo lời người duyệt). Bỏ cổng: `orchestrator.mjs --no-resource-gate`.
+
 ## Chặng 3 — Audio & Timing Lock
 
 ```powershell
-node visual-editor/pipeline/stage3-timing.mjs --series=naruto-hac-hoa --episode=ep07 --dry-run     # ước tính, chưa gọi TTS
-node visual-editor/pipeline/stage3-timing.mjs --series=naruto-hac-hoa --episode=ep07 --speed=1.5
-node visual-editor/pipeline/stage3-timing.mjs --series=naruto-hac-hoa --episode=ep07 --beat=b12 --force
+node visual-editor/pipeline/stage3-timing.mjs --series=naruto-hac-hoa --episode=ep07 --scene=S03 --dry-run     # ước tính, chưa gọi TTS
+node visual-editor/pipeline/stage3-timing.mjs --series=naruto-hac-hoa --episode=ep07 --scene=S03 --speed=1.5
+node visual-editor/pipeline/stage3-timing.mjs --series=naruto-hac-hoa --episode=ep07 --scene=S03 --beat=b12 --force
 ```
 
 - Chạy TTS qua `narration-cache.mjs` **song song có giới hạn** (mặc định `--concurrency=3`, có retry/back-off khi gặp quota CapCut/lỗi mạng và dọn receipt cũ). Chỉ beat có `quote`/giọng đổi hoặc thiếu file âm thanh mới gọi lại TTS.
@@ -73,16 +93,15 @@ node visual-editor/pipeline/stage4-direct.mjs --series=naruto-hac-hoa --episode=
 ## Chặng 4 — Per-Scene Visual Direction
 
 ```powershell
-node visual-editor/pipeline/stage4-direct.mjs --series=naruto-hac-hoa --episode=ep07 --prepare --title="Naruto Hắc Hóa · Tập 07"
+node visual-editor/pipeline/stage4-direct.mjs --series=naruto-hac-hoa --episode=ep07 --scene=S03 --prepare --title="Naruto Hắc Hóa · Tập 07"
 node visual-editor/pipeline/stage4-direct.mjs --series=naruto-hac-hoa --episode=ep07 --brief=S03         # scenes/S03.brief.md: hồ sơ giao cho 1 agent đạo diễn 1 cảnh
 node visual-editor/pipeline/stage4-direct.mjs --series=naruto-hac-hoa --episode=ep07 --init=S03          # tạo scenes/S03.json (đã chia slot cut theo timing-lock)
 node visual-editor/pipeline/stage4-direct.mjs --series=naruto-hac-hoa --episode=ep07 --scene=S03         # ghép + Auto-Guard
 node visual-editor/pipeline/stage4-direct.mjs --series=naruto-hac-hoa --episode=ep07 --scene=S03 --tier1
 node visual-editor/pipeline/stage4-direct.mjs --series=naruto-hac-hoa --episode=ep07 --apply --scene=S03 --project=<projectId>
-node visual-editor/pipeline/stage4-direct.mjs --series=naruto-hac-hoa --episode=ep07 --apply-all
 ```
 
-- **`--prepare`** gom khâu cơ học một lần: chạy Chặng 3 (TTS `1.5x` nếu chưa có `timing-lock.json`), tạo Project Studio nếu `pipeline.json` chưa có `projectId`, rồi sinh sẵn toàn bộ `S01..S0N.brief.md` + `S01..S0N.json` nháp thông minh (điền sẵn `cast`, `bgm`/`ambience`, nhịp `shot`, slot `speech`). Từ đây **đạo diễn từng cảnh một** (hoặc song song nhiều agent, cuối cùng `--apply-all` rồi `stage5-qa.mjs --scene=S03 --frames=6`).
+- `--prepare --scene=S03` tạo TTS khi thiếu timing cho S03, dùng chung project Studio và chỉ tạo hồ sơ cùng nháp S03. Cảnh đã áp dụng theo quy trình cũ vẫn đọc được các lock cấp tập. Cảnh mới cần khóa casting riêng. TTS có thể tái sử dụng âm thanh cũ của đúng beat khi nội dung và giọng khớp.
 - **Phối hợp 2 vai (Hydrogen đạo diễn · GPT tạo ảnh bổ sung)**: nếu `.brief.md` (mục `2b`) cần pose/tranh đặc thù mà kho chưa có đẹp (vd đội nón lá/áo tơi, tương tác đặc biệt), agent đạo diễn **dừng trước `--apply`**, xuất Phiếu yêu cầu để bạn gửi GPT tạo/nhập kho + `--lock` rồi mới dựng tiếp cảnh đó.
 
 - `--brief=<sceneId>` đọc `story-beats`, `casting-lock`, `timing-lock`, `semantic-registry` và xuất `scenes/<id>.brief.md` gọn: bảng beat (`quote` nguyên văn, thoại + `speakerHint`, `durationSec`/`audioFrames` thật, **cut khuyến nghị** `min..max` để mỗi cut 2.5–5.5s), thực đơn nhân vật (`posePalette`/`facePalette` có nghĩa tiếng Việt, `KHÔNG gán face` nếu `omitFace`), bối cảnh (`walkableX`/`groundY`), `poseBlacklist`, quy tắc và mẫu JSON. `--init` dùng cùng con số để tạo sẵn slot cut kèm `_intent` placeholder và `_durationSec`.
@@ -103,6 +122,8 @@ Một file mỗi cảnh, chỉ chứa **đạo diễn**:
 - **Auto-Guard** (chặn `--tier1`/`--apply` khi có lỗi; báo cáo ở `04-direction-report.md`): cấm 2 cut liên tiếp trùng cấu hình (kể cả qua ranh giới beat) và mọi khóa `repeats`/`loop`; cut > 6.5s (195f) là lỗi, cut > 3.5s không có camera/chuyển động/`faceSteps`/`eyeCut`… là cảnh báo; ≤ 200 authoring ops/cảnh (cảnh báo từ 160); `poseBlacklist`; tọa độ trong `walkableX` và ngoài `forbiddenZones`.
 - `--tier1`: Tier-1 Fast Layout Check (Sharp, vài giây, **không để duyệt**) → `boards/<scene>-tier1.jpg`. `--apply` đẩy **một** cảnh qua `/api/scene-plans/apply` (có Detach Guard; thêm `--force-resync` chỉ khi Đạo diễn yêu cầu rõ).
 - `--scene=S03 --stage-ir` biên dịch qua Studio và ghi `scenes/_composed/S03.stage-ir.json`. File ghi các khoảng frame `[from, to)`, mốc đứng và pose, đạo cụ, layer cha–con, camera của cut trước khi thêm rung, và vị trí bong bóng trên màn hình. Mốc sân khấu phản ánh vị trí lúc đặt layer, trước các keyframe chuyển động. Lệnh không render hay apply.
+- `--draft-review [--scene=S03]` chấm **khung nháp** trước khi apply: Studio biên dịch nháp (không render, không ghi SQLite), rồi `pipeline/draft-review.mjs` đo mặt từng nhân vật trên **mọi** mốc camera của mỗi cut (đầu cut, các mốc giữa, cuối cut), không chỉ khung giữa mà ảnh chụp thấy. Người cut nói tới (focus, người nói, hoặc cả nhóm ở cảnh trung/toàn không có focus) mà mặt bị mép khung cắt từ 10% trở lên, hoặc ra hẳn ngoài khung, là lỗi chặn `[C6]`/`[C1]` kèm nhãn `(khung nháp)`; người đứng cạnh bị cắt nửa mặt là cảnh báo. Người đang vào, ra hay chạy được bỏ qua; vai tiền cảnh của cảnh qua vai cũng vậy. Người **đang nói** luôn được đo, kể cả khi focus là người khác. Cut cận người nghe (cảnh `close` hoặc có `reactionCorner`, focus khác người nói) được phép quay phản ứng, miễn là trong cùng beat có một cut khác thấy mặt người nói, hoặc `reactionCorner.who` là người nói. Cả beat không cut nào thấy mặt người nói là lỗi chặn `[C1] DRAFT_SPEAKER_UNSEEN`. Kết quả ghi `scenes/_composed/S03.draft-review.json`. Bước này **không bao giờ duyệt**: không có lỗi thì vẫn phải chụp và xem khung thật. Vòng agent (`agent:run`) bật sẵn ở chế độ `if-available`, nên lỗi khung nháp quay về đạo diễn trước khi tốn apply, chụp hay lượt gọi model duyệt ảnh; Studio không biên dịch nháp được thì bước này được bỏ qua kèm cảnh báo (`draftReview: false` để tắt).
+- **Bench đạo diễn** (`npm run agent:director-bench`, miễn phí): các cảnh dựng quanh lỗi đã gặp (kunai bay xuyên người, chạy xuyên người, nói quay lưng, đổi máy nhảy chỗ, lia máy cắt mặt) cùng các nhãn duyệt `revise` trong `evals/labeled/`. Mỗi ca chạy đúng vòng của `agent:run` không cần Studio: brief → direction → Auto-Guard → biên dịch Stage IR (hình giả lập) → guard trên sân khấu đã dựng → chấm khung nháp → sửa lại. Bảng kết quả ghi cảnh sạch, bẫy dính, bẫy **lọt** (chỉ cảnh báo nên vẫn được render), số lượt, token, chi phí và thời gian tách theo model / dựng / kiểm, kèm ước tính chi phí một lượt chạy model thật theo cỡ brief. `--director=gold | bad | bad-then-gold | replay` không gọi model; `--director=<provider> --model=<id> --real-api --cases=<một ca>` gọi model thật trong trần `--max-cost`. Mỗi lần chạy được thêm một dòng vào `scratch/director-bench/history.jsonl` (không vào git); `--out`/`--compare` để so hai lần. Cảnh **không biên dịch được** (sai cấu trúc DSL) nhận 0 điểm và bẫy ghi "chưa đo", không tính là tránh được. Lượt tự sửa làm nhiều lỗi hơn hoặc làm hỏng cảnh đã dựng được thì bị bỏ, giữ bản tốt nhất (đúng như `agent:run`) và ghi vào mục "giữ lượt". Khi lỗi là lỗi cấu trúc, lời nhắc sửa gửi nguyên văn lỗi của bộ dựng kèm `ref` của beat và khối `DSL_STRUCTURE` (trường và giá trị hợp lệ lấy thẳng từ bộ dựng). Lỗi `act` nêu đúng nguyên nhân (trường lạ, `look` sai, `faceTo` không có trên sân khấu, cả `look` lẫn `faceTo`) kèm một `act` hợp lệ dựng từ pose/face hiện tại của nhân vật. Bộ kiểm báo **mọi lỗi cấu trúc trong một lượt**: một alias hỏng (blocking, đạo cụ sân khấu) chỉ thành một lỗi, không kéo theo lỗi dây chuyền, và các beat còn lại vẫn được kiểm. `recipe`/`with` chỉ đặt ở cấp beat thay cho `cuts`; đặt trong cut là lỗi riêng nói rõ cách sửa, và khối `DSL_STRUCTURE` lấy danh sách trường thẳng từ bộ dựng (`dslFieldLists`, test giữ hai bên khớp nhau). **Tài nguyên được kiểm trước khi biên dịch** (`pipeline/resource-check.mjs`): face/pose chỉ nhận đúng thứ nhân vật có (palette ∪ kho của asset), đạo cụ và bối cảnh phải có trong casting-lock; mỗi lỗi kèm danh sách có thật `(có: …)` và mẫu bản vá, xóa đạo cụ sân khấu bằng `"sceneSet":{"stage":{"props":{"<id>":null}}}`. Lượt chạy model thật được lưu nguyên vào `scratch/director-bench/<thời điểm>-<model>-<ca>.json`: mỗi lượt có JSON model trả về (`raw`, bản đầy đủ hoặc bản vá), lỗi đã gửi kèm, direction sau khi vá, lỗi và việc có biên dịch được không; khóa API bị ẩn (`--no-save` để không lưu).
 
 ### Direction DSL cho một bối cảnh
 
@@ -133,7 +154,7 @@ Một file mỗi cảnh, chỉ chứa **đạo diễn**:
 ## Chặng 5 — Polish & Tier-2 Visual QA
 
 ```powershell
-node visual-editor/pipeline/stage5-qa.mjs --series=naruto-hac-hoa --episode=ep07 --project=<projectId>
+node visual-editor/pipeline/stage5-qa.mjs --series=naruto-hac-hoa --episode=ep07 --project=<projectId> --scene=S03
 node visual-editor/pipeline/stage5-qa.mjs --series=naruto-hac-hoa --episode=ep07 --project=<projectId> --scene=S03 --frames=6
 node visual-editor/pipeline/stage5-qa.mjs --series=naruto-hac-hoa --episode=ep07 --scene=S03 --every-cut   # thêm boards/<cảnh>-cuts.jpg: một khung giữa MỖI cut
 node visual-editor/pipeline/stage5-qa.mjs --series=naruto-hac-hoa --episode=ep07 --validate-review=S03     # kiểm scenes/S03.review.json (offline, luật A4)
@@ -200,9 +221,9 @@ Báo cáo QA đọc document đã biên dịch và cảnh báo hai lỗi ngườ
   ```powershell
   npm.cmd run agent:doctor
   ```
-- **Chạy Agent Runtime khép kín (`agent:run`)**: bọc toàn bộ Chặng 1 → 5 bằng state machine bền vững tại `preproduction/<series>/<episode>/agent-run.json`, kiểm soát ngân sách token/chi phí (`--max-cost`, `--max-calls`, `--max-rounds`) và tự dừng đúng 3 cổng người dùng duyệt (`awaiting-beat-approval` → `awaiting-asset-approval` → `awaiting-final-review`, giữ nguyên Detach Guard 409 & không tự export MP4 theo Luật A1). Mặc định tối ưu token & tốc độ: tách `systemInstruction` ăn Prompt Caching, **Model Routing** (`--director-model=gemini-2.5-pro`, `--repair-model=gemini-2.5-flash`, `--reviewer-model=gemini-2.5-flash`), **Patch Mode** ở vòng sửa lỗi, nén/chỉ gửi 1 board ảnh cho Vision Reviewer, và **hàng đợi Capture tuần tự 1 slot** (`createSerialQueue`) để tránh lỗi `429 busy` khi nhiều cảnh chạy song song:
+- **Agent Runtime** lưu trạng thái theo cảnh trong `agent-run.json`. Chạy `--next` để xem cảnh đang chờ và lệnh tiếp theo. Sau khi duyệt beat toàn tập, mỗi cảnh có bước duyệt tài nguyên riêng và dừng tại bước người dùng kiểm tra cảnh. Với model trả phí cần chủ động bật `--real-api`. Trần riêng của cảnh là `--max-scene-calls`, trần tổng là `--max-calls` và `--max-cost`. Không tự export.
   ```powershell
-  npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --source=ch07-source.txt --provider=gemini --director-model=gemini-2.5-pro --repair-model=gemini-2.5-flash --reviewer-model=gemini-2.5-flash --concurrency=3
+  npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --next
   npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --status
   ```
 - **Bộ nhớ liên tập & Knowledge RAG 3 tầng (`agent:rag`)**: lập chỉ mục vào `preproduction/<series>/memory.sqlite` (SQLite FTS5 bỏ dấu + khe Hybrid Embedding) gồm: **Tầng 1 Continuity** (trạng thái trang phục/đạo cụ/sự kiện liên tập + `series-bible.json`), **Tầng 2 Creative** (`feedback.json` + 8 thủ pháp `jianbiqiji-craft.json` + 6 lỗi kỵ `anti-patterns.json` + cut vàng `gold-snippets.json` + các cảnh đã dựng tốt), và **Tầng 3 Capability** (camera, animation, FX, kho âm thanh gắn từ điển Foley tiếng Việt `foley-vi-tags.json` và tự lọc bỏ `forbiddenSfx`, plugin tương lai). Khi `memory.sqlite` tồn tại, `stage4-direct.mjs --brief` tự động tiêm top gợi ý vào các mục `2d`, `2e`, `2f` (chặn leak tập tương lai bằng `beforeEpisode`) và tiêm đường cong cảm xúc cả tập (`episode-arc.json` qua `--arc`) vào mục `1c`:
@@ -222,7 +243,7 @@ Báo cáo QA đọc document đã biên dịch và cảnh báo hai lỗi ngườ
   npm.cmd run agent:ontology -- --export=ontology-graph.json
   ```
 - **Brief gọn**: phần hướng dẫn tĩnh đi vào system prompt (ổn định nên được cache prefix); phần động bị cắt theo ngân sách ~6k token (thứ tự cắt `2f → 2d → 2e → 4 → 2b`), số liệu ghi vào metric `stage4_brief`. Validate thu đủ mọi lỗi (`validatePlanAll`) thay vì dừng ở lỗi đầu.
-- **World State — liên tục giữa các cảnh** (`world-state.mjs`, luật W1–W5 trong handbook và `ontology/rules.json`): trạng thái cuối cảnh trước (ai có mặt, vị trí, hướng nhìn, đạo cụ đang cầm, chỗ đứng sau bàn) được gấp từ các cảnh đã đạo diễn liền trước. Brief có mục `§2g`; guard Chặng 4 báo W1/W2/W5 là lỗi, W3/W4 là cảnh báo; nhân vật đã ra khỏi khung không bị tính là nhảy trục. Orchestrator chạy thêm một lượt kiểm cả tập sau khi các cảnh song song xong, cảnh vi phạm chuyển `needs-human-attention`. Xem báo cáo (chỉ đọc): `node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --world`; bỏ qua bằng `--no-world`.
+- **World State — liên tục giữa các cảnh** (`world-state.mjs`, luật W1–W5 trong handbook và `ontology/rules.json`): trạng thái cuối cảnh trước (ai có mặt, vị trí, hướng nhìn, đạo cụ đang cầm, chỗ đứng sau bàn) được gấp từ các cảnh đã đạo diễn liền trước. Brief có mục `§2g`; guard Chặng 4 báo W1/W2/W5 là lỗi, W3/W4 là cảnh báo; nhân vật đã ra khỏi khung không bị tính là nhảy trục. Guard đối chiếu cảnh đang xử lý với trạng thái từ các cảnh trước. Xem báo cáo (chỉ đọc): `node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --world`; bỏ qua bằng `--no-world`.
 - **Structured outputs** (`agent-runtime/output-schemas.mjs`): mỗi cảnh có một JSON Schema sinh từ ontology (shot, angle, camera, motion, slot, sfx, bgm, ambience) cộng casting lock (alias cast, bối cảnh, đạo cụ) và đúng danh sách beat ref. Gemini nhận qua `responseJsonSchema`, OpenAI qua `json_schema`; vòng sửa dùng schema PATCH. Reviewer có schema đóng hoàn toàn, chạy strict trên OpenAI. pose/face để chuỗi tự do vì palette chỉ là tập con. Nếu API từ chối schema (HTTP 400), provider tự gửi lại một lần không schema và tắt schema cho lượt đó; tắt hẳn bằng `--no-structured`. Guard, validate và QA hình vẫn chạy như cũ.
 - **RAG**: feedback của người dùng vào được quota craft; thẻ luật `rule-card` được index; truy vấn mở rộng bằng alias/nhãn của cast và bối cảnh. Embedding cắm được, **mặc định tắt** (`--embed` + `GEMINI_API_KEY`).
 - **Vòng kiểm chứng**: orchestrator chụp ảnh từng cut (`--every-cut`), `pipeline/pixel-checks.mjs` bắt khung trống/quá tối/quá sáng/gần trùng nhau mà không render thêm; reviewer nhận checklist đánh số, rubric luật đo từ khung hình và lỗi validate của lượt trước. Đo độ tin của reviewer so với nhãn người: `npm.cmd run agent:review-agreement -- --agent=<review.json> --human=<labels.json>`.
@@ -231,7 +252,7 @@ Báo cáo QA đọc document đã biên dịch và cảnh báo hai lỗi ngườ
   ```powershell
   npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --status
   npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --retry-failed --max-cost=10
-  npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --only=S03,S05 --force
+  npm.cmd run agent:run -- --series=naruto-hac-hoa --episode=ep07 --scene=S03 --force
   ```
 - **Tài nguyên bổ sung**: `asset-request.mjs --import=<id> --file=<png>` kiểm alpha/kích thước theo loại, ghi sha256 và nguồn gốc; `--upload` gửi lên `/api/supplements/:projectId` (chỉ loopback). Provider tạo ảnh cắm được nhưng **mặc định tắt** (`DOYIN_IMAGE_PROVIDER=1`) và vẫn qua cổng A2.
 - **Đề xuất luật từ metrics**: `metrics.mjs --propose` ghi `creative-memory/proposals/<ngày>.json`; không tự sửa handbook.

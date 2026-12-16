@@ -1,5 +1,5 @@
 // Stage 4 — Per-Scene Visual Direction.
-//   node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --prepare [--title="…"] [--speed=1.25]
+//   node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --scene=S03 --prepare [--title="…"] [--speed=1.25]
 //   node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --storyboard[=S03]      scaffold Chặng 3.5 Silent Storyboard
 //   node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --check-storyboard[=S03] validate Chặng 3.5 Silent Storyboard
 //   node visual-editor/pipeline/stage4-direct.mjs --series=<s> --episode=<e> --init=S03           scaffold scenes/S03.json
@@ -7,14 +7,19 @@
 //   node ... --brief=S03                                                                            scenes/S03.brief.md for ONE director agent
 //   node ... --world                                                                                episode continuity report W1–W5 (read-only); --no-world skips it in brief/guard
 //   node ... --stage-ir --scene=S03                                                                  save the compiled stage as JSON (no render)
+//   node ... --draft-review [--scene=S03]                                                           score the compiled draft on every camera key (no render); blocks apply
 //   node ... --tier1 [--scene=S03] [--frames=15,60,120]                                            fast preview board (Studio, no SQLite write)
 //   node ... --apply --scene=S03 [--project=<id>] [--force-resync]                                 POST /api/scene-plans/apply
-//   node ... --apply-all [--project=<id>]                                                           apply all guarded scenes sequentially
 // A scene file holds ONLY the direction (cuts, camera, acting, fx). Quotes, cast and timing are merged in from
 // story-beats.json, casting-lock.json and timing-lock.json, so a visual edit never touches text, casting or TTS.
+import { authorLabel, authorNameOf } from './author-names.mjs';
+import { renderResourceBrief, resolveSceneResources, resourceProposals, withArchiveMeta } from './resource-resolver.mjs';
+import { declinedKeys, readDecisions, standInKeys } from './resource-gate.mjs';
 import { directionSha } from '../agent-runtime/events.mjs';
-import { expandRecipes, renderRecipeMenu } from './shot-recipes.mjs';
+import { expandRecipes, RECIPE_KEYS, renderRecipeMenu } from './shot-recipes.mjs';
+import { checkDirectionResources } from './resource-check.mjs';
 import { expandStagedDirection, isDslStage, validateStageFlags } from './direction-dsl.mjs';
+import { dslFieldLines, dslSampleDirection, misplacedRecipeMessage } from './dsl-spec.mjs';
 import { dialogueChecks } from './dialogue-checks.mjs';
 import { resolveWordAnchors, wordTimingsPath } from './word-timing.mjs';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -22,19 +27,21 @@ import { directorOutputSchema } from '../agent-runtime/output-schemas.mjs';
 import { buildEpisodeWorldStates, renderWorldStateBriefSection, validateWorldTransition } from '../world-state.mjs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { draftReview } from './draft-review.mjs';
 import { StudioClient, episodePaths, fail, loadEpisodeConfig, loadSeriesBible, readJson, rel, runCli, stableStringify, writeBytes, writeJson, writeText } from './common.mjs';
 import { requireApprovedBeats, extractDialogue } from './stage1-beats.mjs';
 import { countMentions } from './stage2-casting.mjs';
 import { main as runStage3 } from './stage3-timing.mjs';
 import { contactSheet } from './board.mjs';
-import { ruleChecks, detectPhysicalActions } from './rule-guards.mjs';
+import { ruleChecks, detectPhysicalActions, mentionedPropChecks, bodyPathChecks } from './rule-guards.mjs';
 import { critiqueScene } from '../critic/index.mjs';
 import { rhythmWarnings } from '../rhythm/index.mjs';
 import { setContinuityCheck, setTimelineBefore, renderSetLayoutSection } from './set-continuity.mjs';
 import { probeDocument, DEFAULT_MEDIA } from './layout-probe.mjs';
 import { readLessons, recordGuardRound, renderLessonsSection } from '../memory/lessons.mjs';
+import { sceneInputs, selectScene, timingReady } from './scene-scope.mjs';
 import { appendMetric, extractRuleCodes } from './metrics.mjs';
-import { storyboardPath, scaffoldStoryboard, validateStoryboard, renderStoryboardBriefSection } from './storyboard.mjs';
+import { storyboardPath, scaffoldStoryboard, validateStoryboard, renderStoryboardBriefSection, storyboardActions, storyboardShows } from './storyboard.mjs';
 import { arcEntryFor, renderArcBriefSection, scaffoldEpisodeArc, validateEpisodeArc } from './episode-arc.mjs';
 import { expandRagQuery, retrieveSceneContext } from '../memory/knowledge-rag.mjs';
 import { resolveEmbedder } from '../memory/embedder.mjs';
@@ -47,17 +54,65 @@ export const MAX_CUT_FRAMES = 195, LONG_CUT_FRAMES = 105, MAX_AUTHORING_OPS = 20
 export const STILL_RATIO_MIN = 0.3, STILL_MIN_CUTS = 4;
 export const MIN_CUT_SEC = 2.5, MAX_CUT_SEC = 5.5, MIN_INTENT_CHARS = 8, INTENT_PLACEHOLDER = '<điền ý đồ góc máy & cảm xúc>';
 const SHOT_CYCLE = ['wide', 'medium', 'close', 'medium'];
-const foldText = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+import { beatFxGaps, foldText, isFxProp, matchSceneProps, scenePropsFor } from './scene-props.mjs';
+export { matchSceneProps, scenePropsFor };
 
-/** Match locked props likely needed in this scene from quote keywords, asset names, and series-bible propKeywords. */
-export function matchSceneProps(sceneText, castingLock, seriesBible = {}) {
-  const hay = foldText(sceneText), hits = [];
-  const bibleKeywords = seriesBible?.propKeywords ?? {};
-  for (const [k, p] of Object.entries(castingLock?.props ?? {})) {
-    const keys = [k, p.assetName, ...(p.keywords ?? []), ...(bibleKeywords[k] ?? [])].filter(Boolean).map(foldText);
-    if (keys.some(tok => tok.length >= 3 && hay.includes(tok))) hits.push([k, p]);
+const isRealAlias = (castingLock, a) => typeof a === 'string' && !a.startsWith('<') && Boolean(castingLock?.cast?.[a]);
+
+/**
+ * Cast of ONE scene: aliases named in its text, narrowed so that several costume variants sharing a name
+ * (naruto, narutoKid, narutoCoat…) collapse to the ones this scene really continues with — those already in the
+ * direction or on stage at the end of the previous scene — else to the first variant. Direction cast always stays.
+ */
+export function sceneCastFor({ text = '', castingLock, direction = null, previousCast = [] }) {
+  // an untouched scaffold (every cut still has the placeholder intent) listed the old, unscoped cast: ignore it
+  const cuts = (direction?.beats ?? []).flatMap(b => b.cuts ?? []);
+  if (cuts.length && cuts.every(c => !c._intent || c._intent === INTENT_PLACEHOLDER)) direction = null;
+  const aliases = Object.keys(castingLock?.cast ?? {});
+  const keep = new Set([...(direction?.cast ?? []), ...previousCast].filter(a => isRealAlias(castingLock, a)));
+  const named = aliases.filter(a => { const e = castingLock.cast[a]; return countMentions(text, [e.name, ...(e.names ?? []), a].filter(Boolean)) > 0; });
+  const baseName = a => foldText(String(castingLock.cast[a].name ?? a).replace(/\s*\(.*?\)\s*/g, ' ').trim());
+  const groups = new Map();
+  for (const a of named) {
+    const key = baseName(a);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(a);
   }
-  return hits;
+  const keptNames = new Set([...keep].map(baseName));
+  const picked = [];
+  for (const [key, group] of groups) {
+    const continuing = group.filter(a => keep.has(a));
+    if (!continuing.length && keptNames.has(key)) continue; // another variant of this name already continues
+    picked.push(...(continuing.length ? continuing : group.slice(0, 1)));
+  }
+  const directed = (direction?.cast ?? []).filter(a => isRealAlias(castingLock, a));
+  return [...new Set([...directed, ...picked])];
+}
+
+function precedingScenes(paths, sceneId) {
+  const order = paths.storyBeats && readJson(paths.storyBeats, null)?.scenes?.map(s => s.id);
+  if (order?.includes(sceneId)) return order.slice(0, order.indexOf(sceneId));
+  return listSceneFiles(paths).map(f => f.replace(/\.json$/, '')).filter(id => id.localeCompare(sceneId, 'en', { numeric: true }) < 0);
+}
+
+/** Cast on stage and props used in the scene before `sceneId` (for scoping the next scene's resource menu). */
+export function previousSceneResources(paths, sceneId) {
+  const files = precedingScenes(paths, sceneId);
+  for (let j = files.length - 1; j >= 0; j--) {
+    const d = readJson(join(paths.scenesDir, `${files[j]}.json`), null);
+    const staged = isDslStage(d);
+    // a staged scene has no cast list: its cast is who stands in stage.blocking
+    const cast = (staged ? Object.keys(d.stage?.blocking ?? {}) : (d?.cast ?? [])).filter(a => typeof a === 'string' && !a.startsWith('<'));
+    if (!cast.length) continue;
+    const props = new Set();
+    for (const b of d.beats ?? []) for (const c of [b, ...(b.cuts ?? [])]) for (const p of c.props ?? []) if (typeof p.prop === 'string') props.add(p.prop);
+    // a real, guard-passing scene of the same episode is the best format example for a model director — but only a
+    // staged one: an actors[] file would teach the form the brief no longer teaches (the model copies examples)
+    const beat = staged ? (d.beats ?? []).find(b => Array.isArray(b.cuts) && b.cuts.length && b.cuts.every(c => !String(c?._intent ?? '').startsWith('<'))) : undefined;
+    const example = beat ? { scene: files[j], stage: d.stage ?? null, cast, beat: { ...beat, cuts: beat.cuts.slice(0, 2) } } : null;
+    return { cast, props: [...props], example };
+  }
+  return { cast: [], props: [], example: null };
 }
 
 /** Resolve speakerHint to either a cast alias or a speakerBindings prop speaker. */
@@ -95,16 +150,13 @@ const stripQuotes = t => String(t ?? '').replace(/^[“"]|[”"]$/g, '').trim();
  * Scaffold a direction file. With timingLock + castingLock it fills real cut slots (2.5s-5.5s each), detected cast,
  * auto audio and starter speech slots while keeping `_intent` placeholders for the artistic director.
  */
-export function scaffoldDirection({ storyBeats, sceneId, planId, castAliases = [], castingLock, timingLock, seriesBible, fps = 30 }) {
+export function scaffoldDirection({ storyBeats, sceneId, planId, castAliases = [], castingLock, timingLock, seriesBible, previousCast = [], previousLocation = null, fps = 30 }) {
   const scene = storyBeats.scenes.find(s => s.id === sceneId);
   if (!scene) fail(`Không có cảnh "${sceneId}" trong story-beats.json (có: ${storyBeats.scenes.map(s => s.id).join(', ')})`);
   const sceneText = scene.beats.map(b => b.quote).join('\n');
-  const resolvedCast = castAliases.length ? castAliases : Object.keys(castingLock?.cast ?? {}).filter(a => {
-    const e = castingLock.cast[a];
-    return countMentions(sceneText, [e.name, ...(e.names ?? []), a].filter(Boolean)) > 0;
-  });
+  const resolvedCast = castAliases.length ? castAliases : sceneCastFor({ text: sceneText, castingLock, previousCast });
   const locKeys = Object.keys(castingLock?.locations ?? {});
-  const defaultLoc = locKeys.length === 1 ? locKeys[0] : '<khóa bối cảnh trong casting-lock hoặc tên asset>';
+  const defaultLoc = locKeys.length === 1 ? locKeys[0] : (previousLocation && castingLock?.locations?.[previousLocation] ? previousLocation : '<khóa bối cảnh trong casting-lock hoặc tên asset>');
   const beats = scene.beats.map((b, bi) => {
     const entry = timingLock?.beats?.[b.id];
     const n = entry?.frames ? recommendCuts(entry.frames, fps).min : 1;
@@ -146,6 +198,9 @@ export function namespacedPlanId(planId, config) {
 }
 
 export function composePlan({ direction, storyBeats, castingLock, timingLock, paths, config }) {
+  // poses, faces, props and locations are checked on the raw direction first, so they come in the same round as the
+  // structure errors below (before, a missing face surfaced only when the compiler or Studio rejected it)
+  const resourceErrors = castingLock ? checkDirectionResources(direction, castingLock).errors : [];
   const staging = isDslStage(direction)
     ? expandStagedDirection(direction, { castingLock, storyBeats, sceneId: storyBeats.scenes.length === 1 ? storyBeats.scenes[0].id : undefined, resolveSpeaker: resolveSpeakerAlias })
     : direction._staging;
@@ -160,7 +215,7 @@ export function composePlan({ direction, storyBeats, castingLock, timingLock, pa
     if (Object.hasOwn(direction, 'stage') && !stageFlags) stageFlags = validateStageFlags(direction.stage);
   }
   const { errors: stagingErrors = [], warnings = [], rawMarks } = staging ?? {};
-  const errors = [...stagingErrors, ...(stageFlags?.errors ?? []), ...(recipeExpansion?.errors ?? [])];
+  const errors = [...resourceErrors, ...stagingErrors, ...(stageFlags?.errors ?? []), ...(recipeExpansion?.errors ?? [])];
   const extra = Object.keys(direction).filter(k => !DIRECTION_ONLY_KEYS.includes(k) && !k.startsWith('_'));
   if (extra.length) errors.push(`file đạo diễn có trường lạ: ${extra.join(', ')} (chỉ nhận ${DIRECTION_ONLY_KEYS.join(', ')})`);
   const scene = storyBeats.scenes.find(s => s.id === direction.scene);
@@ -180,6 +235,15 @@ export function composePlan({ direction, storyBeats, castingLock, timingLock, pa
     for (const key of FORBIDDEN_BEAT_KEYS) if (key in d) errors.push(`beat ${d.ref}: không được tự đặt "${key}" (lấy từ story-beats/timing-lock)`);
     if (directed.has(d.ref)) errors.push(`beat ${d.ref} khai báo hai lần`); directed.add(d.ref);
     const { ref, ...rest } = d;
+    // a recipe that failed to expand already has its error: its recipe/with left on the beat would only add
+    // "trường lạ: recipe" on top (the same mistake reported twice, the second time with the wrong fix)
+    if (rest.recipe !== undefined && recipeExpansion?.errors?.length) for (const k of RECIPE_KEYS) delete rest[k];
+    for (const [ci, cut] of (Array.isArray(rest.cuts) ? rest.cuts : []).entries()) {
+      const misplaced = RECIPE_KEYS.filter(k => cut && typeof cut === 'object' && k in cut);
+      if (!misplaced.length) continue;
+      errors.push(misplacedRecipeMessage(`beat ${ref}[${ci}]`, misplaced, ref));
+      rest.cuts = rest.cuts.map((c, i) => i === ci ? Object.fromEntries(Object.entries(c).filter(([k]) => !RECIPE_KEYS.includes(k))) : c);
+    }
     const normLocation = l => l === undefined ? undefined : typeof l === 'string' ? { asset: resolveAsset(l, castingLock.locations) } : { ...l, asset: resolveAsset(l.asset, castingLock.locations) };
     const fixProps = props => props?.map(p => ({ ...p, prop: resolveAsset(p.prop, castingLock.props) }));
     const fixCut = c => ({ ...c, ...(c.location !== undefined ? { location: normLocation(c.location) } : {}), ...(c.props ? { props: fixProps(c.props) } : {}) });
@@ -363,14 +427,17 @@ export function readDirection(paths, sceneId, { castingLock, storyBeats, prevSta
 export function worldStateBefore(paths, { storyBeats, castingLock, sceneId, series, episode }) {
   const order = (storyBeats?.scenes ?? []).map(s => s.id), idx = order.indexOf(sceneId);
   if (idx <= 0) return null;
-  const run = [];
+  const run = [], locks = new Map();
   for (let i = idx - 1; i >= 0; i--) {
-    const d = readDirection(paths, order[i], { castingLock, storyBeats });
+    const previous = sceneInputs(paths, order[i]);
+    const lock = previous.castingLock ? readJson(previous.castingLock, castingLock) : castingLock;
+    locks.set(order[i], lock);
+    const d = readDirection(previous, order[i], { castingLock: lock, storyBeats });
     if (!d) break;
     run.unshift(d);
   }
   if (!run.length) return null;
-  try { return buildEpisodeWorldStates(run, { series, episode, castingLock, storyBeats }).finalState; } catch { return null; }
+  try { return buildEpisodeWorldStates(run, { series, episode, castingLock, storyBeats, sceneLocks: locks }).finalState; } catch { return null; }
 }
 
 /** W1–W5 continuity of one scene against the state left by the previous scene ([] when there is none). */
@@ -386,13 +453,19 @@ export function worldContinuityCheck({ prevState, direction, castingLock, storyS
 
 /** Episode-wide continuity pass over every directed scene in story order. */
 export function episodeContinuity(paths, { storyBeats, castingLock, series, episode }) {
-  const directions = (storyBeats?.scenes ?? []).map(s => readDirection(paths, s.id, { castingLock, storyBeats })).filter(Boolean);
+  const locks = new Map();
+  const directions = (storyBeats?.scenes ?? []).map(s => {
+    const inputs = sceneInputs(paths, s.id);
+    const lock = inputs.castingLock ? readJson(inputs.castingLock, castingLock) : castingLock;
+    locks.set(s.id, lock);
+    return readDirection(inputs, s.id, { castingLock: lock, storyBeats });
+  }).filter(Boolean);
   if (directions.length < 2) return { transitions: [], totalErrors: 0, totalWarnings: 0 };
-  const r = buildEpisodeWorldStates(directions, { series, episode, castingLock, storyBeats });
+  const r = buildEpisodeWorldStates(directions, { series, episode, castingLock, storyBeats, sceneLocks: locks });
   return { transitions: r.transitions, totalErrors: r.totalErrors, totalWarnings: r.totalWarnings };
 }
 
-export function guardScene({ plan, timingLock, castingLock, seriesBible, registry = loadSemanticRegistry(), rawMarks, compiled, stageIR, document, criticOptions }) {
+export function guardScene({ plan, timingLock, castingLock, seriesBible, registry = loadSemanticRegistry(), rawMarks, compiled, stageIR, document, criticOptions, storyboard = null }) {
   const errors = [], warnings = [];
   // Auto-loop keys are reported first and by name: the schema would also reject them, but only as "unknown field".
   for (const beat of plan.beats ?? []) for (const [ci, cut] of (beat.cuts ?? [beat]).entries()) if (containsLoopKey(cut)) errors.push(`beat ${beat.id}${beat.cuts ? `[${ci}]` : ''}: cấm repeats/loop tự lặp cut; hãy đạo diễn từng cut khác nhau`);
@@ -479,7 +552,10 @@ export function guardScene({ plan, timingLock, castingLock, seriesBible, registr
   }
   const ir = stageIR ?? compiled?.stageIR;
   const doc = document ?? compiled?.document;
-  { const locationNameOf = asset => (castingLock ? assetNameOf(Object.keys(castingLock.locations ?? {}).find(k => castingLock.locations[k]?.asset === asset) ?? asset, castingLock) : asset); const r = ruleChecks(plan, flat, DEFAULT_STAGE.groundY, { seriesBible, locationNameOf, stageIR: ir }); errors.push(...r.errors); warnings.push(...r.warnings); }
+  { const locationNameOf = asset => (castingLock ? assetNameOf(Object.keys(castingLock.locations ?? {}).find(k => castingLock.locations[k]?.asset === asset) ?? asset, castingLock) : asset); const r = ruleChecks(plan, flat, DEFAULT_STAGE.groundY, { seriesBible, locationNameOf, stageIR: ir, actions: storyboardActions(storyboard) }); errors.push(...r.errors); warnings.push(...r.warnings); }
+  if (castingLock) errors.push(...beatFxGaps({ plan, castingLock, seriesBible }));
+  if (castingLock) warnings.push(...mentionedPropChecks(plan, flat, { castingLock, seriesBible, shows: storyboardShows(storyboard) }));
+  warnings.push(...bodyPathChecks(plan, flat));
   { const d = dialogueChecks(flat, { fps: timingLock.fps ?? 30 }); warnings.push(...d.warnings); }
   warnings.push(...propOverFeetWarnings({ plan, flat, castingLock, registry }));
   { const still = stillSceneWarning(flat, plan); if (still) warnings.push(still); }
@@ -546,9 +622,8 @@ export function sceneLocations({ direction, castingLock, text = '', previous = n
 
 /** Location of the last cut of the scene before `sceneId` in this episode (null if none/undirected). */
 export function previousSceneLocation(paths, sceneId) {
-  const files = listSceneFiles(paths).map(f => f.replace(/\.json$/, '')).sort((a, b) => Number(a.replace(/\D/g, '')) - Number(b.replace(/\D/g, '')));
-  const i = files.indexOf(sceneId);
-  for (let j = (i < 0 ? files.length : i) - 1; j >= 0; j--) {
+  const files = precedingScenes(paths, sceneId);
+  for (let j = files.length - 1; j >= 0; j--) {
     const d = readJson(join(paths.scenesDir, `${files[j]}.json`), null);
     let loc = d?.location ?? null;
     for (const b of d?.beats ?? []) { loc = b.location ?? loc; for (const c of b.cuts ?? []) loc = c.location ?? loc; }
@@ -572,7 +647,7 @@ export function splitBriefSections(markdown) {
 
 /** Sections trimmed first when the brief is over budget (beats, defects and assets are never dropped). */
 // §2g (World State) is never dropped: like beats and defects it is a hard constraint, not a suggestion
-export const BRIEF_TRIM_ORDER = Object.freeze(['2f', '2d', '2e', '4', '2b']);
+export const BRIEF_TRIM_ORDER = Object.freeze(['2f', '2d', '2e', '2b']);
 
 /** Fit a brief under maxTokens: shorten RAG bullets, then drop low-priority sections; returns per-section stats. */
 export function budgetBrief(markdown, { maxTokens = 10000 } = {}) {
@@ -600,23 +675,41 @@ export function budgetBrief(markdown, { maxTokens = 10000 } = {}) {
 
 /** Static director guide (§3 rules + §3b ontology menu). With default placeholders it is byte-identical for every scene,
  *  so providers can put it in the system instruction as a stable prefix (provider-side implicit prompt caching). */
+/** 2b hints: jutsu effects (put in the cut of the technique, make them travel) apart from set objects, each with the
+ *  cut-level syntax filled in with a real alias — a model that only sees alias names leaves effects off screen. */
+export function renderScenePropHints(sceneProps) {
+  if (!sceneProps.length) return ['- Không phát hiện đạo cụ đặc thù bắt buộc trong lời kể; tập trung bố cục & diễn xuất.'];
+  const fx = sceneProps.filter(([k]) => isFxProp(k)), objects = sceneProps.filter(([k]) => !isFxProp(k));
+  const out = [];
+  if (fx.length) {
+    const a = fx[0][0];
+    out.push(`- **Hiệu ứng chiêu thức có sẵn (BẮT BUỘC đưa lên hình khi lời kể có chiêu đó):** ${fx.map(([k, p]) => `\`${k}\` (${p.assetName})`).join(', ')}.`,
+      `  Đặt vào \`props\` của đúng cut chiêu thức xảy ra; cho bay về phía mục tiêu bằng \`motion\`, rồi gỡ ở cut sau bằng \`leaveProps\`:`,
+      `  \`"props": [{ "id": "fx1", "prop": "${a}", "at": 700, "height": 360, "enter": "pop-in", "motion": { "type": "throw-right", "distance": 600, "spin": 0, "arcHeight": 0, "frames": 14 } }]\` · cut sau: \`"leaveProps": ["fx1"]\`.`,
+      '  Va chạm giữa hai chiêu: thêm `impact`/`impactFrame`/`hitstop` ở cut chạm nhau. Particles hay ánh sáng chỉ là phụ, không thay được hiệu ứng chiêu thức.');
+  }
+  if (objects.length) out.push(`- **Đồ vật liên quan (đặt gọn trong khung hoặc cắt cận \`dof: "strong"\`, KHÔNG bỏ quên):** ${objects.map(([k, p]) => `\`${k}\` (${p.assetName})`).join(', ')} — trong cut: \`"props": [{ "prop": "${objects[0][0]}", "at": 900 }]\`.`);
+  return out;
+}
+
 export function renderDirectorGuide({ sceneId = '<sceneId>', series = '<series>', episode = '<episode>', includeRecipes = false } = {}) {
   return ['', '## 3. Quy tắc', '', ...(includeRecipes ? [renderRecipeMenu(), ''] : []),
     `- \`scenes/${sceneId}.json\` là **JSON thuần**: không code, không vòng lặp, không \`repeat/repeats/loop\`; không tự gõ \`quote\`/\`frames\`/\`id\` (lấy từ story-beats và timing-lock). Khi sửa hãy ghi mới hoàn toàn file sạch, không để trùng khóa.`,
     '- **Trước khi dựng, viết `_understanding` ở đầu file** (2–4 câu, ≥ 60 ký tự, bằng lời của bạn): cảnh này kể gì, cảm xúc chính, ai đối đầu ai ở đâu, và điểm nào dễ hiểu sai. Thiếu thì `scene_apply` từ chối.',
     '- **Mỗi cut bắt buộc có `_intent`** ở đầu: ≥ 8 ký tự, ý đồ góc máy & cảm xúc thật, không để `<điền…>`, không trùng cut liền trước. Khóa `_` chỉ là ghi chú, bị bỏ khi ghép.',
-    '- **Ưu tiên DSL dàn cảnh cho một bối cảnh.** Khai `stage: {location, blocking: {alias: "left"}, props: {table: "center-left"}}`. Dùng `"under:table"` hay `"behind:table"` cho quan hệ với đạo cụ. Mỗi cut chọn `shot` + `on` (hai alias cho `two-shot`), và chỉ khai thay đổi `act: {alias: "pose / face"}`, `move: {alias: "right"}` hoặc `exit: {alias: "left"}`. `recipe: "walk_out"` nhận `with: {who, exit}`. Đích là direction dưới 5 KB. Compiler tự đặt tọa độ, giữ trạng thái và bung thành cuts.',
+    '- **Chỉ viết DSL dàn cảnh.** Chỗ đứng khai một lần ở `stage.blocking` (`"under:table"`/`"behind:table"` cho quan hệ với đạo cụ), chỉ đổi bằng `move`; cắt `wide → close` là máy quay tiến lại, người không nhảy chỗ. `on` nhận hai alias cho `two-shot`. Đích dưới 5 KB.',
+    ...dslFieldLines({ recipeMenuShown: includeRecipes }),
     '- **Cú pháp DSL mở rộng:** `act.<who>.motion` nhận mảng nối bước có `at`/`frames`/`"stop"` (vd `[{type:"walk-in-left",frames:24,toX:900},{type:"stop",frames:8},{type:"nod",at:32}]`); `path` đặt quỹ đạo `[{x:400,y:960,at:0},{x:900,y:960,at:24}]` và `attach` hỗ trợ gắn lên đạo cụ `{"prop":"table","point":"top"}` hoặc 2 điểm neo `{"who":"a","points":["hand","hand2"],"grips":[0.15,0.85]}`; chiều sâu bật bằng `stage.placement:"depth"` kèm `blocking:{a:{at:"left",depth:"near"}}`/`stageDepth`/`move:{a:{to:"right",toDepth:0.7}}` hoặc recipe ≥ 3 người `with.staging:"depth"`; bật solver chống đè chữ bằng `stage.layout:"solve"`.',
     '- Chỉ chọn `pose`/`face` trong thực đơn ở mục 2 (ngoài thực đơn = cảnh báo cho Reviewer; trong `poseBlacklist`, hoặc có `face` ở nhân vật `omitFace` = lỗi chặn).',
-    '- Không hai cut liền nhau trùng cấu hình; không giữ ≥ 3 cut liên tiếp dùng `shot: "wide"` tĩnh; cut > 3.5s phải có camera/chuyển động/`faceSteps`.',
-    '- Đặc tả đạo cụ bằng `on: "aliasDaoCu"` trong DSL. Đạo cụ tạm thời có `id` đi theo đến khi đổi `location` hoặc khai `leaveProps`. Với cut kiểu `actors: []`, dùng `focusProp` trên sân khấu khóa hoặc `solo` cho một chèn hình riêng.',
-    '- `ambientGrade` / `eyeCut` / `reactionCorner` / `focusRack` / `faceSteps` chỉ dùng đúng cao trào hoặc điểm phản ứng, không rải đều.',
+    '- Không hai cut liền nhau trùng cấu hình; không giữ ≥ 3 cut liên tiếp dùng `shot: "wide"` tĩnh; cut > 3.5s phải có camera hoặc chuyển động (`act.<who>.motion`).',
+    '- **Đạo cụ trong một cut:** `"props": [{ "id"?, "prop": "<alias>", "at": <x 0–1920>, "y"?, "height"?, "enter"?: "pop-in|fade-in|drop-in", "exit"?: "fade-out", "motion"?: "throw-right|throw-left|arc|float|spin" hoặc {"type":"throw-right","distance":600,"spin":0,"arcHeight":0,"frames":14} }]`. Hiệu ứng chiêu thức (lửa, nước, gió, đao khí, khói) cũng là đạo cụ: đặt vào cut chiêu xảy ra và cho bay bằng `motion`; gỡ bằng `leaveProps: ["<id>"]`.',
+    '- Đặc tả đạo cụ bằng `on: "aliasDaoCu"`. Đạo cụ tạm thời có `id` đi theo đến khi khai `leaveProps`.',
+    '- `ambientGrade` / `eyeCut` / `reactionCorner` / `focusRack` chỉ dùng đúng cao trào hoặc điểm phản ứng, không rải đều.',
     '- Beat có 1 câu `"…"` khai `speech` (`{"who":"alias","fromQuote":true}`); beat có ≥ 2 câu `"…"` **bắt buộc** gắn `speech: {"who":"…","text":"…"}` trên từng cut ứng với đúng người nói (không đặt `beat.speech.fromQuote` ở cấp beat); beat thuần lời dẫn **không** gắn `speech.fromQuote`.',
-    '- **Khóa trục vị trí**: Trên cùng 1 bối cảnh, giữ nguyên `at` của nhân vật xuyên suốt các cut (cắt `wide → medium → close` là máy quay tiến lại gần, KHÔNG nhảy `left ↔ center ↔ right`); chỉ đổi chỗ khi có `motion` di chuyển.',
     '- **Diễn hành động thuần 2D trên sprite PSD gốc (CẤM vẽ tranh hành động AI)**: Mọi hành động (nhảy lao đi, đáp đất, bước đi, lùi, vọt tới) đều dựng trực tiếp trên sprite PSD gốc bằng `motion` (`leap-out-left/right`, `drop-in`, `walk-in-left/right`, `dash-left/right`, `run-left/right`, `recoil`) kết hợp `trail`, `lines`, `cameraShake`, `sfx`.',
     `- Chạy \`node visual-editor/pipeline/stage4-direct.mjs --series=${series} --episode=${episode} --scene=${sceneId}\` đến khi hết lỗi, rồi \`--tier1\`.`, '',
     '## 3b. Gia vị điện ảnh có sẵn (đừng để cảnh khô/tĩnh)', '',
-    '- Cách viết: `cameraShake`: `true` hoặc `{"intensity":12,"frames":8}` · `cutTransition` có thể là `{"type":"shutter","sfx":"whoosh"}` · `actor.speaking`: `true|"calm"|"excited"` · `bgm`/`ambience` bỏ trống nếu chỉ dùng thoại + SFX.',
+    '- Cách viết: `cameraShake`: `true` hoặc `{"intensity":12,"frames":8}` · `cutTransition` có thể là `{"type":"shutter","sfx":"whoosh"}` · người nói tự nhép miệng theo `speech.who` · `bgm`/`ambience` bỏ trống nếu chỉ dùng thoại + SFX.',
     '- **Phối âm theo đoạn [E6]**: Nếu có dùng nhạc, `"bgm": [{"preset":"naruto-sorrow"},{"at":"b4.1","preset":"naruto-resolve"}]` — đổi nhạc chỉ ở chỗ truyện đổi cảm xúc (2–5 đoạn/cảnh); `ambience` viết cùng kiểu, đổi theo bối cảnh. Nếu người dùng muốn bản sạch chỉ thoại + SFX, bỏ hẳn `bgm` & `ambience`. Mỗi `sfx` phải gắn với một hành động thấy được; để mặc định âm lượng; không dùng âm thanh meme.',
     '- Thực đơn đầy đủ (sinh từ ontology — chỉ dùng đúng các tên này):',
     ontologyMenuText(), ''];
@@ -643,19 +736,20 @@ export function renderHardLimits({ locations = [], castingLock, registry, series
     '- Đứng yên cạnh nhau cách ≥ 160px và **cùng `depth`** (khác depth = khác cỡ, C11). `depth` đổi cả cỡ lẫn lớp vẽ (near trên mid trên far).',
     '- Giữ khung chính: cut cùng cỡ cảnh không để camera trôi quá 120px (C2); cận một người rồi trở về đúng khung chính.',
     '- Đạo cụ cố định đặt đúng bố trí hiện tại của bối cảnh (C10, mục "Bố trí bối cảnh hiện tại"); đổi phải khai `_setChange`.',
-    '- Người rời cảnh mà còn đạo cụ gắn theo (`attach`) thì khai cả `leave` và `leaveProps`.',
+    '- Người rời cảnh mà còn đạo cụ gắn theo (`attach`) thì khai cả `exit` và `leaveProps`.',
     '- Trước khi apply: `--probe` (hoặc tool `scene_layout_probe`) đo thật ai che mặt ai, mặt ai bị cắt khung — đừng đoán thứ tự lớp.',
   );
   return L;
 }
 
-export function renderBrief({ sceneId, episode, series, storyBeats, castingLock, timingLock, registry, direction, seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState = null, setLayout = [], lessons = [], previousLocation = null, fps = 30, omitGuide = false, includeRecipes = false }) {
+export function renderBrief({ sceneId, episode, series, storyBeats, castingLock, timingLock, registry, direction, seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState = null, setLayout = [], lessons = [], previousLocation = null, previousCast = [], previousProps = [], previousExample = null, fps = 30, omitGuide = false, includeRecipes = false, resources = null, resourceDecisions = [] }) {
   const scene = storyBeats.scenes.find(s => s.id === sceneId);
   if (!scene) fail(`Không có cảnh "${sceneId}" trong story-beats.json (có: ${storyBeats.scenes.map(s => s.id).join(', ')})`);
   const text = scene.beats.map(b => b.quote).join('\n');
   const aliases = Object.keys(castingLock.cast ?? {});
-  const named = aliases.filter(a => { const e = castingLock.cast[a]; return countMentions(text, [e.name, ...(e.names ?? []), a].filter(Boolean)) > 0; });
-  const cast = [...new Set([...(direction?.cast ?? []), ...named])].filter(a => castingLock.cast?.[a]);
+  // same set as the previous scene → whoever stood there is still on stage, named in this text or not
+  const sameSet = previousLocation && sceneLocations({ direction, castingLock, text, previous: previousLocation })[0] === previousLocation;
+  const cast = [...new Set([...sceneCastFor({ text, castingLock, direction, previousCast }), ...(sameSet ? previousCast.filter(a => castingLock.cast?.[a]) : [])])];
   const shownCast = cast.length ? cast : aliases;
   const total = scene.beats.reduce((n, b) => n + (timingLock.beats?.[b.id]?.frames ?? 0), 0);
   const L = [`# Hồ sơ đạo diễn — ${sceneId}${scene.title ? ` · ${scene.title}` : ''}`, '',
@@ -684,13 +778,33 @@ export function renderBrief({ sceneId, episode, series, storyBeats, castingLock,
   L.push('', `Mỗi cut phải dài ${MIN_CUT_SEC}s–${MAX_CUT_SEC}s, tuyệt đối không quá ${MAX_CUT_FRAMES / fps}s (${MAX_CUT_FRAMES}f). Số cut = cột "Cut khuyến nghị".`);
   if (storyboard) L.push(...renderStoryboardBriefSection(storyboard));
   if (episodeArc) L.push(...renderArcBriefSection(sceneId, episodeArc));
+  const actionChecklist = [];
+  for (const b of scene.beats) {
+    let n = 0;
+    const parts = (b.dialogue?.length ? b.dialogue : [{ text: b.quote ?? '', quoted: false }]).flatMap(d => d.quoted
+      ? [String(d.text).trim()]
+      : String(d.text).split(/;|(?<=[.!?])\s+/).map(t => t.trim()));
+    for (const part of parts) if (part.replace(/[^\p{L}]/gu, '').length >= 10) actionChecklist.push(`- \`${b.id}.a${++n}\`: ${part}`);
+  }
+  if (actionChecklist.length >= 2) {
+    L.push('', '### 1a. Tình tiết bắt buộc phải thấy trên hình (Checklist đối chiếu khi review)', '',
+      'Mỗi dòng dưới đây phải được diễn rõ ở một cut cụ thể (đúng chủ thể, hướng trước/sau, nhân quả với dòng liền sau):', '',
+      ...actionChecklist);
+  }
   L.push('', '## 2. Thực đơn tài nguyên của cảnh', '', '### Nhân vật', '');
+  const printedInventoryByAsset = new Map();
   for (const alias of shownCast) {
     const e = castingLock.cast[alias], bl = poseBlacklistFor(e.assetName, registry);
+    const assetKey = `${e.asset ?? e.assetName ?? alias}|${Boolean(e.omitFace)}`;
     L.push(`- **\`${alias}\`** ${e.name ?? ''} — asset \`${e.assetName ?? e.asset}\`${e.faceStyle ? ` · kiểu mặt ${e.faceStyle}` : ''}`);
+    if (printedInventoryByAsset.has(assetKey)) {
+      L.push(`  - *(dùng chung toàn bộ bảng pose & nét mặt như \`${printedInventoryByAsset.get(assetKey)}\` ở trên)*`);
+      continue;
+    }
+    printedInventoryByAsset.set(assetKey, alias);
     L.push(`  - pose gợi ý: ${paletteLine(e.posePalette)}`);
     if (e.inventory?.poses?.length) L.push(`  - **toàn bộ ${e.inventory.poses.length} pose có thật** (dùng được hết): ${inventoryLine(e.inventory.poses, e.posePalette)}`);
-    L.push(e.omitFace ? '  - face: **KHÔNG gán `face`** (omitFace: mặt nạ/không đè mặt lên đầu) — không dùng `face`/`faceSteps.face` cho nhân vật này' : `  - face gợi ý: ${paletteLine(e.facePalette)}`);
+    L.push(e.omitFace ? '  - face: **KHÔNG gán `face`** (omitFace: mặt nạ/không đè mặt lên đầu) — không dùng `face` cho nhân vật này' : `  - face gợi ý: ${paletteLine(e.facePalette)}`);
     if (!e.omitFace && e.inventory?.faces?.length) L.push(`  - **toàn bộ ${e.inventory.faces.length} nét mặt có thật**: ${inventoryLine(e.inventory.faces, e.facePalette)}`);
     if (bl.length) L.push(`  - ⛔ poseBlacklist: ${bl.join(', ')}`);
   }
@@ -702,16 +816,18 @@ export function renderBrief({ sceneId, episode, series, storyBeats, castingLock,
     const zones = (stage.forbiddenZones ?? []).map(z => `${z.label ?? 'cấm'} [${z.xMin}..${z.xMax}]`);
     L.push(`- **\`${key}\`** ${loc.assetName ?? loc.asset} · ${x}${stage.groundY !== undefined ? ` · groundY ${stage.groundY}` : ''}${zones.length ? ` · vùng cấm: ${zones.join(', ')}` : ''}`);
   }
-  const props = Object.entries(castingLock.props ?? {});
+  const props = scenePropsFor({ text, castingLock, seriesBible, direction, previousProps });
   if (props.length) L.push('', '### Đạo cụ', '', ...props.map(([k, p]) => {
     const pm = propMetaFor(p.assetName, registry);
-    return `- \`${k}\` ${p.assetName ?? p.asset}${pm ? ` · mặc định height ${pm.defaultHeight}, y ${pm.defaultY}${pm.note ? ` — ${pm.note}` : ''}` : ''}`;
+    const author = authorLabel(p.asset);
+    return `- \`${k}\` ${p.assetName ?? p.asset}${author && !String(p.assetName ?? '').includes(authorNameOf(p.asset)) ? ` · tên tác giả: ${author}` : ''}${pm ? ` · mặc định height ${pm.defaultHeight}, y ${pm.defaultY}${pm.note ? ` — ${pm.note}` : ''}` : ''}`;
   }));
+  if (resources?.length) L.push(...renderResourceBrief(resources, { declined: declinedKeys(resourceDecisions ?? []), standIn: standInKeys(resourceDecisions ?? []) }));
   const bindings = Object.entries(castingLock.speakerBindings ?? {});
   if (bindings.length) L.push('', '### Nhân vật ngoài cast (speakerBindings)', '', ...bindings.map(([who, b]) => `- **${who}**: dùng \`speech: {"prop":"${b.prop}","title":"${who}","color":"#dc2626","text":"…"}\` trong \`${b.location ?? 'cảnh liên quan'}\``));
   const sceneProps = matchSceneProps(text, castingLock, seriesBible);
   L.push('', '## 2b. Đạo cụ gợi ý cho cảnh & Cổng yêu cầu ảnh GPT', '',
-    sceneProps.length ? `- **Đạo cụ liên quan trực tiếp (tận dụng đúng chất điện ảnh — cắt cận xóa phông \`dof: "strong"\` hoặc đặt gọn trên bàn, KHÔNG bỏ quên):** ${sceneProps.map(([k, p]) => `\`${k}\` (${p.assetName})`).join(', ')}` : '- Không phát hiện đạo cụ đặc thù bắt buộc trong lời kể; tập trung bố cục & diễn xuất.',
+    ...renderScenePropHints(sceneProps),
     '- **Cổng yêu cầu ảnh GPT (chỉ 3 loại tài nguyên tĩnh — TUYỆT ĐỐI CẤM vẽ hành động AI):**\n' +
     '  1. **Sửa đè lên chính sprite PSD gốc** để thêm trang phục/phụ kiện (vd: đội nón lá / khoác áo tơi, giữ nguyên 100% tỷ lệ & nét chibi gốc).\n' +
     '  2. **Đạo cụ PNG nền trong suốt** (dây chuyền, ví cóc, bát xúc xắc…).\n' +
@@ -753,20 +869,21 @@ export function renderBrief({ sceneId, episode, series, storyBeats, castingLock,
     }
   }
   if (setLayout.length) L.push('', ...setLayout);
-  if (worldState?.sceneId) L.push('', ...renderWorldStateBriefSection(worldState).trimEnd().split(/\r?\n/), '', '> Giữ liên tục với trạng thái trên (luật W1–W5): cùng bối cảnh thì giữ biến thể nhân vật, đạo cụ đang cầm, vị trí và chỗ đứng sau bàn; muốn đổi phải có lối vào, `leave`/`leaveProps` hoặc lời dẫn giải thích.');
-  const first = shownCast[0], fe = first ? castingLock.cast[first] : undefined, pose = Object.keys(fe?.posePalette ?? {})[0] ?? '<pose>', faces = fe?.omitFace ? [] : Object.keys(fe?.facePalette ?? {}), face = faces[0];
-  const sample = {
-    version: 1, scene: sceneId, planId: `${episode.toUpperCase()}-${sceneId}`, title: scene.title, location: wanted[0] ?? '<khóa bối cảnh>', persistStage: true, flatCamera: true, lockedStage: true, cast: shownCast.slice(0, 3),
-    beats: [{
-      ref: scene.beats[0]?.id ?? 'b1', cuts: [
-        { _intent: 'Cảnh rộng thiết lập không khí, camera trôi chậm', ratio: 0.5, shot: 'wide', camera: 'drift', actors: [{ who: first ?? 'alias', pose, ...(face ? { face } : {}), at: 'left' }] },
-        { _intent: 'Cận mặt nhấn cảm xúc ở câu thoại then chốt', ratio: 0.5, shot: 'close', camera: 'push-in', actors: [{ who: first ?? 'alias', pose, ...(face ? { face } : {}), at: 'center', ...(face ? { faceSteps: [{ atRatio: 0.6, face: faces[1] ?? face }] } : {}) }] }]
-    }]
-  };
+  if (worldState?.sceneId) L.push('', ...renderWorldStateBriefSection(worldState).trimEnd().split(/\r?\n/), '', '> Giữ liên tục với trạng thái trên (luật W1–W5): cùng bối cảnh thì giữ biến thể nhân vật, đạo cụ đang cầm, vị trí và chỗ đứng sau bàn; muốn đổi phải có lối vào, `exit`/`leaveProps` hoặc lời dẫn giải thích.');
+  const sampleCast = shownCast.slice(0, 2).map(who => {
+    const e = castingLock.cast?.[who] ?? {};
+    const faces = e.omitFace ? [] : Object.keys(e.facePalette ?? {});
+    return { who, pose: Object.keys(e.posePalette ?? {})[0], face: faces[0], faces, omitFace: Boolean(e.omitFace) };
+  });
+  const sample = dslSampleDirection({ sceneId, planId: `${episode.toUpperCase()}-${sceneId}`, title: scene.title, location: wanted[0] ?? '<khóa bối cảnh>', beatIds: scene.beats.map(b => b.id), cast: sampleCast });
   if (!omitGuide) L.push(...renderDirectorGuide({ sceneId, series, episode, includeRecipes }));
   else L.push('', '## 3. Quy tắc & thực đơn', '', '- Xem phần hướng dẫn cố định trong system instruction (quy tắc §3, thực đơn §3b sinh từ ontology).', '');
   L.push(
     `## 4. Mẫu \`scenes/${sceneId}.json\``, '', '```json', JSON.stringify(sample, null, 2), '```', '');
+  // only a staged scene is shown (previousSceneResources gives no other): its stage sets who stands where
+  if (previousExample?.beat && previousExample.stage?.blocking && isDslStage(previousExample)) L.push(`### Ví dụ ĐÚNG CHUẨN từ cảnh trước (${previousExample.scene}, đã qua guard)`, '',
+    '- Cùng DSL như mẫu trên: `stage.blocking` đặt chỗ đứng, cut chỉ khai `on` và thay đổi `act`/`move`/`exit`. Giá trị trong `blocking` là VỊ TRÍ SÂN KHẤU (left, center-left, center, center-right, right) hoặc {at, depth}, KHÔNG phải alias.', '',
+    '```json', JSON.stringify({ stage: previousExample.stage, beats: [previousExample.beat] }), '```', '');
   return L.join('\n');
 }
 
@@ -819,8 +936,16 @@ const safeRetrieveRag = (paths, { series, episode, sceneStory, direction, castin
   }
 };
 
-export async function main({ flags }, { client, prepareAudio, log = console.log } = {}) {
-  const paths = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
+export async function main({ flags }, { client, prepareAudio, log = console.log, archive = null } = {}) {
+  const base = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
+  const story = requireApprovedBeats(base, { allowUnapproved: Boolean(flags['allow-unapproved']) });
+  if (flags['apply-all']) fail('Chỉ áp dụng một cảnh mỗi lượt. Dùng --scene=<id> --apply.');
+  const ids = [flags.scene, flags.brief, flags.init, flags.storyboard, flags['check-storyboard']].filter(v => typeof v === 'string');
+  if (new Set(ids).size > 1) fail('Các cờ phải cùng trỏ đến một cảnh.');
+  const requested = ids[0];
+  const sceneId = flags.arc || flags['check-arc'] || flags.world ? null
+    : selectScene(base, story, requested).id;
+  const paths = sceneId ? sceneInputs(base, sceneId) : base;
   if (flags.arc) {
     const storyBeats = requireApprovedBeats(paths, { allowUnapproved: Boolean(flags['allow-unapproved']) });
     if (existsSync(paths.episodeArc) && !flags.force) fail(`${paths.episodeArc} đã tồn tại (thêm --force để ghi đè)`);
@@ -840,9 +965,7 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
   }
   if (flags.storyboard) {
     const storyBeats = requireApprovedBeats(paths, { allowUnapproved: Boolean(flags['allow-unapproved']) });
-    const targets = typeof flags.storyboard === 'string'
-      ? [storyBeats.scenes.find(s => s.id === flags.storyboard) ?? fail(`Không có cảnh "${flags.storyboard}" trong story-beats.json`)]
-      : storyBeats.scenes;
+    const targets = [selectScene(base, storyBeats, sceneId)];
     const written = [];
     for (const scene of targets) {
       const file = storyboardPath(paths, scene.id);
@@ -850,7 +973,7 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
         if (typeof flags.storyboard === 'string') fail(`${file} đã tồn tại (thêm --force để ghi đè)`);
         continue;
       }
-      writeJson(file, scaffoldStoryboard({ storyBeats, sceneId: scene.id }));
+      writeJson(file, scaffoldStoryboard({ storyBeats, sceneId: scene.id, castingLock: readJson(paths.castingLock, null), seriesBible: loadSeriesBible(paths) }));
       written.push(file);
     }
     log(`✓ Đã tạo ${written.length} file storyboard (Chặng 3.5)${written.length ? `: ${written.map(f => rel(paths.episodeDir, f)).join(', ')}` : ' (tất cả đã tồn tại)'}`);
@@ -858,9 +981,7 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
   }
   if (flags['check-storyboard']) {
     const storyBeats = requireApprovedBeats(paths, { allowUnapproved: Boolean(flags['allow-unapproved']) });
-    const targets = typeof flags['check-storyboard'] === 'string'
-      ? [storyBeats.scenes.find(s => s.id === flags['check-storyboard']) ?? fail(`Không có cảnh "${flags['check-storyboard']}" trong story-beats.json`)]
-      : storyBeats.scenes;
+    const targets = [selectScene(base, storyBeats, sceneId)];
     const results = [];
     for (const scene of targets) {
       const file = storyboardPath(paths, scene.id);
@@ -874,14 +995,15 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
     return results;
   }
   if (flags.prepare) {
-    const storyBeats = requireApprovedBeats(paths, { allowUnapproved: Boolean(flags['allow-unapproved']) });
+    const scene = selectScene(base, story, sceneId);
+    const storyBeats = story;
     const castingLock = readJson(paths.castingLock), cfgBefore = loadEpisodeConfig(paths), seriesBible = loadSeriesBible(paths);
-    if (!existsSync(paths.timingLock) || flags.force) {
-      await runStage3({ flags: { ...flags, speed: flags.speed ?? String(cfgBefore.speed ?? 1.25) } }, { prepareAudio, log });
+    if (!timingReady(paths, scene) || flags.force) {
+      await runStage3({ flags: { ...flags, scene: sceneId, speed: flags.speed ?? String(cfgBefore.speed ?? 1.25) } }, { prepareAudio, log });
     }
-    const timingLock = readJson(paths.timingLock);
+    const timingLock = readJson(sceneInputs(base, sceneId).timingLock);
     let cfg = readJson(paths.config, {});
-    if (!cfg.projectId || flags.force) {
+    if (!cfg.projectId) {
       client ??= new StudioClient({ base: flags.studio });
       const created = await client.json('/api/projects', { method: 'POST', body: { title: flags.title ?? `${flags.series} · ${flags.episode}` } });
       cfg = { ...cfg, projectId: created.id, mode: cfg.mode ?? 'draft' };
@@ -889,19 +1011,17 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
     }
     const registry = loadSemanticRegistry(), fps = timingLock.fps ?? 30;
     const episodeArc = readJson(paths.episodeArc, null);
-    for (const scene of storyBeats.scenes) {
-      const sFile = join(paths.scenesDir, `${scene.id}.json`);
-      const existing = readJson(sFile, undefined);
-      const storyboard = readJson(storyboardPath(paths, scene.id), null);
-      const reviewReport = readJson(join(paths.scenesDir, `${scene.id}.review.json`), null);
-      const ragContext = safeRetrieveRag(paths, { series: flags.series, episode: flags.episode, sceneStory: scene, direction: existing, castingLock, seriesBible, episodeArc });
-      writeText(join(paths.scenesDir, `${scene.id}.brief.md`), renderBrief({ sceneId: scene.id, episode: flags.episode, series: flags.series, storyBeats, castingLock, timingLock, registry, direction: existing, seriesBible, storyboard, episodeArc, reviewReport, ragContext, fps }));
-      if (!existing || flags.force) {
-        writeJson(sFile, scaffoldDirection({ storyBeats, sceneId: scene.id, planId: `${flags.episode.toUpperCase()}-${scene.id}`, castingLock, timingLock, seriesBible, fps }));
-      }
+    const sFile = join(paths.scenesDir, `${scene.id}.json`);
+    const existing = readJson(sFile, undefined);
+    const storyboard = readJson(storyboardPath(paths, scene.id), null);
+    const reviewReport = readJson(join(paths.scenesDir, `${scene.id}.review.json`), null);
+    const ragContext = safeRetrieveRag(paths, { series: flags.series, episode: flags.episode, sceneStory: scene, direction: existing, castingLock, seriesBible, episodeArc });
+    writeText(join(paths.scenesDir, `${scene.id}.brief.md`), renderBrief({ sceneId: scene.id, episode: flags.episode, series: flags.series, storyBeats, castingLock, timingLock, registry, direction: existing, seriesBible, storyboard, episodeArc, reviewReport, ragContext, previousLocation: previousSceneLocation(paths, scene.id), previousCast: previousSceneResources(paths, scene.id).cast, previousProps: previousSceneResources(paths, scene.id).props, previousExample: previousSceneResources(paths, scene.id).example, fps }));
+    if (!existing || flags.force) {
+      writeJson(sFile, scaffoldDirection({ storyBeats, sceneId: scene.id, planId: `${flags.episode.toUpperCase()}-${scene.id}`, castingLock, timingLock, seriesBible, previousCast: previousSceneResources(paths, scene.id).cast, previousLocation: previousSceneLocation(paths, scene.id), fps }));
     }
-    log(`✓ prepare xong: projectId=${cfg.projectId}, ${storyBeats.scenes.length} cảnh (.brief.md + .json nháp)\n  Bắt đầu từng cảnh: sửa ${rel(paths.episodeDir, join(paths.scenesDir, storyBeats.scenes[0].id + '.json'))} → --scene=${storyBeats.scenes[0].id} --tier1 → --apply`);
-    return { projectId: cfg.projectId, scenes: storyBeats.scenes.map(s => s.id) };
+    log(`✓ Đã chuẩn bị ${scene.id} · projectId=${cfg.projectId} · ${rel(paths.episodeDir, sFile)}`);
+    return { projectId: cfg.projectId, scenes: [scene.id] };
   }
   if (flags.init) {
     const storyBeats = requireApprovedBeats(paths, { allowUnapproved: Boolean(flags['allow-unapproved']) });
@@ -909,13 +1029,12 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
     const file = join(paths.scenesDir, `${flags.init}.json`);
     if (existsSync(file) && !flags.force) fail(`${file} đã tồn tại (thêm --force để ghi đè)`);
     const timingLock = readJson(paths.timingLock, undefined);
-    writeJson(file, scaffoldDirection({ storyBeats, sceneId: flags.init, planId: `${flags.episode.toUpperCase()}-${flags.init}`, castAliases: [], castingLock, timingLock, seriesBible, fps: timingLock?.fps ?? 30 }));
+    writeJson(file, scaffoldDirection({ storyBeats, sceneId: flags.init, planId: `${flags.episode.toUpperCase()}-${flags.init}`, castAliases: [], castingLock, timingLock, seriesBible, previousCast: previousSceneResources(paths, flags.init).cast, previousLocation: previousSceneLocation(paths, flags.init), fps: timingLock?.fps ?? 30 }));
     log(`✓ ${file}${timingLock ? '\n  (đã chia sẵn slot cut theo thời lượng thực từ timing-lock)' : ''}\nĐiền "_intent" cho từng cut, sửa location/cast/actors rồi chạy lại stage4 (không cờ) để kiểm tra Auto-Guard.`);
     return;
   }
   if (flags.world) {
-    // read-only episode continuity report (W1–W5) over every directed scene in story order
-    const ctx = loadContext(paths, flags);
+    const ctx = { storyBeats: story, castingLock: readJson(paths.castingLock, {}) };
     const res = episodeContinuity(paths, { storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, series: flags.series, episode: flags.episode });
     log(`World State ${flags.series}/${flags.episode}: ${res.transitions.length} chuyển cảnh · ${res.totalErrors} lỗi · ${res.totalWarnings} cảnh báo`);
     for (const t of res.transitions) for (const m of [...t.errors.map(e => '✗ ' + e), ...t.warnings.map(w => '⚠ ' + w)]) log(`  ${t.fromScene}→${t.toScene} ${m}`);
@@ -934,21 +1053,23 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
     const ragContext = safeRetrieveRag(paths, { series: flags.series, episode: flags.episode, sceneStory, direction, castingLock: ctx.castingLock, seriesBible: ctx.seriesBible, episodeArc, queryVector });
     const worldState = flags['no-world'] ? null : worldStateBefore(paths, { storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, sceneId, series: flags.series, episode: flags.episode });
     const includeRecipes = Boolean(flags.recipes);
+    // story → resources per beat (casting lock, stand-ins, library, PSD archive); archive is optional and read-only
+    const resources = sceneStory ? resolveSceneResources({ beats: sceneStory.beats, castingLock: ctx.castingLock, seriesBible: ctx.seriesBible, archive: flags['no-archive'] ? null : withArchiveMeta(archive) }) : [];
     const setLocs = [...new Set((direction?.beats ?? []).flatMap(b => [b.location ?? direction.location, ...(b.cuts ?? []).map(c => c.location ?? b.location ?? direction.location)]).filter(l => l && !String(l).startsWith('<')).map(l => typeof l === 'string' ? l : JSON.stringify(l)))];
     if (!setLocs.length) { const prevLoc = previousSceneLocation(paths, sceneId); if (prevLoc) setLocs.push(prevLoc); }
     const setLayout = renderSetLayoutSection(setTimelineBefore(paths.seriesDir, flags.episode, sceneId), setLocs);
-    const md = renderBrief({ sceneId, episode: flags.episode, series: flags.series, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, timingLock: ctx.timingLock, registry: loadSemanticRegistry(), direction, seriesBible: ctx.seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState, setLayout, lessons: readLessons(paths), previousLocation: previousSceneLocation(paths, sceneId), fps: ctx.timingLock.fps ?? 30, includeRecipes });
+    const md = renderBrief({ sceneId, episode: flags.episode, series: flags.series, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, timingLock: ctx.timingLock, registry: loadSemanticRegistry(), direction, seriesBible: ctx.seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState, setLayout, lessons: readLessons(paths), previousLocation: previousSceneLocation(paths, sceneId), previousCast: previousSceneResources(paths, sceneId).cast, previousProps: previousSceneResources(paths, sceneId).props, previousExample: previousSceneResources(paths, sceneId).example, fps: ctx.timingLock.fps ?? 30, includeRecipes, resources, resourceDecisions: readDecisions(paths, sceneId) });
     writeText(file, md);
-    const dynamic = budgetBrief(renderBrief({ sceneId, episode: flags.episode, series: flags.series, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, timingLock: ctx.timingLock, registry: loadSemanticRegistry(), direction, seriesBible: ctx.seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState, setLayout, lessons: readLessons(paths), previousLocation: previousSceneLocation(paths, sceneId), fps: ctx.timingLock.fps ?? 30, omitGuide: true, includeRecipes }), { maxTokens: Number(flags['brief-tokens'] ?? 10000) });
+    const dynamic = budgetBrief(renderBrief({ sceneId, episode: flags.episode, series: flags.series, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, timingLock: ctx.timingLock, registry: loadSemanticRegistry(), direction, seriesBible: ctx.seriesBible, storyboard, episodeArc, reviewReport, ragContext, worldState, setLayout, lessons: readLessons(paths), previousLocation: previousSceneLocation(paths, sceneId), previousCast: previousSceneResources(paths, sceneId).cast, previousProps: previousSceneResources(paths, sceneId).props, previousExample: previousSceneResources(paths, sceneId).example, fps: ctx.timingLock.fps ?? 30, omitGuide: true, includeRecipes, resources, resourceDecisions: readDecisions(paths, sceneId) }), { maxTokens: Number(flags['brief-tokens'] ?? 10000) });
     const systemGuide = renderDirectorGuide({ includeRecipes }).join('\n');
     appendMetric(paths, { event: 'stage4_brief', series: flags.series, episode: flags.episode, scene: sceneId, briefTokens: dynamic.stats.tokens, guideTokens: estimateTokens(systemGuide), trimmed: dynamic.stats.trimmed, sections: Object.fromEntries(Object.entries(dynamic.stats.sections).map(([k, v]) => [k, v.tokens])) });
     log(`✓ Hồ sơ đạo diễn ${sceneId}: ${md.split('\n').length} dòng → ${file} (phần động ~${dynamic.stats.tokens} token${dynamic.stats.trimmed.length ? `, đã lược: ${dynamic.stats.trimmed.join(', ')}` : ''})`);
     // per-scene response schema for structured outputs (ontology enums + casting aliases + this scene's beat refs)
     const outputSchema = directorOutputSchema({ sceneId, storyBeats: ctx.storyBeats, castingLock: ctx.castingLock });
-    return { file, markdown: md, dynamicMarkdown: dynamic.markdown, systemGuide, briefStats: dynamic.stats, outputSchema };
+    return { file, markdown: md, dynamicMarkdown: dynamic.markdown, systemGuide, briefStats: dynamic.stats, outputSchema, resources, resourceProposals: resourceProposals(resources) };
   }
   const ctx = loadContext(paths, flags);
-  const wanted = flags.scene ? String(flags.scene).split(',').map(s => `${s}.json`) : listSceneFiles(paths);
+  const wanted = [sceneId + '.json'];
   if (!wanted.length) fail(`Chưa có file cảnh nào trong ${paths.scenesDir}. Dùng --init=<sceneId>.`);
   const results = [];
   for (const file of wanted) {
@@ -957,12 +1078,12 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
     const direction = readDirection(paths, sceneKey, { castingLock: ctx.castingLock, storyBeats: ctx.storyBeats, prevState });
     const recipeErrors = direction?._recipes?.errors ?? [];
     const { plan, errors: composeErrors, warnings: composeWarnings = [], rawMarks, sceneStory } = composePlan({ direction, ...ctx, paths });
-    const guard = plan ? guardScene({ plan, timingLock: ctx.timingLock, castingLock: ctx.castingLock, seriesBible: ctx.seriesBible, rawMarks }) : { errors: [], warnings: [], stats: {} };
-    const sbErrors = [], sbWarnings = [];
     const sbFile = storyboardPath(paths, direction.scene);
+    const sb = existsSync(sbFile) ? readJson(sbFile, null) : null;
+    const guard = plan ? guardScene({ plan, timingLock: ctx.timingLock, castingLock: ctx.castingLock, seriesBible: ctx.seriesBible, rawMarks, storyboard: sb }) : { errors: [], warnings: [], stats: {} };
+    const sbErrors = [], sbWarnings = [];
     if (existsSync(sbFile)) {
-      const sb = readJson(sbFile);
-      const sbRes = validateStoryboard(sb, sceneStory ?? ctx.storyBeats.scenes.find(s => s.id === direction.scene));
+      const sbRes = validateStoryboard(sb, sceneStory ?? ctx.storyBeats.scenes.find(s => s.id === direction.scene), { cast: Array.isArray(direction.cast) && direction.cast.length ? direction.cast : null, props: ctx.castingLock?.props ? Object.keys(ctx.castingLock.props) : null });
       sbErrors.push(...sbRes.errors);
       sbWarnings.push(...sbRes.warnings);
     } else if (flags['require-storyboard']) {
@@ -989,7 +1110,9 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
       hasStoryboard: existsSync(sbFile),
     });
     try { recordGuardRound(paths, { episode: flags.episode, sceneId: direction.scene, errors, location: direction.location ?? null }); } catch { /* lessons are best-effort */ }
-    results.push({ scene: direction.scene, file, plan, errors, warnings, stats: { ...guard.stats, ...(direction._staging ? { directionBytes: direction._staging.directionBytes } : {}) } });
+    // the plan did not compile/validate: guardScene stopped before its rule checks, so `errors` is a floor, not a count
+    const planInvalid = Boolean(!plan || composeErrors.length || recipeErrors.length || guard.planErrors?.length);
+    results.push({ scene: direction.scene, file, plan, errors, warnings, planInvalid, transition: { fromScene: prevState?.sceneId ?? null, toScene: sceneKey, ...world }, stats: { ...guard.stats, ...(direction._staging ? { directionBytes: direction._staging.directionBytes } : {}) } });
   }
   const report = ['# Chặng 4 — Báo cáo đạo diễn & Auto-Guard', ''];
   for (const r of results) {
@@ -1003,22 +1126,46 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
     for (const e of r.errors) log(`  ✗ ${e}`);
     for (const w of r.warnings) log(`  ⚠ ${w}`);
   }
-  const blocked = results.filter(r => r.errors.length);
+  let blocked = results.filter(r => r.errors.length);
 
-  const applyMode = Boolean(flags.apply || flags['apply-all']);
-  if (flags.probe || flags['stage-ir']) {
+  const applyMode = Boolean(flags.apply);
+  const wantIR = Boolean(flags['stage-ir'] || flags['draft-review']);
+  if (flags.probe || wantIR) {
     // Layout probe of the DRAFT: Studio compiles the plan (no render, no SQLite), the probe measures the compiled layers.
     client ??= new StudioClient({ base: flags.studio });
+    // 'if-available' (the agent loop): a Studio without the preview compile skips the draft review instead of failing
+    const draftOptional = flags['draft-review'] === 'if-available' && !flags.probe && !flags['stage-ir'];
     for (const r of results) {
-      if (!r.plan) continue;
-      const compiled = await client.json('/api/scene-plans/preview', { method: 'POST', body: { plan: r.plan, probe: true, ...(flags['stage-ir'] ? { stageIR: true } : {}) } });
+      if (!r.plan || (draftOptional && r.planInvalid)) continue;
+      let compiled;
+      try {
+        compiled = await client.json('/api/scene-plans/preview', { method: 'POST', body: { plan: r.plan, probe: true, ...(wantIR ? { stageIR: true } : {}) } });
+      } catch (err) {
+        if (!draftOptional) throw err;
+        r.draftReviewSkipped = String(err.message).slice(0, 200);
+        log(`  ⚠ bỏ qua chấm khung nháp ${r.scene}: Studio không biên dịch nháp được (${r.draftReviewSkipped})`);
+        continue;
+      }
+      if (draftOptional && !compiled.stageIR) { r.draftReviewSkipped = 'Studio chưa trả Stage IR'; log(`  ⚠ bỏ qua chấm khung nháp ${r.scene}: Studio chưa trả Stage IR`); continue; }
       r.warnings.push(...(compiled.warnings ?? []));
       for (const warning of compiled.warnings ?? []) log(`  ⚠ ${warning}`);
+      if (wantIR && !compiled.stageIR) fail('Studio chưa trả Stage IR — kiểm tra bản Studio đang chạy');
       if (flags['stage-ir']) {
-        if (!compiled.stageIR) fail('Studio chưa trả Stage IR — kiểm tra bản Studio đang chạy');
         r.stageIRFile = join(paths.scenesDir, '_composed', `${r.scene}.stage-ir.json`);
         writeJson(r.stageIRFile, compiled.stageIR);
         log(`✓ Stage IR ${r.scene} → ${rel(paths.episodeDir, r.stageIRFile)}`);
+      }
+      if (flags['draft-review']) {
+        // Draft review: measure the compiled draft on every camera key. A blocking defect stops apply/capture here, so a
+        // round that would fail costs no capture and no reviewer call. It never approves: frames still get reviewed.
+        r.draftReview = draftReview({ stageIR: compiled.stageIR, document: compiled.document, plan: r.plan });
+        writeJson(join(paths.scenesDir, '_composed', `${r.scene}.draft-review.json`), r.draftReview);
+        r.errors.push(...r.draftReview.errors);
+        r.warnings.push(...r.draftReview.warnings);
+        log(`${r.draftReview.errors.length ? '✗' : '✓'} khung nháp ${r.scene}: điểm ${r.draftReview.score ?? '-'} · ${r.draftReview.errors.length} lỗi chặn, ${r.draftReview.warnings.length} cảnh báo (chưa phải duyệt: vẫn phải chụp và xem)`);
+        for (const e of r.draftReview.errors) log(`  ✗ ${e}`);
+        for (const w of r.draftReview.warnings) log(`  ⚠ ${w}`);
+        appendMetric(paths, { event: 'stage4_draft_review', series: flags.series, episode: flags.episode, scene: r.scene, score: r.draftReview.score, errorsCount: r.draftReview.errors.length, warningsCount: r.draftReview.warnings.length, ruleCodes: extractRuleCodes([...r.draftReview.errors, ...r.draftReview.warnings]) });
       }
       if (!flags.probe) continue;
       r.layout = await probeDocument(compiled.document, { beatIds: r.plan.beats.map(b => b.id), mediaDirectory: flags.media ?? DEFAULT_MEDIA, overlays: [...(compiled.overlays ?? []), ...(compiled.speech ?? []).map(p => ({ kind: 'speech', ...p }))] });
@@ -1026,11 +1173,15 @@ export async function main({ flags }, { client, prepareAudio, log = console.log 
       if (flags.verbose) for (const c of r.layout.cuts) log(`    ${c.label.padEnd(14)} ${c.actors.map(a => `${a.who}@${a.cx}`).join("  ")}`);
       for (const f of r.layout.findings) log(`  ⚠ ${f.message}`);
     }
-    if (!flags.tier1 && !applyMode) return results;
+    blocked = results.filter(r => r.errors.length);
+    if (!flags.tier1 && !applyMode) {
+      if (blocked.length) process.exitCode = 1;
+      return results;
+    }
   }
   if (flags.tier1 || applyMode) {
     client ??= new StudioClient({ base: flags.studio });
-    if (flags.apply && !flags.scene) fail('--apply cần --scene=<id> (mỗi lần đẩy một cảnh, hoặc dùng --apply-all)');
+    if (flags.apply && !flags.scene) fail('--apply cần --scene=<id> (mỗi lần đẩy một cảnh)');
     if (blocked.length) fail(`Auto-Guard chặn ${blocked.map(r => r.scene).join(', ')} — sửa lỗi ở trên trước khi ${applyMode ? 'apply' : 'chụp tier1'}.`, { code: 'GUARD_BLOCKED' });
     for (const r of results) {
       if (flags.tier1) {

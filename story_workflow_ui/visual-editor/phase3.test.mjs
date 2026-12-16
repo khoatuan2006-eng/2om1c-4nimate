@@ -1,3 +1,4 @@
+import { scenePaths } from './pipeline/scene-scope.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -79,9 +80,9 @@ test('Phase 3.2 providers parse fenced JSON and format multimodal Gemini/OpenAI 
   assert.equal(oaiRes.usage.outputTokens, 30);
 });
 
-test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA loop in parallel, honors Detach Guard (409), and never exports', async () => {
+test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA loop one scene at a time, honors Detach Guard (409), and never exports', async () => {
   const root = mkdtempSync(join(tmpdir(), 'phase3-orch-'));
-  const paths = episodePaths({ series: 'demo-series', episode: 'ep01', root });
+  const paths = scenePaths(episodePaths({ series: 'demo-series', episode: 'ep01', root }), 'S01');
   mkdirSync(paths.seriesDir, { recursive: true });
   writeFileSync(join(paths.seriesDir, 'source.txt'), [
     'Đoạn một Minh đứng ngoài phố.',
@@ -197,20 +198,36 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
       },
     });
 
-    const finalRun = await runAgentEpisode(
-      { series: 'demo-series', episode: 'ep01', root, studio: studioUrl, concurrency: 2, maxRepairRounds: 2, maxGuardRetries: 2 },
+    const firstRun = await runAgentEpisode(
+      { series: 'demo-series', episode: 'ep01', root, studio: studioUrl, maxRepairRounds: 2, maxGuardRetries: 2 },
       { client, prepareAudio: async () => ({ publicPath: 'audio/p.mp3', sha256: 'c'.repeat(64), durationSec: 2.0 }), provider, log: out.log },
     );
 
-    assert.equal(finalRun.state, 'awaiting-final-review');
+    assert.equal(firstRun.state, 'awaiting-scene-approval');
+    assert.equal(firstRun.scenes.S02, undefined);
+    const second = { series: 'demo-series', episode: 'ep01', root, scene: 'S02', 'no-images': true };
+    const deps = { client, log: out.log };
+    await stage2.main({ flags: second, getAll: () => [] }, deps);
+    const secondPaths = scenePaths(paths, 'S02');
+    const draft2 = readJson(secondPaths.castingDraft);
+    draft2.entities.characters.minh = draft.entities.characters.minh;
+    draft2.entities.locations.street = draft.entities.locations.street;
+    writeJson(secondPaths.castingDraft, draft2);
+    await stage2.main({ flags: { ...second, lock: true }, getAll: () => [] }, deps);
+    const finalRun = await runAgentEpisode(
+      { ...second, scenes: 'S02', allowUnapprovedPrevious: true, studio: studioUrl },
+      { ...deps, prepareAudio: async () => ({ publicPath: 'audio/p.mp3', sha256: 'c'.repeat(64), durationSec: 2.0 }), provider },
+    );
+    assert.equal(finalRun.state, 'awaiting-scene-approval');
     assert.equal(finalRun.scenes.S01.status, 'ready-for-human-review');
     assert.equal(finalRun.scenes.S01.rounds, 2);
     assert.equal(finalRun.scenes.S02.status, 'detached');
     assert.ok(s1Briefs.some(b => b.round === 2 && /## 0\. Phản hồi từ Reviewer Độc lập/.test(b.briefMarkdown)), 'round 2 brief receives Vision QA defects');
     assert.ok(s1Briefs.every(b => b.outputSchema?.properties?.scene?.enum?.[0] === 'S01'), 'every director call carries the per-scene output schema');
-    assert.deepEqual(s1Briefs[0].outputSchema.properties.cast.items.enum, Object.keys(readJson(paths.castingLock).cast));
+    // the stage DSL schema names the cast where the director places it: stage.blocking, one key per casting alias
+    assert.deepEqual(Object.keys(s1Briefs[0].outputSchema.properties.stage.properties.blocking.properties), Object.keys(readJson(paths.castingLock).cast));
     assert.ok(existsSync(runStatePath(paths)), 'agent-run.json persisted');
-    assert.deepEqual([finalRun.continuity?.errors, finalRun.continuity?.warnings], [0, 0], 'episode continuity pass ran after directing');
+    assert.deepEqual([finalRun.continuity?.errors, finalRun.continuity?.warnings], [0, 0], 'continuity checked during scene guard');
     assert.ok(events0().some(e => e.type === 'continuity'));
     assert.ok(finalRun.budget.totalCalls >= 4);
     assert.equal(studioCalls.some(c => c.path.includes('export')), false, 'Rule A1: never auto-export');
@@ -242,7 +259,7 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
       { series: 'demo-series', episode: 'ep01', root, studio: studioUrl, retryFailed: true, maxTotalCalls: 999 },
       { client, prepareAudio, provider: boom, log: out.log },
     );
-    assert.equal(retried.state, 'awaiting-final-review');
+    assert.equal(retried.state, 'awaiting-scene-approval');
     assert.equal(retried.scenes.S01.status, 'failed');
     assert.deepEqual(retried.scenes.S01.error, { code: 'PROVIDER_HTTP', message: 'provider down' });
     assert.equal(retried.scenes.S02.status, 'detached', 'detached scene was not retried');

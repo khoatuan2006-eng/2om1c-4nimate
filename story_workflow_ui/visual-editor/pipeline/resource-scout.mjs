@@ -3,6 +3,7 @@
 // The director reads this table (and the human approves it with the shot list) instead of discovering gaps after a
 // full apply → capture round.
 //   node visual-editor/pipeline/resource-scout.mjs --series=… --episode=… --scene=S03
+import { sceneInputs } from '../pipeline/scene-scope.mjs';
 import { join } from 'node:path';
 import { episodePaths, readJson, writeJson, writeText } from './common.mjs';
 import { storyActions } from '../agent-runtime/ide-workflow.mjs';
@@ -99,7 +100,7 @@ export function renderScoutMarkdown(sceneId, rows) {
 
 export async function main({ flags }) {
   const paths = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root });
-  const castingLock = readJson(paths.castingLock, null);
+  const castingLock = readJson(sceneInputs(paths, flags.scene).castingLock, null);
   if (!castingLock) throw Error('Chưa có casting-lock.json');
   const direction = readJson(join(paths.scenesDir, `${flags.scene}.json`), null);
   let archive = null;

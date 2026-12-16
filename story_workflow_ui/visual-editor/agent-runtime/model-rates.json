@@ -40,6 +40,21 @@
       "inputPer1M": 0.15,
       "outputPer1M": 0.6,
       "cachedInputPer1M": 0.04
+    },
+    "deepseek-v4-pro": {
+      "inputPer1M": 1,
+      "outputPer1M": 3,
+      "cachedInputPer1M": 0.1
+    },
+    "deepseek-v4.1-flash": {
+      "inputPer1M": 0.3,
+      "outputPer1M": 1.2,
+      "cachedInputPer1M": 0.003
+    },
+    "deepseek-v4.1-flash-1017": {
+      "inputPer1M": 0.3,
+      "outputPer1M": 1.2,
+      "cachedInputPer1M": 0.006
     }
   }
 }

@@ -2,10 +2,12 @@
 // Rules added after the ontology registry (B5, B7, C7, E2, E4, E5, E7, F1) take their severity from ontology/rules.json.
 import { ruleSeverity } from '../ontology/index.mjs';
 import { DEFAULT_STAGE, FRONT_PROP_Z } from '../scene-compiler/constants.mjs';
-import { CAMERA_DRIFT_SAME_SHOT_PX, CAMERA_JUMP_PX, lockedFraming } from '../scene-compiler/camera.mjs';
+import { CAMERA_DRIFT_SAME_SHOT_PX, CAMERA_JUMP_PX, cameraScreenX, eyeTraceJump, framedCamera, keepEyeTrace, lockedFraming } from '../scene-compiler/camera.mjs';
 import { extractQuotedDialogueSegments } from '../fx-presets.mjs';
+import { motionEndX } from '../scene-compiler/motions.mjs';
 import { fxBudgetChecks } from './fx-budget.mjs';
 import { cameraGrammarChecks } from './camera-grammar.mjs';
+import { fxFamily, isFxProp, propsNamedIn } from './scene-props.mjs';
 const CJK = /[㐀-鿿]/;
 const camType = c => typeof c.camera === 'string' ? c.camera : c.camera?.type;
 const ZOOM_DIR = { 'push-in': 1, 'zoom-punch': 1, 'push-snap': 1, 'pull-out': -1 };
@@ -147,7 +149,7 @@ export function ontologyRuleChecks(plan, flat) {
   return { errors, warnings };
 }
 
-export function ruleChecks(plan, flat, groundY = 960, { seriesBible, locationNameOf, stageIR = null } = {}) {
+export function ruleChecks(plan, flat, groundY = 960, { seriesBible, locationNameOf, stageIR = null, actions = null } = {}) {
   const errors = [], warnings = [];
   const forbiddenSfx = new Set((seriesBible?.forbiddenSfx ?? []).map(s => String(s).trim()).filter(Boolean));
   const forbiddenNotes = seriesBible?.forbiddenSfxNotes ?? {};
@@ -178,7 +180,7 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible, locationNam
     if (dir && prev && prev.dir === dir && prev.loc === loc) warnings.push(`${label}: [D2] camera lại ${dir > 0 ? 'đẩy vào' : 'kéo ra'} như cut trước cùng bối cảnh — dễ thành zoom lặp; nối ngược chiều hoặc để "off"`);
     prev = { dir, loc };
   }
-  warnings.push(...cameraJumpChecks(plan, flat));
+  warnings.push(...cameraJumpChecks(plan, flat, { stageIR }));
   warnings.push(...stagingChecks(plan, flat, { stageIR }));
   { const d = dialogueChecks(plan, flat); errors.push(...d.errors); warnings.push(...d.warnings); }
   // [C1] a solo cut that hides cast already standing on this location
@@ -283,50 +285,386 @@ export function ruleChecks(plan, flat, groundY = 960, { seriesBible, locationNam
   }
   const extra = ontologyRuleChecks(plan, flat);
   errors.push(...extra.errors); warnings.push(...extra.warnings);
+  for (const msg of projectileChecks(plan, flat, groundY, { intentOf: id => actions?.[id] ?? null })) (ruleSeverity('C13') === 'error' ? errors : warnings).push(msg);
+  for (const msg of actionPlanChecks(plan, flat, actions ?? {})) (ruleSeverity('C14') === 'error' ? errors : warnings).push(msg);
   { const fb = fxBudgetChecks(plan, flat, undefined, { locationNameOf }); errors.push(...fb.errors); warnings.push(...fb.warnings); }
   warnings.push(...cameraGrammarChecks(plan, flat));
   return { errors, warnings };
 }
 
 export { CAMERA_JUMP_PX, CAMERA_DRIFT_SAME_SHOT_PX };
+
+/** Half the body width of a standing figure, from its height (a 750px figure is ~240px wide at the shoulders). */
+export const PROJECTILE_BODY_HALF_RATIO = 0.16;
+/** How far the impact point may land from the target's centre and still read as a hit. */
+export const PROJECTILE_LAND_TOLERANCE_PX = 220;
+/** With a planned hit (storyboard action), the impact may stop at most this far in front of the target's body edge. */
+export const PROJECTILE_SHORT_SLACK_PX = 20;
+/** Impact points this far inside the frame edge count as on screen (beyond it the target may be off screen). */
+const FRAME_MARGIN_PX = 60;
+const THROWN = new Set(['throw-right', 'throw-left', 'arc']);
+const bodyHalf = h => Math.round(PROJECTILE_BODY_HALF_RATIO * h);
+/** Figure height as the compiler sets it (staging.mjs blockCut): authored height, else locked height or shot size, times depth. */
+const figureHeight = (a, cut, plan) => {
+  if (Number.isFinite(a.height)) return a.height;
+  const S = DEFAULT_STAGE;
+  const base = plan.lockedStage ? Math.round(S.shots.medium / 1.15) : S.shots[cut.shot ?? 'medium'] ?? S.shots.medium;
+  return Math.round(base * (S.depth[a.depth ?? 'near'] ?? 1) * (Number.isFinite(a.scale) ? a.scale : 1));
+};
+
+/**
+ * Flight of a free prop in a cut, as the compiler draws it (motions.mjs applyPropMotion): start x, impact x and y,
+ * direction. Only thrown motions (throw-right/throw-left/arc) and paths that travel sideways count.
+ */
+export function projectileFlight(p) {
+  if (!p || p.attach) return null;
+  if (Array.isArray(p.path) && p.path.length >= 2) {
+    const a = p.path[0], b = p.path.at(-1);
+    if (!Number.isFinite(a?.x) || !Number.isFinite(b?.x) || Math.abs(b.x - a.x) < 200) return null;
+    const pts = p.path.filter(q => Number.isFinite(q?.x) && Number.isFinite(q?.y));
+    const yAt = x => {
+      for (let i = 1; i < pts.length; i++) {
+        const [u, v] = [pts[i - 1], pts[i]];
+        if ((x - u.x) * (x - v.x) <= 0 && u.x !== v.x) return u.y + (v.y - u.y) * (x - u.x) / (v.x - u.x);
+      }
+      return undefined;
+    };
+    return { startX: a.x, impactX: b.x, dir: Math.sign(b.x - a.x), y: a.y, impactY: b.y, yAt };
+  }
+  const spec = typeof p.motion === 'string' ? { type: p.motion } : p.motion;
+  if (!spec || !THROWN.has(spec.type)) return null;
+  const startX = xOf(p.at);
+  if (!Number.isFinite(startX)) return null;
+  const dir = spec.type === 'throw-left' ? -1 : spec.type === 'throw-right' ? 1 : ((spec.toX ?? startX + 600) >= startX ? 1 : -1);
+  const dx = spec.toX !== undefined ? spec.toX - startX : dir * (spec.distance ?? 720);
+  if (!dx) return null;
+  const y0 = p.y, dy = spec.toY !== undefined && Number.isFinite(y0) ? spec.toY - y0 : 0, arcH = spec.arcHeight ?? 120;
+  // the compiler's parabola (applyPropMotion): y = y0 + dy·t − 4·arc·t(1−t)
+  const yAt = x => { const t = (x - startX) / dx; return Number.isFinite(y0) && t >= 0 && t <= 1 ? y0 + dy * t - 4 * arcH * t * (1 - t) : undefined; };
+  return { startX, impactX: startX + dx, dir: Math.sign(dx), y: p.y, impactY: spec.toY ?? p.y, yAt };
+}
+
+/**
+ * [C13] a thrown object (shuriken, kunai, fireball, water blast…) must read as thrown AT someone:
+ *  - it starts in front of the thrower, not on top of anyone's body (it looks glued to the person, then pops off);
+ *  - the thrower does not face away from the throw (explicit look / faceTo);
+ *  - when someone stands in its path, it lands on that person: not short of them, not far through them, not over
+ *    their head. A target that moves in the cut is hit where it starts (a dodge) or where it ends (tracking);
+ *  - it does not stop in empty frame while the other people stand behind the thrower.
+ * Someone the flight passes over on its way (its height at their x is above their head) is not in the way.
+ * Two projectiles that meet head-on are a clash and are not judged against the people. Only people in the
+ * projectile's depth plane count (a far-off bystander is not in the line of fire). Positions follow the stage like
+ * the compiler: slots, "keep", persistStage cast, figure height per shot and depth, actor moves.
+ */
+/**
+ * Walk the cuts with the stage as the compiler sees it: for each cut, who is present (listed, or carried by
+ * persistStage), where they start and end (slots, "keep", numbers, paths, actor motions) and their figure height.
+ */
+export function walkStage(plan, flat, visit) {
+  const slots = DEFAULT_STAGE.slots, stages = new Map();
+  for (const item of flat) {
+    const { beat, cut } = item;
+    const loc = locOf(cut, beat, plan);
+    if (!stages.has(loc)) stages.set(loc, new Map());
+    const stage = stages.get(loc);
+    const present = new Map();
+    if (plan.persistStage && !cut.solo) for (const [who, e] of stage) present.set(who, { ...e, startX: e.x, endX: e.x, moving: false, h: figureHeight(e.actor, cut, plan) });
+    for (const a of cut.actors ?? []) {
+      const prev = stage.get(a.who);
+      const pathed = Array.isArray(a.path) && a.path.length >= 2;
+      const startX = pathed && Number.isFinite(a.path[0]?.x) ? a.path[0].x
+        : typeof a.at === 'number' ? a.at
+          : (a.at === undefined || a.at === 'keep') ? prev?.x ?? slots.center : slots[a.at];
+      if (!Number.isFinite(startX)) continue;
+      const endX = pathed && Number.isFinite(a.path.at(-1)?.x) ? a.path.at(-1).x
+        : motionEndX(startX, a.motion, a.flip ?? a.look === 'left', cut.frames ?? 60);
+      present.set(a.who, { who: a.who, actor: a, depth: a.depth ?? 'near', h: figureHeight(a, cut, plan), startX, endX, moving: pathed || movesIn(a) || endX !== startX });
+      if (!cut.solo) stage.set(a.who, { who: a.who, actor: a, depth: a.depth ?? 'near', x: endX });
+    }
+    for (const w of [].concat(cut.leave ?? [])) stage.delete(w);
+    visit({ ...item, present });
+  }
+}
+
+export function projectileChecks(plan, flat, groundY = DEFAULT_STAGE.groundY, { landTolerance = PROJECTILE_LAND_TOLERANCE_PX, intentOf = () => null } = {}) {
+  const out = [];
+  walkStage(plan, flat, ({ beat, cut, label, present }) => {
+    if (!present.size) return;
+    const intent = intentOf(beat.id);
+    // the story says it misses (dodge, deflect, thrown short): the landing is not judged against the target
+    const plannedMiss = intent && ['miss', 'blocked'].includes(intent.result ?? (intent.kind === 'dodge' ? 'miss' : null));
+    // the story says it hits: landing in front of the target's body reads as a miss, so falling short is judged tightly
+    const plannedHit = intent && ['projectile', 'jutsu'].includes(intent.kind) && (intent.result ?? 'hit') === 'hit';
+    const flights = (cut.props ?? []).map(p => ({ p, fl: projectileFlight(p) })).filter(f => f.fl);
+    // a head-on clash: two projectiles flying at each other whose impact points meet or cross
+    const clash = new Set();
+    for (const f of flights) for (const g of flights) {
+      if (f === g || f.fl.dir === g.fl.dir) continue;
+      const [r, l] = f.fl.dir > 0 ? [f.fl, g.fl] : [g.fl, f.fl];
+      if (r.startX < l.startX && r.impactX >= l.impactX - landTolerance) { clash.add(f); clash.add(g); }
+    }
+    const pair = flights.filter(f => clash.has(f));
+    if (pair.length === 2) {
+      const [r, l] = pair[0].fl.dir > 0 ? pair : [pair[1], pair[0]];
+      const room = l.fl.startX - r.fl.startX, need = ((r.p.height ?? 0) + (l.p.height ?? 0)) / 2;
+      if (room < need) out.push(`${label}: [C13] hai chiêu đối nhau rời tay đã chạm nhau (hai điểm xuất phát cách ${Math.round(room)}px, hai vật cỡ ~${Math.round(need)}px) — đặt hai người xa nhau hơn để hai luồng kịp bay`);
+    }
+    for (const f of flights) {
+      const { p, fl } = f;
+      const name = p.id ?? p.prop;
+      const plane = p.depth ?? 'near';
+      const cast = [...present.values()].filter(a => a.depth === plane);
+      if (!cast.length) continue;
+      // 1. the start must not sit on anyone's body (ignored when it starts above the heads, e.g. falling from the sky)
+      for (const a of cast) {
+        if (a.moving) continue;
+        const half = bodyHalf(a.h);
+        const above = Number.isFinite(fl.y) && fl.y < groundY - a.h;
+        if (!above && Math.abs(fl.startX - a.startX) < half) {
+          const fixX = Math.round(a.startX + fl.dir * (half + 40));
+          out.push(`${label}: [C13] vật bay "${name}" xuất phát ở x=${Math.round(fl.startX)} đè lên người ${a.who} (x=${Math.round(a.startX)}) — đặt "at" ra trước người ném theo hướng bay (≈ ${fixX}) để vật rời tay chứ không mọc từ thân`);
+          break;
+        }
+      }
+      // 2. thrower = nearest person behind the start (or overlapping it); everyone else is a possible target
+      const behind = cast.filter(a => (fl.startX - a.startX) * fl.dir >= -bodyHalf(a.h))
+        .sort((a, b) => Math.abs(fl.startX - a.startX) - Math.abs(fl.startX - b.startX));
+      const thrower = behind[0] ?? null;
+      if (thrower && Math.abs(fl.startX - thrower.startX) < 600) {
+        const fa = thrower.actor, mark = fa.faceTo && present.get(fa.faceTo);
+        const facing = fa.look === 'left' ? -1 : fa.look === 'right' ? 1 : mark ? Math.sign(mark.startX - thrower.startX) : 0;
+        if (facing && facing !== fl.dir) out.push(`${label}: [C13] ${thrower.who} ném "${name}" về phía ${fl.dir > 0 ? 'phải' : 'trái'} nhưng đang quay mặt sang ${facing > 0 ? 'phải' : 'trái'}${fa.faceTo ? ` (faceTo ${fa.faceTo})` : ''} — cho người ném quay về hướng bay (look/faceTo theo đối thủ)`);
+      }
+      // 3. what the story lets fly past (a miss, a blocked or dodged throw, a clash) must still not cut through a body:
+      //    a standing body between the hand and where the object ends, the object below its head top, reads as a hit
+      if (clash.has(f) || plannedMiss) {
+        const along = x => (x - fl.startX) * fl.dir, endAt = along(fl.impactX);
+        const meet = clash.has(f) ? Math.round((fl.startX + (flights.find(g => g !== f && clash.has(g))?.fl.startX ?? fl.impactX)) / 2) : null;
+        const stopAt = meet !== null ? along(meet) : endAt;
+        const exempt = new Set([thrower?.who, ...(clash.has(f) ? [] : intent?.kind === 'dodge' ? [intent.by] : intent?.result === 'blocked' ? [intent.target] : [])]);
+        for (const a of cast) {
+          if (exempt.has(a.who) || a.moving) continue;
+          const half = bodyHalf(a.h), d = along(a.startX);
+          if (d + half <= 0 || d - half >= stopAt) continue;
+          const y = fl.yAt?.(Math.min(Math.max(a.startX, Math.min(fl.startX, fl.impactX)), Math.max(fl.startX, fl.impactX)));
+          if (Number.isFinite(y) && y < groundY - a.h) continue; // prop y is its bottom edge: clear when the bottom passes above the head
+          out.push(clash.has(f)
+            ? `${label}: [C13] hai chiêu đối nhau nổ ngay trên người ${a.who} (x=${Math.round(a.startX)}, điểm gặp ≈ ${meet}) — dời ${a.who} ra khỏi giữa hai người, hoặc ra lớp sâu khác`
+            : `${label}: [C13] vật bay "${name}" xuyên qua người ${a.who} (x=${Math.round(a.startX)}) dù truyện là ${intent?.kind === 'dodge' ? 'né' : intent?.result === 'blocked' ? 'đỡ' : 'trượt'} — cho vật vòng qua đầu (arcHeight), dời ${a.who} ra, hoặc đổi lớp sâu`);
+          break;
+        }
+        continue;
+      }
+      const others = cast.filter(a => a !== thrower);
+      // the storyboard names who should be hit: judge against that person (on any depth plane), and flag a body in between
+      const want = plannedHit && intent.target && intent.target !== thrower?.who ? present.get(intent.target) : null;
+      if (!others.length && !want) continue;
+      const along = x => (x - fl.startX) * fl.dir;
+      const passesOver = a => { const y = fl.yAt?.(a.startX); return Number.isFinite(y) && y < groundY - a.h && Math.abs(fl.impactX - a.startX) > (want ? bodyHalf(a.h) : landTolerance); };
+      const ahead = others.filter(a => (along(a.startX) > 0 || along(a.endX) > 0) && !passesOver(a))
+        .sort((a, b) => Math.min(...[a.startX, a.endX].map(along).filter(v => v > 0)) - Math.min(...[b.startX, b.endX].map(along).filter(v => v > 0)));
+      if (want && ahead[0] && ahead[0] !== want && ahead[0].depth === want.depth && along(ahead[0].endX) < along(want.endX)) {
+        out.push(`${label}: [C13] vật bay "${name}" trúng nhầm ${ahead[0].who} (x=${Math.round(ahead[0].endX)}) đứng chắn trước ${want.who} (x=${Math.round(want.endX)}) — cho vật vòng qua đầu (arcHeight), dời người chắn ra, hoặc đổi lớp sâu`);
+        continue;
+      }
+      if (!ahead.length && !want) {
+        const onScreen = fl.impactX > FRAME_MARGIN_PX && fl.impactX < 1920 - FRAME_MARGIN_PX;
+        if (thrower && onScreen) out.push(`${label}: [C13] vật bay "${name}" của ${thrower.who} rơi vào khoảng trống ở x=${Math.round(fl.impactX)} trong khung, còn ${others.map(a => `${a.who} x=${Math.round(a.endX)}`).join(', ')} ở phía sau lưng người ném — đổi hướng ném về phía đối thủ, hoặc cho vật bay ra khỏi khung nếu đích ở ngoài hình`);
+        continue;
+      }
+      const target = want ?? ahead[0];
+      const spots = target.moving ? [target.startX, target.endX] : [target.endX];
+      const miss = spots.map(x => Math.round(along(fl.impactX) - along(x))).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+      const aimX = Math.round(spots.at(-1));
+      if (Math.abs(miss) > landTolerance || (plannedHit && miss < -(bodyHalf(target.h) + PROJECTILE_SHORT_SLACK_PX))) {
+        const dist = Math.round(Math.abs(aimX - fl.startX));
+        const how = miss < 0 ? `rơi hụt trước ${target.who} ~${-miss}px` : `bay xuyên qua ${target.who} thêm ~${miss}px`;
+        out.push(`${label}: [C13] vật bay "${name}" ${how} (điểm chạm x=${Math.round(fl.impactX)}, ${target.who} ở x=${spots.map(Math.round).join('→')}) — đặt "distance": ${dist} hoặc "toX": ${aimX} để trúng đối thủ; nếu truyện là né/ném trượt thì bỏ qua`);
+      } else if (Number.isFinite(fl.impactY) && fl.impactY < groundY - target.h - 20) {
+        out.push(`${label}: [C13] vật bay "${name}" bay qua đầu ${target.who} (điểm chạm y=${Math.round(fl.impactY)}, đỉnh đầu ~${groundY - target.h}) — hạ "toY"/"y" xuống ngang thân (≈ ${Math.round(groundY - target.h * 0.45)}) nếu muốn trúng`);
+      }
+    }
+  });
+  return out;
+}
+
+const EFFECT_KEYS = ['signatureFx', 'clips', 'lottieFx', 'slashWave', 'lightning', 'impact', 'impactFrame', 'portalGlow', 'swarm'];
+const CONSEQUENCE_KEYS = ['impact', 'impactFrame', 'cameraShake', 'hitstop', 'shake', 'popText', 'sfxText'];
+const isRecoil = a => { const t = typeof a?.motion === 'string' ? a.motion : a?.motion?.type; return t === 'recoil' || t === 'tremble' || t === 'jump-shock' || ['shock', 'anger'].includes(a?.emote); };
+
+/**
+ * [C14] An action beat of the storyboard's action plan ({kind, by, target, against, result}) is staged as planned:
+ * the one who acts and the one acted on are on screen, a projectile flies from the thrower toward the target, a jutsu
+ * shows an effect, a clash shows two attacks meeting with both sides on screen, a dodge moves the one dodging, a melee
+ * closes the distance, and a hit shows its consequence (impact, flash, shake or a recoil).
+ */
+export function actionPlanChecks(plan, flat, actions = {}) {
+  const out = [];
+  if (!actions || !Object.keys(actions).length) return out;
+  const byBeat = new Map();
+  walkStage(plan, flat, item => { if (actions[item.beat.id]) (byBeat.get(item.beat.id) ?? byBeat.set(item.beat.id, []).get(item.beat.id)).push(item); });
+  for (const [ref, a] of Object.entries(actions)) {
+    const items = byBeat.get(ref);
+    if (!items?.length || !a?.kind) continue;
+    const where = `beat ${ref}: [C14] kế hoạch "${a.kind}" (${a.by}${a.target ? ` → ${a.target}` : ''}${a.against ? ` ⚔ ${a.against}` : ''})`;
+    const seen = who => items.some(it => it.present.has(who));
+    const result = a.result ?? (a.kind === 'clash' ? 'clash' : a.kind === 'dodge' ? 'miss' : 'hit');
+    const missing = [a.by, a.target, a.against].filter(w => w && !seen(w));
+    if (missing.length) { out.push(`${where}: ${missing.join(', ')} không có mặt trong cut nào của beat — đưa vào actors (hoặc giữ trên sân khấu bằng persistStage) để khán giả thấy ai đánh ai`); continue; }
+    const flightsOf = it => (it.cut.props ?? []).map(p => projectileFlight(p)).filter(Boolean);
+    const posOf = (it, who) => it.present.get(who)?.startX;
+    if (a.kind === 'projectile' || a.kind === 'dodge' || (a.kind === 'jutsu' && a.target)) {
+      const [thrower, target] = a.kind === 'dodge' ? [a.target, a.by] : [a.by, a.target];
+      const flying = items.filter(it => flightsOf(it).length);
+      if (!flying.length && a.kind !== 'jutsu') out.push(`${where}: không có vật bay nào (props có motion throw-*/arc hoặc path) — dùng recipe projectile_throw hoặc thêm vật bay từ ${thrower} tới ${target}`);
+      for (const it of flying) {
+        const xt = posOf(it, thrower), xg = posOf(it, target);
+        if (!Number.isFinite(xt) || !Number.isFinite(xg) || xt === xg) continue;
+        if (flightsOf(it).every(fl => fl.dir !== Math.sign(xg - xt))) out.push(`${it.label}: [C14] vật bay đi ngược hướng: ${thrower} (x=${Math.round(xt)}) nhắm ${target} (x=${Math.round(xg)}) nhưng vật bay về phía ${Math.sign(xg - xt) > 0 ? 'trái' : 'phải'}`);
+      }
+      if (a.kind === 'dodge' && !items.some(it => it.present.get(a.by)?.moving)) out.push(`${where}: ${a.by} đứng yên suốt beat — né phải có di chuyển (dash-*/leap-out-*/path), vd recipe projectile_throw với result "dodge"`);
+    }
+    if (a.kind === 'jutsu' && !items.some(it => (it.cut.props ?? []).length || EFFECT_KEYS.some(k => it.cut[k]))) out.push(`${where}: không có hiệu ứng chiêu nào (props hiệu ứng, signatureFx, clips, lottieFx, slashWave, lightning, impact) — dùng recipe jutsu_cast`);
+    if (a.kind === 'clash') {
+      const together = items.filter(it => it.present.has(a.by) && it.present.has(a.against));
+      const meet = together.some(it => { const f = flightsOf(it); return f.some(x => f.some(y => x.dir !== y.dir)) || ((it.present.get(a.by).moving || it.present.get(a.against).moving) && CONSEQUENCE_KEYS.some(k => it.cut[k])); });
+      if (!together.length) out.push(`${where}: ${a.by} và ${a.against} không cùng khung trong cut nào — hai bên đối chiêu phải cùng thấy được (recipe jutsu_clash)`);
+      else if (!meet) out.push(`${where}: không thấy hai đòn gặp nhau (hai vật bay ngược chiều, hoặc lao vào nhau kèm impact) — dùng recipe jutsu_clash`);
+    }
+    if (a.kind === 'melee') {
+      const closes = items.some(it => { const b = it.present.get(a.by), t = it.present.get(a.target); return b && t && b.moving && Math.abs(b.endX - t.startX) < Math.abs(b.startX - t.startX); });
+      if (!closes && !items.some(it => CONSEQUENCE_KEYS.some(k => it.cut[k]))) out.push(`${where}: ${a.by} không lao vào ${a.target} và không có va chạm — thêm motion dash-*/run-* về phía mục tiêu kèm impact`);
+    }
+    if (result === 'hit' && a.target && a.kind !== 'dodge' && !items.some(it => CONSEQUENCE_KEYS.some(k => it.cut[k]) || isRecoil((it.cut.actors ?? []).find(x => x.who === a.target)))) {
+      out.push(`${where}: kế hoạch là trúng nhưng beat không có hậu quả (impact/impactFrame/cameraShake hoặc ${a.target} bật lùi/giật mình) — khán giả tắt tiếng phải thấy đòn trúng`);
+    }
+  }
+  return out;
+}
+
+/**
+ * [C16] Nobody walks, dashes or is knocked through someone standing on the same depth plane: an entrance, an exit, a
+ * lunge or a knockback whose path crosses a still body reads as two sprites sliding through each other. Moving past on
+ * another plane (depth near/mid/far) is fine.
+ */
+export function bodyPathChecks(plan, flat) {
+  const out = [];
+  walkStage(plan, flat, ({ cut, label, present }) => {
+    const still = [...present.values()].filter(p => !p.moving);
+    for (const m of present.values()) {
+      if (!m.moving) continue;
+      const spec = typeof m.actor?.motion === 'string' ? { type: m.actor.motion } : (Array.isArray(m.actor?.motion) ? null : m.actor?.motion);
+      // walk-in-<side> without toX slides in from that side over `distance` and ends on the mark
+      const entering = spec && /^walk-in-(left|right)$/.test(spec.type) && !Number.isFinite(spec.toX);
+      const from = entering ? m.startX + (spec.type === 'walk-in-left' ? -1 : 1) * (spec.distance ?? 340) : m.startX;
+      const to = entering ? m.startX : m.endX;
+      const lo = Math.min(from, to), hi = Math.max(from, to);
+      for (const p of still) {
+        if (p.who === m.who || (p.depth ?? 'near') !== (m.depth ?? 'near')) continue;
+        if (p.startX > lo + 20 && p.startX < hi - 20) out.push(`${label}: [C16] ${m.who} ${entering ? 'đi vào' : 'di chuyển'} từ x=${Math.round(from)} tới x=${Math.round(to)} xuyên qua ${p.who} đứng yên ở x=${Math.round(p.startX)} — đổi lối (bên kia khung), dừng trước ${p.who}, hoặc đưa một người ra lớp sâu khác`);
+      }
+    }
+  });
+  return out;
+}
+
+/**
+ * [C15] What a beat's narration names (a prop or effect of the casting lock), or what its storyboard lists in `shows`,
+ * is seen in that beat: placed in one of its cuts, held (prop.attach), or already standing on the same set
+ * (persistStage). An effect counts as seen when any effect of its family is in the beat (A5 checks techniques strictly).
+ */
+export function mentionedPropChecks(plan, flat, { castingLock, seriesBible = {}, shows = {} } = {}) {
+  const props = castingLock?.props ?? {};
+  if (!Object.keys(props).length) return [];
+  const aliasOf = new Map(Object.entries(props).map(([k, p]) => [p.asset ?? k, k]));
+  const alias = id => aliasOf.get(id) ?? id;
+  const onSet = new Map(), out = [], byBeat = new Map();
+  for (const { beat, cut } of flat) { if (!byBeat.has(beat)) byBeat.set(beat, []); byBeat.get(beat).push(cut); }
+  for (const [beat, cuts] of byBeat) {
+    const seen = new Set();
+    for (const cut of cuts) {
+      const loc = locOf(cut, beat, plan);
+      if (!onSet.has(loc)) onSet.set(loc, new Set());
+      if (plan.persistStage) for (const a of onSet.get(loc)) seen.add(a);
+      for (const p of cut.props ?? []) { const a = alias(p.prop); seen.add(a); onSet.get(loc).add(a); }
+    }
+    const families = new Set([...seen].filter(isFxProp).map(fxFamily));
+    const ref = beat.id ?? beat.ref;
+    const named = propsNamedIn(beat.quote ?? '', castingLock, seriesBible);
+    const listed = (shows[ref] ?? []).filter(a => props[a]);
+    for (const a of [...new Set([...named, ...listed])]) {
+      if (seen.has(a) || (isFxProp(a) && families.has(fxFamily(a)))) continue;
+      const why = named.includes(a) ? 'lời kể nhắc' : 'storyboard ghi phải thấy';
+      out.push(`beat ${ref}: [C15] ${why} "${props[a].assetName ?? a}" (${a}) nhưng beat này không có nó trên hình — thêm vào props của cut lúc nó được nhắc (đồ cầm tay: prop.attach {who, point}; hiệu ứng: motion về phía mục tiêu)`);
+    }
+  }
+  return out;
+}
+
 export const MIN_ACTOR_GAP_PX = 160;
 
 /**
  * [C2] Under lockedStage the cast stays put and the camera makes every shot size. When consecutive cuts on one location
- * frame very different points, everyone appears to change place on screen ("layer không được neo"). Estimates each cut's
- * framing with the compiler's own lockedFraming over slot positions, and warns when the frame centre jumps too far.
+ * move what the eye is on too far, everyone appears to change place on screen ("layer không được neo"). Mirrors the
+ * compiler: its own lockedFraming over slot positions, the eye-trace anchoring it applies to an unmotivated cut
+ * (keepEyeTrace) and the camera kept inside the set. Same size: warns when the frame slides; new size: when the subject
+ * of the tighter shot jumps on screen and the compiler could not keep it near (subject at the edge of the set).
  */
-export function cameraJumpChecks(plan, flat, { thresholdPx = CAMERA_JUMP_PX, sameShotPx = CAMERA_DRIFT_SAME_SHOT_PX } = {}) {
+export function cameraJumpChecks(plan, flat, { thresholdPx = CAMERA_JUMP_PX, sameShotPx = CAMERA_DRIFT_SAME_SHOT_PX, stageIR = null } = {}) {
   if (plan?.lockedStage !== true || plan.stageContinuity) return [];
   const slots = DEFAULT_STAGE.slots, out = [], pos = new Map();
+  // the compiler's own figure height (scene-compiler/staging.mjs lockedH × depth)
+  const lockedH = DEFAULT_STAGE.actorHeight ?? Math.round(DEFAULT_STAGE.shots.medium / 1.15);
+  const irByCut = new Map((stageIR?.cuts ?? []).map(c => [`${c.beatId}:${c.cutIndex}`, c]));
   let prev = null;
-  for (const { beat, cut, label } of flat) {
+  for (const { beat, cut, label, ci } of flat) {
     const loc = locOf(cut, beat, plan);
     if (!pos.has(loc)) pos.set(loc, new Map());
     const stage = pos.get(loc);
     for (const a of cut.actors ?? []) {
       const x = typeof a.at === 'number' ? a.at : slots[a.at] ?? (a.at === 'keep' ? stage.get(a.who)?.x : undefined) ?? stage.get(a.who)?.x ?? 960;
-      stage.set(a.who, { who: a.who, x, y: 960, h: a.height ?? 750 });
+      stage.set(a.who, { who: a.who, x, y: 960, h: a.height ?? Math.round(lockedH * (DEFAULT_STAGE.depth[a.depth ?? 'near'] ?? 1)), look: a.look });
     }
     const present = (cut.actors ?? []).map(a => stage.get(a.who)).filter(Boolean);
     const focus = cut.focus ? (Array.isArray(cut.focus) ? cut.focus : [cut.focus]) : [];
     const speechWho = typeof cut.speech === 'object' ? cut.speech?.who : undefined;
     const beatSpeechWho = typeof beat?.speech === 'object' ? beat.speech?.who : undefined;
-    const subject = focus.length > 1 ? null : (focus.length === 1 ? focus[0] : (cut.speaker ?? speechWho ?? beat?.speaker ?? beatSpeechWho ?? null));
-    const targets = present.filter(e => focus.includes(e.who));
+    // the compiler frames a close on its focus, else on the speaker, else on the first actor listed
+    const primary = cut.speaker ?? speechWho ?? beat?.speaker ?? beatSpeechWho ?? cut.actors?.[0]?.who;
+    const shot = cut.shot ?? 'medium', angle = cut.angle ?? 'standard', closeUp = shot === 'close' || angle === 'reverse';
+    const subject = focus.length > 1 ? null : (focus.length === 1 ? focus[0] : (cut.speaker ?? speechWho ?? beat?.speaker ?? beatSpeechWho ?? (closeUp ? primary : null)));
+    const targets = present.filter(e => focus.length ? focus.includes(e.who) : e.who === primary);
     if (!present.length) { prev = null; continue; }
-    const fr = lockedFraming({ shot: cut.shot ?? 'medium', angle: cut.angle ?? 'standard', entities: present, targets });
-    const camX = 960 + fr.scale * (fr.X - 960) - fr.tx;
+    const span = Math.max(...present.map(e => e.x)) - Math.min(...present.map(e => e.x));
+    let fr = lockedFraming({ shot, angle, entities: present, targets });
     const angled = ['ots', 'reverse'].includes(cut.angle);
+    const sameLoc = prev && prev.loc === loc;
+    const switchedSubject = Boolean(prev?.subject && subject && prev.subject !== subject);
+    const sameShot = prev?.shot === shot;
+    const transition = cut.cutTransition ?? ((ci ?? Number(/\[(\d+)\]/.exec(label ?? '')?.[1] ?? 0)) === 0 ? beat?.cutTransition : undefined);
+    const reframe = angled || (sameLoc && (prev.angled || prev.solo)) || cut.solo || transition, fresh = !sameLoc || switchedSubject;
+    const list = closeUp && targets.length ? targets : present;
+    const { camera } = reframe ? { camera: framedCamera(fr) } : keepEyeTrace(fr, fresh ? null : prev.end, { sameShot, list, look: list.length === 1 ? list[0].look : undefined, others: present.filter(e => !list.includes(e)) });
+    // compiled: read what renders (camera at the cut's first and last frame, eye on the IR figures) instead of the estimate
+    const cutIndex = cut.index ?? Number(/\[(\d+)\]/.exec(label ?? '')?.[1] ?? 0), ir = irByCut.get(`${beat?.id}:${cutIndex}`);
+    const still = { x: 0, scale: 1 }, irX = ir && (closeUp ? ir.actors.filter(a => list.some(e => e.who === a.who)) : ir.actors).map(a => a.x);
+    const now = ir ? { start: ir.camera?.a ?? still, end: ir.camera?.b ?? still, X: irX.length ? (Math.max(...irX) + Math.min(...irX)) / 2 : fr.X }
+      : { start: camera, end: camera, X: fr.X };
     // shot/reverse-shot (ots, reverse) is meant to swap sides: not a jump
-    if (prev && prev.loc === loc && !angled && !prev.angled) {
-      const jump = Math.round(Math.abs(camX - prev.camX));
-      const sameShot = prev.shot === (cut.shot ?? 'medium');
-      const switchedSubject = Boolean(prev.subject && subject && prev.subject !== subject);
-      if (sameShot && jump > sameShotPx && jump <= thresholdPx) out.push(`${label}: [C2] camera trôi ~${jump}px giữa hai cut cùng cỡ ${cut.shot ?? 'medium'} — cả nhóm trông như dạt sang một bên; giữ nguyên khung chính (cùng người ở hai mép khung) hoặc đổi hẳn cỡ cảnh`);
-      if (!switchedSubject && jump > thresholdPx) out.push(`${label}: [C2] camera nhảy ngang ~${jump}px so với cut trước cùng bối cảnh (${prev.shot} → ${cut.shot ?? 'medium'}) — nhân vật trông như đổi chỗ; giữ khung chính, cận cùng một phía hoặc dùng cut trung gian`);
+    if (sameLoc && !angled && !prev.angled) {
+      const jump = eyeTraceJump(now.start, now.X, prev.end, sameShot);
+      if (sameShot && jump > sameShotPx && jump <= thresholdPx) out.push(`${label}: [C2] camera trôi ~${jump}px giữa hai cut cùng cỡ ${shot} — cả nhóm trông như dạt sang một bên; giữ nguyên khung chính (cùng người ở hai mép khung) hoặc đổi hẳn cỡ cảnh`);
+      if (!switchedSubject && jump > thresholdPx) {
+        // the usual cause: the subject of the tighter shot stands at the edge of the wider one, so no close can keep it there
+        const tight = now.start.scale >= prev.end.scale, wide = tight ? prev.end : now.start, poi = tight ? now.X : prev.X;
+        const who = tight ? subject : prev.subject, at = Math.round(cameraScreenX(wide, poi));
+        const spread = tight ? prev.spread : span, wideCut = tight ? 'cut trước' : 'cut này';
+        const edge = sameShot ? '' : who && (at < 300 || at > 1620) ? ` — ${who} đứng sát mép khung ${wideCut} (~${at}px/1920) nên khung chặt không giữ được chỗ; cho nhóm đứng gần nhau hơn hoặc lùi vào trong`
+          : wide.scale > 1 && spread >= 800 ? ` — khung trung ${wideCut} phải giữ cả nhóm đứng giãn ~${spread}px nên không giữ được chỗ người đang được cận; cho nhóm đứng gần nhau hơn hoặc dùng toàn cảnh` : '';
+        out.push(`${label}: [C2] camera nhảy ngang ~${jump}px so với cut trước cùng bối cảnh (${prev.shot} → ${shot})${edge} — nhân vật trông như đổi chỗ; giữ khung chính, cận cùng một phía hoặc dùng cut trung gian`);
+      }
     }
-    prev = { loc, camX, shot: cut.shot ?? 'medium', angled, subject };
+    prev = { loc, end: { x: now.end.x, scale: now.end.scale, X: now.X }, X: now.X, spread: span, shot, angled, subject, solo: Boolean(cut.solo) };
   }
   return out;
 }

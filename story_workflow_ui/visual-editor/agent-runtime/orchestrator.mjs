@@ -1,8 +1,12 @@
+import { openPsdArchive } from '../pipeline/resource-resolver.mjs';
+import { sceneResourceGate } from '../pipeline/resource-gate.mjs';
 import { agentEventsPath, appendAgentEvent, directionSha } from './events.mjs';
 import { mineDetach } from '../pipeline/detach-mining.mjs';
 // Thin Agent Core Runtime wrapping the 5-stage Studio 3022 pipeline:
-//   Sequential Gates (Beats -> Asset A2 -> Timing/Prepare) -> Parallel Scene Directing <-> Vision QA Loop -> Final Human Review (Rule A1).
-//   node visual-editor/agent-runtime/orchestrator.mjs --series=<s> --episode=<e> [--source=<txt>] [--provider=mock|gemini|openai] [--model=...] [--concurrency=3] [--max-rounds=2] [--max-cost=5] [--max-calls=60] [--only=S01,S03] [--retry-failed] [--no-structured] [--fallback-models=a,b] [--status [--json]]
+//   Episode analysis -> one scene (casting, assets, timing, direction, review, repair) -> human review.
+//   node visual-editor/agent-runtime/orchestrator.mjs --series=<s> --episode=<e> [--source=<txt>] [--provider=mock|gemini|openai] [--model=...] [--concurrency=1] [--max-rounds=2] [--max-cost=5] [--max-calls=60] [--scene=S01] [--retry-failed] [--no-structured] [--fallback-models=a,b] [--no-resource-gate] [--status [--json]]
+//   Gate 2.5 (resource approval, pipeline/resource-gate.mjs) pauses a scene before prepare when the story names a thing
+//   only the library/PSD archive has; --no-resource-gate skips it (direction then gets only the brief proposal).
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,12 +17,16 @@ import * as stage2 from '../pipeline/stage2-casting.mjs';
 import * as stage4 from '../pipeline/stage4-direct.mjs';
 import * as stage5 from '../pipeline/stage5-qa.mjs';
 import { storyboardPath } from '../pipeline/storyboard.mjs';
+import { sceneInputs, selectScene, timingReady } from '../pipeline/scene-scope.mjs';
+import { activeEpisodeScene, previousUnapprovedScene, sceneResources } from './ide-workflow.mjs';
+import { humanApproval } from '../memory/knowledge-rag.mjs';
 import { BudgetTracker, loadModelRates } from './budget.mjs';
 import { appendMetric } from '../pipeline/metrics.mjs';
 import { castPalettes, resolveProvider } from './providers.mjs';
 import { fixLayout, groupCFindings, layoutFixHelps } from '../pipeline/layout-fixer.mjs';
 import { createGapTracker, openGapRequest } from '../pipeline/asset-gaps.mjs';
 import { createRoundKeeper, routeDefects } from './defect-routing.mjs';
+import { anchorDefects, fixReviewDefects, recheckDefects } from './defect-anchor.mjs';
 import { TRUST_POLICY_FILE } from '../evals/labels.mjs';
 import { autoFixDirection, isPlanRejection, planRejectionMessage } from './auto-fix.mjs';
 
@@ -28,6 +36,9 @@ export { agentEventsPath, appendAgentEvent, directionSha };
 /** Guard-retry baseline: the attempt with the fewest guard errors so far. A later attempt with MORE errors is a
  *  regression and is rolled back (the caller rewrites the direction file from `best`). Ties move forward. */
 export function keepBestAttempt(best, current) {
+  // An invalid plan hides every rule check after validation (e.g. [A5]): fixing it can only reveal errors. So a valid
+  // plan beats an invalid one whatever the counts, and counts are compared only between plans of the same validity.
+  if (best && Boolean(current.planInvalid) !== Boolean(best.planInvalid)) return current.planInvalid ? { best, regressed: true } : { best: current, regressed: false };
   if (best && current.errors.length > best.errors.length) return { best, regressed: true };
   return { best: current, regressed: false };
 }
@@ -59,7 +70,7 @@ export async function runWithConcurrency(items, concurrency = 3, worker) {
   return results;
 }
 
-/** Serialize Studio preview-evidence captures (1 slot at a time) so parallel LLM workers avoid 429 busy retries. */
+/** Serialize Studio preview-evidence captures (1 slot at a time) to avoid 429 busy retries. */
 export function createSerialQueue() {
   let tail = Promise.resolve();
   return {
@@ -71,16 +82,52 @@ export function createSerialQueue() {
   };
 }
 
+/**
+ * Which cut images the vision reviewer gets when there are more than `max`: one per cut first (the frame that shows
+ * the cut's line when its middle frame has no bubble), cuts thinned evenly; then the extra frames, lines before
+ * effects, while room is left. Returned in time order.
+ */
+export function pickReviewImages(cutImages, max = 12) {
+  const base = c => String(c.cutId ?? '').split('·')[0];
+  const groups = new Map();
+  cutImages.forEach((c, i) => { const k = base(c); (groups.get(k) ?? groups.set(k, []).get(k)).push({ ...c, _i: i }); });
+  const primaries = [], extras = [];
+  for (const list of groups.values()) {
+    const mid = list.find(c => !String(c.cutId).includes('·')) ?? list[0];
+    const line = list.find(c => String(c.cutId).includes('·thoại'));
+    const first = !mid.speech?.length && line ? line : mid;
+    primaries.push(first);
+    extras.push(...list.filter(c => c !== first));
+  }
+  // thinned evenly with both ends kept (the opening and the payoff cut)
+  const picked = primaries.length > max ? [...new Set(Array.from({ length: max }, (_, i) => Math.round(i * (primaries.length - 1) / Math.max(1, max - 1))))].map(i => primaries[i]) : [...primaries];
+  extras.sort((a, b) => (String(b.cutId).includes('·thoại') - String(a.cutId).includes('·thoại')) || a._i - b._i);
+  for (const c of extras) if (picked.length < max) picked.push(c);
+  return picked.sort((a, b) => (a.frame ?? a._i) - (b.frame ?? b._i) || a._i - b._i).map(({ _i, ...c }) => c);
+}
+
 /** Vision images: one small image per cut when Stage 5 ran --every-cut (labelled with cutId), else the board sheet. */
+/** The frames of the cuts a repair is about (the board image the reviewer saw), so the repair model looks at that cut. */
+export async function loadDefectImages(paths, defects, { max = 4, width = 640, quality = 78 } = {}) {
+  const out = [], seen = new Set();
+  for (const d of defects ?? []) {
+    if (!d?.image || seen.has(d.image) || out.length >= max) continue;
+    seen.add(d.image);
+    const abs = join(paths.episodeDir, d.image);
+    if (!existsSync(abs)) continue;
+    const buf = await sharp(abs).resize({ width, withoutEnlargement: true }).jpeg({ quality }).toBuffer();
+    out.push({ cutId: d.cutId, label: d.image, mimeType: 'image/jpeg', base64: buf.toString('base64') });
+  }
+  return out;
+}
+
 export async function loadBoardImages(paths, packet, { maxWidth = 1440, quality = 78, maxCuts = 12, cutWidth = 640 } = {}) {
   const cutImages = (packet?.boards?.cutImages ?? []).filter(c => c?.file && existsSync(join(paths.episodeDir, c.file)));
   if (cutImages.length) {
-    const step = Math.max(1, Math.ceil(cutImages.length / maxCuts));
-    const picked = cutImages.filter((_, i) => i % step === 0).slice(0, maxCuts);
     const out = [];
-    for (const c of picked) {
+    for (const c of pickReviewImages(cutImages, maxCuts)) {
       const buf = await sharp(join(paths.episodeDir, c.file)).resize({ width: cutWidth, withoutEnlargement: true }).jpeg({ quality }).toBuffer();
-      out.push({ label: c.file, cutId: c.cutId, mimeType: 'image/jpeg', base64: buf.toString('base64') });
+      out.push({ label: c.file, cutId: c.cutId, ...(c.speech?.length ? { speech: c.speech } : {}), mimeType: 'image/jpeg', base64: buf.toString('base64') });
     }
     return out;
   }
@@ -107,18 +154,24 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
     episode,
     root,
     source,
-    scenes: onlyScenes,
+    scenes: onlyScenes = options.scene,
     retryFailed = false,
     title,
     speed,
     studio,
     noImages = false,
     force = false,
-    concurrency = 3,
+    concurrency = 1,
+    batch = false,
+    allowUnapprovedPrevious = false,
+    pauseOnAssetGaps = false,
+    resourceGate = true,
+    archive = null,
     maxRepairRounds,
     maxGuardRetries,
     maxCostUsd,
     maxTotalCalls,
+    maxSceneCalls,
     providerName = 'mock',
     model,
     directorModel,
@@ -137,8 +190,8 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
   const prev = readJson(stateFile, null);
   const rates = loadModelRates();
   const budget = prev?.budget
-    ? BudgetTracker.fromJSON(prev.budget, { maxCostUsd, maxTotalCalls, maxRepairRounds, maxGuardRetries, rates })
-    : new BudgetTracker({ maxCostUsd, maxTotalCalls, maxRepairRounds, maxGuardRetries, rates });
+    ? BudgetTracker.fromJSON(prev.budget, { maxCostUsd, maxTotalCalls, maxSceneCalls, maxRepairRounds, maxGuardRetries, rates })
+    : new BudgetTracker({ maxCostUsd, maxTotalCalls, maxSceneCalls, maxRepairRounds, maxGuardRetries, rates });
 
   let state = {
     version: 1,
@@ -176,48 +229,86 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
     return { ...state, paused: true, nextCommand };
   }
 
+  stage1.requireApprovedBeats(paths);
+  const requested = onlyScenes == null ? [] : (Array.isArray(onlyScenes) ? onlyScenes : String(onlyScenes).split(',')).map(s => String(s).trim());
+  if (batch || Number(concurrency) !== 1 || requested.length > 1) {
+    fail('Mỗi lượt chỉ xử lý một cảnh, dùng --scene=<id> và bỏ --batch/--concurrency.', { code: 'SINGLE_SCENE_ONLY' });
+  }
+  const id = requested[0] ?? activeEpisodeScene(paths);
+  if (!id) return saveState({ state: 'awaiting-final-review', nextCommand: null });
+  const scene = selectScene(paths, storyBeats, id);
+  const blockedBy = !allowUnapprovedPrevious && previousUnapprovedScene(paths, id);
+  const status = state.scenes[id]?.status;
+  const check = `node visual-editor/agent-runtime/orchestrator.mjs --series=${series} --episode=${episode} --scene=${id} --next`;
+  const appliedRevision = readJson(join(paths.scenesDir, id + '.applied-doc.json'), null)?.revision;
+  const review = readJson(join(paths.scenesDir, id + '.review.json'), null);
+  const alreadyReviewed = !status && Number.isInteger(appliedRevision) && review?.documentRevision === appliedRevision && review.verdict === 'pass';
+  if (blockedBy || (!force && (humanApproval(paths.episodeDir, id) || alreadyReviewed ||
+      ['ready-for-human-review', 'detached'].includes(status) || (retryFailed && !RETRYABLE_STATUSES.has(status))))) {
+    const paused = saveState({ state: 'awaiting-scene-approval', awaitingScene: blockedBy || id,
+      ...(blockedBy ? { blockedScene: id, blockedBy } : {}), nextCommand: check });
+    log(`Kiểm tra ${blockedBy || id} trước khi tiếp tục.\n  ${check}`);
+    return { ...paused, paused: true };
+  }
+
+  // No catalog, TTS, Studio or model work before resolving a single, eligible scene.
+  const inputs = sceneInputs(paths, id);
+  const sceneFlags = extra => makeFlags({ scene: id, ...extra });
   client ??= new StudioClient({ base: studio });
-
-  // Gate 2: Stage 2 Casting & Asset Pre-Approval (Rule A2)
-  if (!existsSync(paths.castingLock)) {
-    if (!existsSync(paths.castingDraft)) {
-      await stage2.main({ flags: makeFlags({ ...(noImages ? { 'no-images': true } : {}) }), getAll: () => [] }, { client, log });
+  if (!existsSync(inputs.castingLock)) {
+    if (!existsSync(inputs.castingDraft) || (existsSync(join(paths.episodeDir, 'casting-lock.json')) && !stage2.draftAwaitsApproval(readJson(inputs.castingDraft, null)))) {
+      await stage2.main({ flags: sceneFlags(noImages ? { 'no-images': true } : {}), getAll: () => [] }, { client, log });
     }
-    const nextCommand = `node visual-editor/pipeline/stage2-casting.mjs --series=${series} --episode=${episode} --lock`;
-    saveState({ state: 'awaiting-asset-approval', nextCommand });
-    log(`⏸ Tạm dừng ở Cổng 2 (Duyệt Asset - Luật A2): kiểm 02-asset-approval-board.md, chọn asset rồi chạy ${nextCommand}.`);
-    return { ...state, paused: true, nextCommand };
   }
-
-  // Stage 3 + Stage 4 Prepare (TTS timing lock + Studio project + smart scaffolds)
-  const epCfgBefore = loadEpisodeConfig(paths);
-  if (!existsSync(paths.timingLock) || !epCfgBefore.projectId) {
-    await stage4.main({ flags: makeFlags({ prepare: true, ...(title ? { title } : {}), ...(speed ? { speed: String(speed) } : {}) }) }, { client, prepareAudio, log });
+  if (existsSync(inputs.castingLock) && readJson(inputs.castingLock, null)?.derivedFrom === 'episode-lock' && !state.scenes[id]?.castingDerived) {
+    state.scenes[id] = { ...state.scenes[id], castingDerived: true };
+    appendAgentEvent(paths, { type: 'casting-derived', scene: id, from: 'episode-lock' });
   }
-  const epCfg = loadEpisodeConfig(paths);
-  const projectId = options.projectId ?? epCfg.projectId;
+  if (!existsSync(inputs.castingLock)) {
+    const nextCommand = `node visual-editor/pipeline/stage2-casting.mjs --series=${series} --episode=${episode} --scene=${id} --lock`;
+    const paused = saveState({ state: 'awaiting-asset-approval', awaitingScene: id, nextCommand });
+    log(`Duyệt tài nguyên ${id} tại ${inputs.boardMd}\n  ${nextCommand}`);
+    return { ...paused, paused: true };
+  }
+  const resourceFile = join(paths.scenesDir, id + '.resources.json');
+  if (!existsSync(resourceFile) || pauseOnAssetGaps) {
+    const scouted = await sceneResources({ series, episode, sceneId: id, root, ...(pauseOnAssetGaps ? {} : { archive: null }) });
+    appendAgentEvent(paths, { type: 'scene-resources', scene: id, actions: scouted.actions, toExtract: scouted.toExtract.length, gaps: scouted.gaps.length });
+    if (pauseOnAssetGaps && (scouted.toExtract.length || scouted.gaps.length)) {
+      state.scenes[id] = { ...state.scenes[id], status: 'needs-human-attention', toExtract: scouted.toExtract, gaps: scouted.gaps };
+      log(`Kiểm tra tài nguyên scenes/${id}.resources.md trước khi tạo giọng đọc.`);
+      return { ...saveState({ state: 'awaiting-asset-approval', awaitingScene: id, nextCommand: check }), paused: true };
+    }
+  }
+  // Gate 2.5: the story names a thing the lock cannot show (not even by a stand-in) but the library/PSD archive has a
+  // candidate → the human approves an extraction or declines it before any voice, timing or model work.
+  // a scene already applied once was cast and directed before the gate existed: same rule as scene_next_step
+  if (resourceGate && archive && !existsSync(join(paths.scenesDir, id + '.applied-doc.json'))) {
+    const gate = sceneResourceGate({ paths, series, episode, sceneId: id, archive, studio });
+    if (gate?.items.length) appendAgentEvent(paths, { type: 'resource-gate', scene: id, open: gate.blocking.length, declined: gate.declined.length, items: gate.items.map(i => ({ id: i.id, decision: i.decision?.decision ?? null, candidates: i.candidates.slice(0, 3).map(c => c.id) })) });
+    if (gate?.open) {
+      const nextCommand = `node visual-editor/pipeline/resource-gate.mjs --series=${series} --episode=${episode} --scene=${id}`;
+      state.scenes[id] = { ...state.scenes[id], status: 'needs-human-attention', resourceGate: gate.blocking.map(i => ({ id: i.id, label: i.label, waiting: i.waiting, candidates: i.candidates.slice(0, 3).map(c => ({ id: c.id, name: c.name })) })) };
+      log(`⏸ Cổng duyệt tài nguyên ${id}: ${gate.blocking.length} mục lời kể nhắc mà casting-lock chưa có (${gate.blocking.map(i => i.id).join(', ')}).\n  Xem scenes/${id}.resource-gate.md, duyệt (--approve) hoặc không tách (--decline):\n  ${nextCommand}`);
+      return { ...saveState({ state: 'awaiting-resource-approval', awaitingScene: id, nextCommand }), paused: true };
+    }
+    if (state.scenes[id]?.resourceGate) { const { resourceGate: _done, ...rest } = state.scenes[id]; state.scenes[id] = rest; }
+  }
+  if (!timingReady(inputs, scene) || !loadEpisodeConfig(paths).projectId || !existsSync(join(paths.scenesDir, id + '.json'))) {
+    await stage4.main({ flags: sceneFlags({ prepare: true, ...(title ? { title } : {}), ...(speed ? { speed: String(speed) } : {}) }) }, { client, prepareAudio, log });
+  }
+  const projectId = options.projectId ?? loadEpisodeConfig(paths).projectId;
   if (!projectId) fail('Không tìm thấy projectId sau bước prepare');
-
   const activeProvider = provider ?? resolveProvider({ provider: providerName, apiKey, baseUrl, model, directorModel, repairModel, reviewerModel, structuredOutput, fallbackModels });
-
-  const allSceneIds = storyBeats.scenes.map(s => s.id);
-  const wantedIds = onlyScenes ? String(onlyScenes).split(',').map(s => s.trim()).filter(Boolean) : allSceneIds;
-  const targetIds = wantedIds.filter(id => {
-    const prevStatus = state.scenes[id]?.status;
-    if (retryFailed) return RETRYABLE_STATUSES.has(prevStatus);
-    if (force) return true;
-    return prevStatus !== 'ready-for-human-review' && prevStatus !== 'detached';
-  });
-
-  saveState({ state: 'directing', projectId, nextCommand: null });
-  appendAgentEvent(paths, { type: 'run-start', scenes: targetIds, provider: activeProvider.name ?? providerName, caps: { maxCostUsd: budget.maxCostUsd, maxTotalCalls: budget.maxTotalCalls } });
+  saveState({ state: 'directing', projectId, nextCommand: null, blockedScene: undefined, blockedBy: undefined, awaitingScene: undefined });
+  appendAgentEvent(paths, { type: 'run-start', scenes: [id], singleSceneMode: true, provider: activeProvider.name ?? providerName, caps: { maxCostUsd: budget.maxCostUsd, maxTotalCalls: budget.maxTotalCalls, ...(Number.isFinite(budget.maxSceneCalls) ? { maxSceneCalls: budget.maxSceneCalls } : {}) } });
   const captureQueue = createSerialQueue();
   let budgetPaused = null;
 
   /** Reserve → call → settle, with an llm_call metric and event. Releases the reservation if the provider throws. */
   const callLlm = async ({ role, sceneId, round, attempt, estimateInput, run }) => {
     const model = role === 'vision-reviewer' ? (activeProvider.reviewerModel ?? activeProvider.model) : role === 'director-repair' ? (activeProvider.repairModel ?? activeProvider.model) : activeProvider.model;
-    const ticket = budget.reserve({ model: model ?? 'default', inputTokens: estimateInput, outputTokens: role === 'vision-reviewer' ? 1500 : 4000 });
+    const ticket = budget.reserve({ model: model ?? 'default', scene: sceneId, inputTokens: estimateInput, outputTokens: role === 'vision-reviewer' ? 1500 : 4000 });
     let out;
     try { out = await withWatchdog(run(), stepTimeoutMs, `${role} ${sceneId}`); } catch (err) { budget.release(ticket); throw err; }
     const entry = budget.settle(ticket, { role, scene: sceneId, model: out.model ?? model ?? 'default', ...(out.usage ?? {}), durationMs: out.durationMs ?? 0, attempts: out.attempts ?? 1 });
@@ -226,7 +317,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
     return out;
   };
 
-  await runWithConcurrency(targetIds, concurrency, async sceneId => {
+  async function directScene(sceneId) {
     const dirFile = join(paths.scenesDir, `${sceneId}.json`);
     const sbFile = storyboardPath(paths, sceneId);
     const revFile = join(paths.scenesDir, `${sceneId}.review.json`);
@@ -237,12 +328,18 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
     const event = (type, extra = {}) => appendAgentEvent(paths, { type, scene: sceneId, round, ...extra });
     // step checkpoint: survives a crash/kill mid-scene; a retry with the same direction skips the paid director call
     const prevCheckpoint = state.scenes[sceneId]?.checkpoint ?? null;
-    const resumeApplied = Boolean(prevCheckpoint && ['applied', 'captured', 'reviewed'].includes(prevCheckpoint.step) && prevCheckpoint.directionSha === directionSha(readJson(dirFile, null)));
+    const initialDir = readJson(dirFile, null);
+    const appliedDoc = readJson(join(paths.scenesDir, `${sceneId}.applied-doc.json`), null);
+    const resumeApplied = Boolean(prevCheckpoint && ['applied', 'captured', 'reviewed'].includes(prevCheckpoint.step) && prevCheckpoint.directionSha === directionSha(initialDir));
+    let stableDirection = (resumeApplied || (initialDir && appliedDoc?.directionSha && appliedDoc.directionSha === directionSha(initialDir)))
+      ? structuredClone(initialDir)
+      : null;
+    const storyQuotes = Object.fromEntries(((storyBeats.scenes.find(s => s.id === sceneId)?.beats) ?? []).map(b => [b.id, b.quote]));
     const checkpoint = (step, extra = {}) => { state.scenes[sceneId] = { ...(state.scenes[sceneId] ?? {}), status: 'in-progress', checkpoint: { round, step, at: new Date().toISOString(), ...extra } }; saveState({}); };
-    if (budgetPaused) { state.scenes[sceneId] = { ...(state.scenes[sceneId] ?? {}), status: 'paused-budget', note: budgetPaused.message }; saveState({}); return; }
     event('scene-start');
     const gapTracker = createGapTracker(), assetGaps = [], keeper = createRoundKeeper();
     let prevReviewDefects = [], lastGuardFindings = [];
+    let sentToRepair = [], codeFixedLast = [], lastRecheck = null;  // defects the previous round tried to fix (re-checked on the same cut)
 
     try {
       for (round = 1; round <= budget.maxRepairRounds + 1; round++) {
@@ -253,38 +350,64 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
         let detached = null;
 
         for (let attempt = 1; attempt <= budget.maxGuardRetries + 1; attempt++) {
-          const briefRes = await stage4.main({ flags: makeFlags({ brief: sceneId, ...(round === 1 ? { 'ignore-review': true } : {}) }) }, { log });
+          const briefRes = await stage4.main({ flags: makeFlags({ brief: sceneId, recipes: true, ...(round === 1 ? { 'ignore-review': true } : {}) }) }, { log, archive });
+          if (round === 1 && attempt === 1 && briefRes.resourceProposals?.length) {
+            // story needs a thing the casting lock lacks but the library/PSD archive has: a proposal for the human, never an extraction
+            appendAgentEvent(paths, { type: 'resource-proposals', scene: sceneId, proposals: briefRes.resourceProposals.map(p => ({ beats: p.beats, need: p.need, near: p.near, candidates: p.candidates.slice(0, 3) })) });
+            state.scenes[sceneId] = { ...state.scenes[sceneId], resourceProposals: briefRes.resourceProposals.length };
+          }
           const currentDirection = readJson(dirFile, null);
           const storyboard = readJson(sbFile, null);
-          const reviewDefects = round === 1 ? [] : runDefects;
+          let reviewDefects = round === 1 ? [] : runDefects;
+          let preFixed = null;
+          if (round >= 2 && attempt === 1 && reviewDefects.length && currentDirection) {
+            // common defect classes are fixed in code first (free); only what is left goes to the repair model
+            const fx = fixReviewDefects(currentDirection, reviewDefects);
+            if (fx.fixed.length) {
+              preFixed = fx.direction; codeFixedLast = fx.fixed; reviewDefects = fx.remaining;
+              writeJson(dirFile, preFixed);
+              event('review-fix', { fixed: fx.fixed, left: fx.remaining.length });
+            }
+          }
+          const defectImages = reviewDefects.length ? await loadDefectImages(paths, reviewDefects) : [];
           const role = (attempt >= 2 || round >= 2) ? 'director-repair' : 'director';
           const promptChars = (briefRes.dynamicMarkdown ?? briefRes.markdown ?? '').length + (briefRes.systemGuide ?? '').length + JSON.stringify(currentDirection ?? '').length;
           const resumed = resumeApplied && round === 1 && attempt === 1;
           if (resumed) event('resume', { from: prevCheckpoint.step, round: prevCheckpoint.round });
-          const dirOut = resumed ? { direction: currentDirection } : await callLlm({
+          // every defect of this round was fixed in code: no repair call
+          const codeOnly = Boolean(preFixed) && !reviewDefects.length && !guardErrors.length;
+          const dirOut = resumed ? { direction: currentDirection } : codeOnly ? { direction: preFixed } : await callLlm({
             role, sceneId, round, attempt, estimateInput: Math.ceil(promptChars / 3),
             run: () => activeProvider.directScene({
               sceneId,
               briefMarkdown: briefRes.dynamicMarkdown ?? briefRes.markdown,
               systemGuide: briefRes.systemGuide,
               outputSchema: briefRes.outputSchema,
-              currentDirection,
+              currentDirection: preFixed ?? currentDirection,
               storyboard,
               guardErrors,
               reviewDefects,
-              palettes: castPalettes(currentDirection, readJson(paths.castingLock, null)),
+              ...(defectImages.length ? { defectImages } : {}),
+              palettes: castPalettes(currentDirection, readJson(inputs.castingLock, null)),
+              storyQuotes,
               round,
               attempt,
             }),
           });
-          const noop = attempt >= 2 && JSON.stringify(dirOut.direction) === JSON.stringify(currentDirection);
+          const noop = attempt >= 2 && JSON.stringify(dirOut.direction) === JSON.stringify(preFixed ?? currentDirection);
           let direction = dirOut.direction;
           writeJson(dirFile, direction);
 
+          // the draft review (on by default) has Studio compile the draft and measures every camera key: a defect it finds
+          // goes back to the director here, before apply, capture or a vision-reviewer call is spent on it
           const runGuard = async () => {
-            const res = await stage4.main({ flags: makeFlags({ scene: sceneId }) }, { log });
+            const res = await stage4.main({ flags: makeFlags({ scene: sceneId, ...(options.draftReview !== false ? { 'draft-review': 'if-available' } : {}) }) }, { client, log });
+            const dr = res?.[0]?.draftReview;
+            if (dr) event('draft-review', { attempt, score: dr.score, errors: dr.errors.length, warnings: dr.warnings.length, rules: [...new Set(dr.findings.map(f => f.rule))] });
+            const transition = res?.[0]?.transition;
+            if (transition) state.continuity = { scene: sceneId, errors: transition.errors.length, warnings: transition.warnings.length, transitions: [transition] };
             process.exitCode = 0; // internal retry loop handles guard errors explicitly
-            return { errors: res?.[0]?.errors ?? [], warnings: res?.[0]?.warnings?.length ?? 0, findings: res?.[0]?.warnings ?? [] };
+            return { errors: res?.[0]?.errors ?? [], warnings: res?.[0]?.warnings?.length ?? 0, findings: res?.[0]?.warnings ?? [], planInvalid: Boolean(res?.[0]?.planInvalid) };
           };
           let guard = await runGuard();
           // mechanical fixes first (free): pin jumping actors with at:"keep", then re-check
@@ -314,6 +437,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
               event('guard', { attempt, errors: 0, warnings: guard.warnings });
               event('apply', { documentRevision: applyRes?.[0]?.documentRevision ?? null });
               checkpoint('applied', { documentRevision: applyRes?.[0]?.documentRevision ?? null, directionSha: directionSha(direction) });
+              stableDirection = structuredClone(direction);
               guardPassed = true;
               lastGuardFindings = [...guard.errors, ...(guard.findings ?? [])];
               break;
@@ -334,7 +458,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
           }
           // Keep the best attempt: a repair that adds errors is rolled back, so the next attempt (and the
           // blocked-guard report) always start from the fewest errors seen so far, never from a regression.
-          const step = keepBestAttempt(best, { attempt, errors: errs, direction });
+          const step = keepBestAttempt(best, { attempt, errors: errs, direction, planInvalid: guard.planInvalid || errs !== guard.errors });
           event('guard', { attempt, errors: errs.length, warnings: guard.warnings, ...(noop ? { noop: true } : {}), ...(step.regressed ? { revertedTo: step.best.attempt, keptErrors: step.best.errors.length } : {}) });
           if (step.regressed) writeJson(dirFile, step.best.direction);
           best = step.best;
@@ -349,7 +473,8 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
           break;
         }
         if (!guardPassed) {
-          finalSceneState = { status: 'blocked-guard', rounds: round, errors: guardErrors, defects: [] };
+          if (stableDirection) writeJson(dirFile, stableDirection);
+          finalSceneState = { status: 'blocked-guard', rounds: round, errors: guardErrors, defects: [], ...(stableDirection ? { keptAppliedRevision: true } : {}) };
           break;
         }
 
@@ -364,7 +489,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
 
         const revOut = await callLlm({
           role: 'vision-reviewer', sceneId, round, attempt: 1, estimateInput: 1200 + boardImages.length * 300,
-          run: () => activeProvider.reviewScene({ sceneId, packet, boardImages, round, validationErrors: reviewValidationErrors }),
+          run: () => activeProvider.reviewScene({ sceneId, packet, boardImages, round, validationErrors: reviewValidationErrors, ...(sentToRepair.length ? { recheck: sentToRepair.map(d => ({ cutId: d.cutId, ruleId: d.ruleId, observed: d.observed })) } : {}) }),
         });
         writeJson(revFile, revOut.review);
 
@@ -373,10 +498,18 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
         const valid = valRes?.[0]?.ok;
         reviewValidationErrors = valid ? [] : (valRes?.[0]?.errors ?? []);
         const pixelDefects = (packet.pixelFindings ?? []).filter(f => f.severity !== 'minor').map(f => ({ cutId: f.cutId, ruleId: f.ruleId, severity: f.severity, observed: `[pixel:${f.check}] ${f.observed}`, fixHint: 'Kiểm lại layer/ánh sáng/khung của cut này' }));
-        const allDefects = valid ? [...(revOut.review.defects ?? []), ...pixelDefects] : runDefects;
+        // each defect is anchored to its cut of the direction and to the frame the reviewer saw
+        const allDefects = valid ? anchorDefects([...(revOut.review.defects ?? []), ...pixelDefects], { direction: readJson(dirFile, null), cutImages: packet.boards?.cutImages }) : runDefects;
+        if (valid && sentToRepair.length) {
+          // re-check on the same cut: what the last repair (code or model) fixed, what is still there, what is new
+          const rc = recheckDefects(sentToRepair, allDefects);
+          lastRecheck = { round, fixed: rc.fixed.map(d => `${d.cutId} ${d.ruleId}`), persisted: rc.persisted.map(d => `${d.cutId} ${d.ruleId}`), added: rc.added.map(d => `${d.cutId} ${d.ruleId}`), codeFixed: codeFixedLast.map(f => `${f.cutId} ${f.ruleId}: ${f.how}`) };
+          event('recheck', lastRecheck);
+        }
         // route: only what the director can change goes back into a repair round
         const routed = valid ? routeDefects(allDefects, { planFindings: lastGuardFindings, previous: prevReviewDefects, trust: trustPolicy }) : { director: allDefects, story: [], asset: [], human: [] };
         runDefects = routed.director;
+        sentToRepair = routed.director; codeFixedLast = [];
         prevReviewDefects = allDefects;
         const handOff = [...routed.story, ...routed.asset, ...routed.human];
         for (const d of routed.asset) { const req = openGapRequest(paths, { scene: sceneId, field: 'pose', ref: d.fixHint || d.observed || d.cutId, asset: 'theo reviewer', note: `Reviewer ${d.cutId} [${d.ruleId}] lặp lại sau lượt sửa.` }); if (!assetGaps.includes(req.id)) assetGaps.push(req.id); }
@@ -420,9 +553,11 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
         }
       }
     } catch (err) {
-      // one scene failing (provider outage, bad JSON, budget) never takes down the other workers
+      // Never leave an un-guarded repair draft overwriting a previously applied direction on disk (keeps checkpoint.directionSha aligned).
+      if (stableDirection) writeJson(dirFile, stableDirection);
+      // Save a recoverable status for this scene after a provider or budget failure.
       if (err?.code === 'BUDGET_EXCEEDED') {
-        budgetPaused ??= err;
+        budgetPaused = err;
         finalSceneState = { status: 'paused-budget', rounds: round, note: err.message, reason: err.details?.reason ?? null, defects: [] };
       } else {
         finalSceneState = { status: 'failed', rounds: round, error: { code: err?.code ?? 'ERROR', message: String(err?.message ?? err).slice(0, 500) }, defects: [] };
@@ -430,42 +565,31 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
     }
 
     const keepCheckpoint = ['failed', 'paused-budget'].includes(finalSceneState.status) ? state.scenes[sceneId]?.checkpoint : null;
+    if (lastRecheck) finalSceneState = { ...finalSceneState, recheck: lastRecheck };
     state.scenes[sceneId] = { ...finalSceneState, ...(assetGaps.length ? { assetRequests: assetGaps } : {}), ...(keepCheckpoint ? { checkpoint: keepCheckpoint } : {}) };
     event('scene-end', { status: finalSceneState.status, ...(finalSceneState.error ? { error: finalSceneState.error } : {}) });
     saveState({});
-  });
-
-  // Episode continuity (W1–W5) once all workers are done: parallel scenes may have been guarded against an older
-  // neighbour. A scene that breaks continuity goes back to needs-human-attention (picked up by --retry-failed).
-  try {
-    const continuity = stage4.episodeContinuity(paths, { storyBeats, castingLock: readJson(paths.castingLock, {}), series, episode });
-    const flagged = continuity.transitions.filter(t => t.errors.length || t.warnings.length);
-    for (const t of flagged) {
-      const sc = state.scenes[t.toScene];
-      if (!sc || !t.errors.length) continue;
-      state.scenes[t.toScene] = { ...sc, ...(sc.status === 'ready-for-human-review' ? { status: 'needs-human-attention' } : {}), continuityErrors: t.errors };
-    }
-    state.continuity = { errors: continuity.totalErrors, warnings: continuity.totalWarnings, transitions: flagged.map(t => ({ from: t.fromScene, to: t.toScene, errors: t.errors, warnings: t.warnings })) };
-    appendAgentEvent(paths, { type: 'continuity', errors: continuity.totalErrors, warnings: continuity.totalWarnings });
-    if (continuity.totalErrors || continuity.totalWarnings) log(`World State: ${continuity.totalErrors} lỗi · ${continuity.totalWarnings} cảnh báo liên cảnh`);
-  } catch (err) {
-    state.continuity = { error: String(err?.message ?? err).slice(0, 300) };
   }
-  saveState({});
+  await directScene(id);
 
   if (budgetPaused) {
-    const reason = budgetPaused.details?.reason === 'maxTotalCalls' ? `--max-calls=${budget.maxTotalCalls * 2}` : `--max-cost=${Math.max(1, Math.ceil(budget.maxCostUsd * 2))}`;
-    const nextCommand = `node visual-editor/agent-runtime/orchestrator.mjs --series=${series} --episode=${episode} --retry-failed ${reason}`;
+    const reason = budgetPaused.details?.reason === 'maxSceneCalls'
+      ? `--max-scene-calls=${(budget.maxSceneCalls || 12) * 2}`
+      : budgetPaused.details?.reason === 'maxTotalCalls'
+        ? `--max-calls=${budget.maxTotalCalls * 2}`
+        : `--max-cost=${Math.max(1, Math.ceil(budget.maxCostUsd * 2))}`;
+    const nextCommand = `node visual-editor/agent-runtime/orchestrator.mjs --series=${series} --episode=${episode} --scene=${id} --retry-failed ${reason}`;
     const paused = saveState({ state: 'paused-budget', projectId, nextCommand });
     appendAgentEvent(paths, { type: 'run-paused', reason: budgetPaused.details?.reason ?? null, costUsd: budget.estimatedCostUsd });
     log(`⏸ Dừng vì ngân sách: ${budgetPaused.message}\n  Tiếp tục khi đồng ý nâng trần: ${nextCommand}`);
     return { ...paused, paused: true, nextCommand };
   }
 
-  // Gate 3: Stop cleanly for Final Human Review (Rule A1 — never auto-export MP4)
-  const finalState = saveState({ state: 'awaiting-final-review', projectId, nextCommand: null });
-  appendAgentEvent(paths, { type: 'run-end', state: 'awaiting-final-review', costUsd: budget.estimatedCostUsd, calls: budget.totalCalls });
-  log(`✓ Agent Runtime hoàn tất vòng dựng/QA cho ${series}/${episode} (${targetIds.length} cảnh xử lý) → state=awaiting-final-review (Rule A1: chờ người dùng mở Studio 3022 duyệt & export).`);
+  // Stop after this scene for human review (Rule A1 — never auto-export MP4)
+  if (state.continuity?.scene === id) appendAgentEvent(paths, { type: 'continuity', ...state.continuity });
+  const finalState = saveState({ state: 'awaiting-scene-approval', awaitingScene: id, nextCommand: check });
+  appendAgentEvent(paths, { type: 'run-end', scene: id, state: finalState.state, costUsd: budget.estimatedCostUsd, calls: budget.totalCalls });
+  log(`Kết quả ${id}: ${state.scenes[id]?.status}. Xem bước tiếp theo bằng ${check}`);
   return { ...finalState, paused: true };
 }
 
@@ -506,7 +630,7 @@ export async function main({ flags }, deps = {}) {
     const { sceneNextStep } = await import('./ide-workflow.mjs');
     const ids = flags.scene ? [String(flags.scene)] : (readJson(paths.storyBeats, { scenes: [] }).scenes ?? []).map(s => s.id);
     const rows = [];
-    for (const id of ids) { const r = await sceneNextStep({ series: flags.series, episode: flags.episode, sceneId: id, root: flags.root ? resolve(flags.root) : undefined }); rows.push(r); log(`${id.padEnd(5)} → ${r.next.padEnd(20)} ${r.why}`); }
+    for (const id of ids) { const r = await sceneNextStep({ series: flags.series, episode: flags.episode, sceneId: id, root: flags.root ? resolve(flags.root) : undefined }); rows.push(r); log(`${id.padEnd(5)} → ${r.next.padEnd(20)} ${r.why}${r.command ? `\n  ${r.command}` : ""}`); }
     process.exitCode = 0;
     return rows;
   }
@@ -528,12 +652,18 @@ export async function main({ flags }, deps = {}) {
     projectId: flags.project,
     noImages: Boolean(flags['no-images']),
     force: Boolean(flags.force),
-    concurrency: flags.concurrency ? Number(flags.concurrency) : 3,
+    concurrency: flags.concurrency ? Number(flags.concurrency) : 1,
+    batch: Boolean(flags.batch || flags['all-scenes']),
+    allowUnapprovedPrevious: Boolean(flags['allow-unapproved-prev']),
+    pauseOnAssetGaps: Boolean(flags['pause-on-gaps']),
+    resourceGate: !flags['no-resource-gate'],
+    archive: flags['no-archive'] ? null : await openPsdArchive(),
     // caps left undefined fall back to the saved run, then to defaults (CLI always wins when given)
     maxRepairRounds: num('max-rounds'),
     maxGuardRetries: num('max-guard-retries'),
     maxCostUsd: num('max-cost'),
     maxTotalCalls: num('max-calls'),
+    maxSceneCalls: num('max-scene-calls') ?? 12,
     providerName: flags.provider ?? 'mock',
     model: flags.model,
     directorModel: flags['director-model'],

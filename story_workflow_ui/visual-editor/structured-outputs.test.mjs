@@ -12,7 +12,8 @@ const castingLock = {
   locations: { street: { asset: 'a/street' } },
   props: { amulet: { asset: 'a/amulet' } },
 };
-const schema = directorOutputSchema({ sceneId: 'S01', storyBeats, castingLock });
+// good() is the older actors[] scene form: these tests check that form's schema (the stage DSL's is in dsl-spec.test)
+const schema = directorOutputSchema({ sceneId: 'S01', storyBeats, castingLock, form: 'legacy' });
 const good = () => ({
   version: 1, scene: 'S01', location: 'street', cast: ['minh', 'phong'], persistStage: true, flatCamera: true, lockedStage: true,
   bgm: [{ preset: terms('bgm')[0] }, { at: 'b2.1', preset: 'off' }],

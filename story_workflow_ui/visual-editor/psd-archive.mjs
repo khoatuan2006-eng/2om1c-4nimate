@@ -27,8 +27,22 @@ const LAYER_SCRIPT=resolve(import.meta.dirname,'scripts/psd-layer-index.py');
 const POSE_GROUP=/^(动作|姿势|姿态|poses?)$/i;
 const FACE_GROUP=/表情|脸|面部|face/i;
 const EFFECT_NAME=/特效|烟雾|火焰|雷电|闪电|爆炸|爆发|冲击|斩击|劈山|光效|血溅|刀气|剑气|气场|光圈|水花|波纹|能量|法阵/;
+/** Bumped when the classifier or the layer reader changes: rows indexed by an older version are read again. */
+export const STRUCT_VERSION=3; // 3: file-name translations in the search body
+const FULL_FRAME=0.97;
+// The Flash exports' stage: a pixel layer 背景 filling the canvas with one flat colour (white), under the real content.
+const isStage=e=>e.kind==='pixel'&&e.cov>=FULL_FRAME&&(e.flat===true||(e.flat==null&&/^背景$/.test(String(e.name).trim())));
 
-/** Poses, faces and a structural type from the layer tree; the filename guess is only a fallback. */
+/**
+ * Structural type from the layer tree; the filename guess is the fallback.
+ *   pose/face groups → characters · effect word in the name → effects
+ *   no layers at all (flattened) on a landscape canvas → backgrounds
+ *   a content layer filling the frame: opaque (or a group) → backgrounds (a scene); drawn on transparency → effects
+ *     (水之呼吸), unless the name says it is a scene (a foreground ground piece keeps backgrounds)
+ *   several items on the stage (背景 + 元件 1…N) → a sheet of props (or effects when the name says so)
+ *   one item smaller than the frame → the filename guess (a jet, a bloody hand, a crow)
+ * Real data: Flash exports put every sheet on a white 背景, so "1920×1080 with few layers" is not a scene.
+ */
 export function classifyPsdStructure(desc,{name='',guessedType='characters'}={}){
   const groups=desc?.groups??{};
   const poses=[],faces=[];
@@ -37,12 +51,18 @@ export function classifyPsdStructure(desc,{name='',guessedType='characters'}={})
     else if(FACE_GROUP.test(g))faces.push(...children);
   }
   const uniq=a=>[...new Set(a.map(x=>String(x).trim()).filter(x=>x&&!/^(图层|元件|layer)\s*\d+/i.test(x)))];
-  const w=desc?.w??0,h=desc?.h??0,ratio=h?w/h:0,layers=desc?.layers??0;
-  let structType;
+  const w=desc?.w??0,h=desc?.h??0,layers=desc?.layers??0,layout=Array.isArray(desc?.layout)?desc.layout:null;
+  let structType=guessedType;
   if(poses.length||faces.length)structType='characters';
   else if(EFFECT_NAME.test(name))structType='effects';
-  else if(w>=1600&&ratio>1.6&&ratio<1.9&&layers<=8)structType='backgrounds';
-  else structType=guessedType;
+  else if(layout){
+    const content=layout.filter(e=>!isStage(e)&&e.cov>0);
+    const full=content.filter(e=>e.cov>=FULL_FRAME);
+    if(!layout.length&&layers===0)structType=w>h?'backgrounds':guessedType;
+    else if(full.some(e=>e.kind==='group'||(e.opq??1)>=0.95))structType='backgrounds';
+    else if(full.length)structType=guessedType==='backgrounds'?'backgrounds':'effects';
+    else if(content.length>=2)structType=guessedType==='effects'?'effects':'props';
+  }
   return {structType,poses:uniq(poses),faces:uniq(faces)};
 }
 
@@ -63,6 +83,8 @@ const KEYWORD_MAP=[
   [/房间|卧室|街道|城镇|港口|码头|甲板|船|森林|山|天空|大厅|教室|办公室|医院|酒店|酒馆|背景|场景/,'bối cảnh nền phòng phố cảng tàu rừng núi trời quán rượu background room street port ship'],
   [/书|卷轴|箱|桌|椅|床|车|手机|电脑|钱|宝箱|酒瓶|灯|门|窗/,'đạo cụ sách cuộn giấy thùng bàn ghế xe tiền rương chai đèn prop book scroll box table car'],
   [/龙|虎|狼|狗|猫|鸟|蛇|蛙|兽|怪|尾|妖|魔/,'quái thú rồng hổ sói chó mèo thú monster dragon beast animal'],
+  [/(?<!涂)鸦/,'quạ chim crow raven bird'],
+  [/之呼吸|水球|水龙卷|水波|海浪|巨浪|水柱|水花|漩涡特效/,'nước thủy water'],
   [/男|女|老|孩|学生|医生|警察|保镖|上班族|路人|修仙|皇帝|将军|士兵|忍者|鸣人|佐助/,'nhân vật người nam nữ lão trẻ học sinh lính ninja character person'],
 ];
 
@@ -72,13 +94,26 @@ export function cleanPsdName(filename){
 
 export function guessPsdType(cleanName){
   if(/特效|烟雾|火焰|雷电|闪电|爆炸|冲击|斩击|劈山|光效|血溅/.test(cleanName))return 'effects';
-  if(/背景|场景|房间|卧室|街道|城镇|港口|码头|甲板|大厅|教室|办公室|医院|酒馆|森林|海岸|夜景|室内|室外/.test(cleanName))return 'backgrounds';
+  // techniques named by their look: water breathing, water ball/shield, water/fire tornado, X 攻击 (冰柱攻击, 水波攻击)
+  if(/之呼吸|水球|[水火]龙卷|攻击|防护罩|保护罩|能量聚集|螺旋丸|水波纹/.test(cleanName))return 'effects';
+  if(/背景|场景|房间|卧室|街道|城镇|港口|码头|甲板|大厅|教室|办公室|医院|酒馆|森林|海岸|夜景|室内|室外|内景|外景/.test(cleanName))return 'backgrounds';
   if(/车|书|卷轴|箱|桌|椅|床|手机|电脑|武器|剑|刀|枪|炮|盾|酒瓶|尺|笔|具|灯|门|窗|宝|鞋|甲|裤|幡|面具|钟|锁/.test(cleanName))return 'props';
   return 'characters';
 }
 
+/** The author's name translated (asset-name-translations.txt): the whole name and each item of a sheet, a trailing copy
+ *  number dropped (水之呼吸2 → 水之呼吸), so "nước" finds 水之呼吸 and "phi tiêu" the sheet that lists 飞镖. */
+function nameTerms(cleanName){
+  const tr=loadTranslations(),out=[];
+  for(const it of new Set([cleanName,...cleanName.split(/[，,、]/)].map(x=>x.trim()).filter(Boolean))){
+    const t=tr.get(it)??tr.get(it.replace(/\s*[(（]?\d+[)）]?$/,''));
+    if(t)out.push(...t.vi,...t.en);
+  }
+  return out;
+}
+
 function buildSearchBody(cleanName,relPath,guessedType,struct=null){
-  const extras=[];
+  const extras=[...nameTerms(cleanName)];
   for(const [re,tags] of KEYWORD_MAP){if(re.test(cleanName))extras.push(tags);}
   if(struct){
     if(struct.struct_type&&struct.struct_type!==guessedType)extras.push(struct.struct_type);
@@ -119,6 +154,10 @@ export class PsdArchiveIndex{
         indexed_at TEXT NOT NULL
       );
     `);
+    // v2: top-level layer coverage/opacity (layout_json) and the classifier version that produced struct_type
+    const cols=new Set(this.db.prepare('PRAGMA table_info(psd_struct)').all().map(c=>c.name));
+    if(!cols.has('layout_json'))this.db.exec('ALTER TABLE psd_struct ADD COLUMN layout_json TEXT');
+    if(!cols.has('version'))this.db.exec('ALTER TABLE psd_struct ADD COLUMN version INTEGER');
   }
   close(){this.db.close();}
 
@@ -243,27 +282,30 @@ export function psdLayersOf(archive,id){
 }
 
 /**
- * Read the layer tree (names only) of every PSD whose structure is missing or older than the file, in a few Python
- * workers, and fold poses/faces into the search index. Incremental: an unchanged file is never opened twice.
+ * Read the layer tree of every PSD whose structure is missing, older than the file or classified by an older
+ * STRUCT_VERSION, in a few Python workers, and fold poses/faces into the search index. Names and bboxes only, plus the
+ * pixels of full-frame top layers (see psd-layer-index.py). Incremental: an unchanged file is not opened twice.
  */
 export async function indexPsdLayers(archive,{concurrency=4,limit=Infinity,python='python',onProgress=()=>{}}={}){
   archive.ensureScanned();
+  // missing, older than the file, or classified by an older STRUCT_VERSION (only names were read then)
+  const stale=`st.id IS NULL OR COALESCE(st.version,1)<${STRUCT_VERSION}`;
   const pending=archive.db.prepare(`SELECT f.* FROM psd_files f LEFT JOIN psd_struct st ON st.id=f.id AND st.mtime_ms=f.mtime_ms
-    WHERE st.id IS NULL ORDER BY f.size_bytes`).all();
+    WHERE ${stale} ORDER BY f.size_bytes`).all();
   const todo=Number.isFinite(limit)?pending.slice(0,limit):pending;
-  const upsert=archive.db.prepare(`INSERT OR REPLACE INTO psd_struct(id,mtime_ms,width,height,layers,struct_type,top_json,poses_json,faces_json,error,indexed_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
+  const upsert=archive.db.prepare(`INSERT OR REPLACE INTO psd_struct(id,mtime_ms,width,height,layers,struct_type,top_json,poses_json,faces_json,error,indexed_at,layout_json,version)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,${STRUCT_VERSION})`);
   const delFts=archive.db.prepare('DELETE FROM psd_search WHERE id=?'),insFts=archive.db.prepare('INSERT INTO psd_search(id,body) VALUES(?,?)');
   const byId=new Map(todo.map(r=>[r.id,r]));
   let done=0,failed=0;
   const store=out=>{
     const f=byId.get(out.id);if(!f)return;
     const now=new Date().toISOString();
-    if(out.error){failed++;upsert.run(f.id,f.mtime_ms,null,null,null,null,null,null,null,out.error,now);}
+    if(out.error){failed++;upsert.run(f.id,f.mtime_ms,null,null,null,null,null,null,null,out.error,now,null);}
     else{
       const c=classifyPsdStructure(out,{name:f.name,guessedType:f.guessed_type});
       const posesJson=JSON.stringify(c.poses),facesJson=JSON.stringify(c.faces);
-      upsert.run(f.id,f.mtime_ms,out.w,out.h,out.layers,c.structType,JSON.stringify(out.top??[]),posesJson,facesJson,null,now);
+      upsert.run(f.id,f.mtime_ms,out.w,out.h,out.layers,c.structType,JSON.stringify(out.top??[]),posesJson,facesJson,null,now,out.layout?JSON.stringify(out.layout):null);
       delFts.run(f.id);
       insFts.run(f.id,buildSearchBody(f.name,f.rel_path,f.guessed_type,{struct_type:c.structType,poses_json:posesJson,faces_json:facesJson}));
     }
@@ -282,7 +324,7 @@ export async function indexPsdLayers(archive,{concurrency=4,limit=Infinity,pytho
     for(const r of chunk)child.stdin.write(JSON.stringify({id:r.id,path:r.full_path})+'\n');
     child.stdin.end();
   })));
-  const remaining=archive.db.prepare('SELECT COUNT(*) AS n FROM psd_files f LEFT JOIN psd_struct st ON st.id=f.id AND st.mtime_ms=f.mtime_ms WHERE st.id IS NULL').get().n;
+  const remaining=archive.db.prepare(`SELECT COUNT(*) AS n FROM psd_files f LEFT JOIN psd_struct st ON st.id=f.id AND st.mtime_ms=f.mtime_ms WHERE ${stale}`).get().n;
   archive.db.prepare('INSERT OR REPLACE INTO archive_meta(key,value) VALUES(?,?)').run('last_layer_index',JSON.stringify({at:new Date().toISOString(),indexed:done,failed,remaining}));
   return {indexed:done,failed,remaining};
 }

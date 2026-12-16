@@ -18,7 +18,13 @@ test('compactSchema: level 3 keeps only core keys, open objects, no bounds; the 
   assert.equal(JSON.stringify(full), before, 'pure');
   const beat = l3.properties.beats.items;
   assert.ok(keysOf(beat).every(k => CORE_KEYS.includes(k) || beat.required?.includes(k)));
-  assert.ok(keysOf(beat).includes('actors') && keysOf(beat).includes('cuts'));
+  // the DSL schema (default): a beat is cuts OR a recipe, and level 3 keeps both ways; actors[] is not in it
+  assert.ok(keysOf(beat).includes('cuts') && keysOf(beat).includes('recipe'));
+  assert.equal(keysOf(beat).includes('actors'), false);
+  assert.ok(keysOf(beat.properties.cuts.items).includes('act'));
+  // the older actors[] form keeps its own core keys at level 3
+  const legacyBeat = compactSchema(directorOutputSchema({ sceneId: 'S01', storyBeats, castingLock, form: 'legacy' }), 3).properties.beats.items;
+  assert.ok(keysOf(legacyBeat).includes('actors') && keysOf(legacyBeat).includes('cuts'));
   assert.equal(keysOf(beat).includes('lightning'), false, 'rare effect fields dropped from the provider copy');
   const text = JSON.stringify(l3);
   assert.equal(/additionalProperties|minItems|maxItems|minLength|anyOf/.test(text), false);
@@ -139,4 +145,24 @@ test('overload backoff: every model 503 → wait, then the whole chain succeeds;
   const q = createGeminiProvider({ apiKeys: ['k'], fallbackModels: [], retry: { sleep: async () => {} }, sleep: async ms => { quotaWaits.push(ms); }, fetchImpl: async () => new Response(JSON.stringify({ error: { message: 'quota' } }), { status: 429 }) });
   await assert.rejects(q.directScene({ briefMarkdown: 'b' }), e => e.code === 'PROVIDER_QUOTA');
   assert.deepEqual(quotaWaits, []);
+});
+
+test('a valid plan beats an invalid one even with more errors (invalid plans hide the rule checks)', () => {
+  const invalid = { attempt: 1, errors: [1, 2], direction: 'd1', planInvalid: true };
+  const valid = keepBestAttempt(invalid, { attempt: 2, errors: [1, 2, 3], direction: 'd2', planInvalid: false });
+  assert.deepEqual([valid.regressed, valid.best.attempt], [false, 2]);
+  const back = keepBestAttempt(valid.best, { attempt: 3, errors: [1], direction: 'd3', planInvalid: true });
+  assert.deepEqual([back.regressed, back.best.attempt], [true, 2]);
+});
+
+test('auto-fix pins a jumping actor through the following cuts that repeat the new spot, until it really moves', async () => {
+  const { autoFixDirection } = await import('./agent-runtime/auto-fix.mjs');
+  const a = (at, extra = {}) => ({ actors: [{ who: 'lan', at, ...extra }] });
+  const dir = { beats: [{ ref: 'b1', cuts: [a('left')] }, { ref: 'b2', cuts: [a('center'), a('center'), a('center', { motion: 'dash-right' })] }, { ref: 'b3', ...a('center') }] };
+  const { direction, fixed } = autoFixDirection(dir, ['beat b2[0]: lan nhảy vị trí đột ngột (x=560 → x=960)']);
+  assert.deepEqual(direction.beats[1].cuts.map(c => c.actors[0].at), ['keep', 'keep', 'center']);
+  assert.equal(direction.beats[2].actors[0].at, 'center', 'stops at the real move');
+  assert.equal(fixed.length, 2);
+  assert.ok(!JSON.stringify(direction).includes('__ref'));
+  assert.equal(dir.beats[1].cuts[0].actors[0].at, 'center', 'input untouched');
 });

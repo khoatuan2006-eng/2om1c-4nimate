@@ -1,6 +1,7 @@
 // Golden Eval & Real-Episode Harness Runner for Studio 3022 Agent Pipeline.
 //   node visual-editor/evals/run-eval.mjs [--out=eval-latest.json] [--compare=eval-prev.json]
 //   node visual-editor/evals/run-eval.mjs --series=naruto-hac-hoa --episode=ep07 [--out=...] [--compare=...]
+import { sceneInputs } from '../pipeline/scene-scope.mjs';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -134,8 +135,6 @@ export async function runGoldenEval() {
 export function runEpisodeEval({ series, episode, root }) {
   const paths = episodePaths({ series, episode, root });
   const storyBeats = readJson(paths.storyBeats);
-  const castingLock = readJson(paths.castingLock);
-  const timingLock = readJson(paths.timingLock);
   const seriesBible = loadSeriesBible(paths);
   const sceneFiles = listSceneFiles(paths);
   const scenes = [];
@@ -144,7 +143,10 @@ export function runEpisodeEval({ series, episode, root }) {
   for (const file of sceneFiles) {
     const direction = readJson(join(paths.scenesDir, file));
     const sceneStory = storyBeats.scenes.find(s => s.id === direction.scene);
-    const composed = composePlan({ direction, storyBeats, castingLock, timingLock, paths, config: {} });
+    const inputs = sceneInputs(paths, direction.scene);
+    const castingLock = readJson(inputs.castingLock);
+    const timingLock = readJson(inputs.timingLock);
+    const composed = composePlan({ direction, storyBeats, castingLock, timingLock, paths: inputs, config: {} });
     const guard = composed.plan ? guardScene({ plan: composed.plan, timingLock, castingLock, seriesBible }) : { errors: [], warnings: [], stats: {} };
     const sbFile = storyboardPath(paths, direction.scene);
     const hasStoryboard = existsSync(sbFile);

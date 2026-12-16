@@ -3,6 +3,7 @@ import test from 'node:test';
 import { buildScene } from './scene-plan.mjs';
 import { fakeSelections } from './compiler-snapshot.mjs';
 import { CAMERA_DRIFT_SAME_SHOT_PX, CAMERA_JUMP_PX } from './scene-compiler/camera.mjs';
+import { FACE_CUT_MIN, faceCutShare, faceOnScreen } from './pipeline/draft-review.mjs';
 
 const asset = (id, type, group, canvas, items) => ({
   id, name: id, type, canvas,
@@ -92,6 +93,7 @@ test('Stage continuity snapshot: camera limits changes of shot size and same-siz
     beat('b1', { shot: 'wide', actors: [actor('left', 320), actor('right', 1600)] }),
     beat('b2', { shot: 'medium', focus: 'left' }),
     beat('b3', { shot: 'medium', focus: 'right' }),
+    beat('b4', { shot: 'medium', focus: 'right', camera: 'drift' }),
   ]);
   const displacement = (prev, next) => {
     const zoom = Math.abs(next.scale - prev.scale);
@@ -106,11 +108,17 @@ test('Stage continuity snapshot: camera limits changes of shot size and same-siz
     xKeys: cameraKeys.x.map(key => [key.frame, Math.round(key.value)]),
     marks: stageIR.cuts.map(cut => cut.actors.map(a => a.x)),
   }, {
-    jumps: [248, 118],
-    settleFrames: [[], [60], [108]],
-    xKeys: [[0, 0], [47, 0], [48, -124], [60, -403], [95, -403], [96, -285], [108, 403], [143, 403]],
-    marks: [[320, 1600], [320, 1600], [320, 1600]],
+    jumps: [248, 444, 54],
+    settleFrames: [[], [60], [108], []],
+    xKeys: [[0, 0], [47, 0], [48, -124], [60, -403], [95, -403], [96, 41], [108, 403], [143, 403], [144, 430], [191, 471]],
+    marks: [[320, 1600], [320, 1600], [320, 1600], [320, 1600]],
   });
+  // a change of size stays inside the jump bound
   assert.ok(displacement(cameras[0].b, cameras[1].a) <= CAMERA_JUMP_PX);
-  assert.ok(displacement(cameras[1].b, cameras[2].a) <= CAMERA_DRIFT_SAME_SHOT_PX);
+  // a same-size cut on the same subject stays inside the drift bound
+  assert.ok(displacement(cameras[2].b, cameras[3].a) <= CAMERA_DRIFT_SAME_SHOT_PX);
+  // a same-size cut to "right" can't stay inside the drift bound and show him: the bound gives way, so "right" is in
+  // frame from the first frame, at most a sliver past the edge (it used to start 118 px from "left"'s medium with "right" fully off the edge: C1)
+  const right = stageIR.cuts[2].actors.find(a => a.who === 'right');
+  assert.ok(faceCutShare(faceOnScreen(right, cameras[2].a)) < FACE_CUT_MIN);
 });

@@ -15,6 +15,7 @@ import { appendMetric } from './metrics.mjs';
 import { valueAt } from '../model.mjs';
 import { declaredMotion, motionFindings, pixelFindings } from './pixel-checks.mjs';
 import { expandRecipes } from './shot-recipes.mjs';
+import { describeAction } from './storyboard.mjs';
 import { rules as ontologyRules } from '../ontology/index.mjs';
 import sharp from 'sharp';
 
@@ -63,6 +64,38 @@ export async function withLegacyShim(task, { root = STUDIO_ROOT, enabled = true 
   } finally {
     if (!existed && existsSync(shim)) try { unlinkSync(shim); } catch { }
   }
+}
+
+/** Frames a speech bubble needs to pop in and settle before it reads (the board must not catch it mid-animation). */
+export const SPEECH_SETTLE_FRAMES = 6;
+const speechPanels = scene => (scene.panels ?? []).filter(p => p?.style === 'speech' && Number.isFinite(p.from) && Number.isFinite(p.to) && p.to > p.from);
+/** Readable window [lo, hi] of one bubble inside its cut. */
+const readableWindow = (p, shot) => {
+  const from = Math.max(p.from, shot?.from ?? p.from), to = Math.min(p.to, shot?.to ?? p.to);
+  const lo = Math.min(to - 1, from + SPEECH_SETTLE_FRAMES);
+  return [lo, Math.max(lo, to - 2)];
+};
+/** The lines fully on screen at `frame` ({who, text}), in panel order. */
+export function speechAt(scene, frame) {
+  return speechPanels(scene).filter(p => { const [lo] = readableWindow(p); return frame >= lo && frame < p.to; }).map(p => ({ who: p.title ?? null, text: String(p.text ?? '').replace(/\s*\n\s*/g, ' ') }));
+}
+/**
+ * The reviewer must see every line while its bubble is on screen: a cut's middle frame can fall before the bubble
+ * pops in, between two turns, or after it is gone. For each speech bubble with no captured frame in its readable
+ * window, one frame is added there (a third of the way in, past the pop-in), labelled "<cut>·thoại".
+ */
+export function dialogueFrames(scene, taken = []) {
+  const frames = [...taken], out = [];
+  for (const p of speechPanels(scene)) {
+    const shot = (scene.shots ?? []).find(s => p.from >= s.from && p.from < s.to) ?? (scene.shots ?? []).find(s => p.from < s.to && p.to > s.from);
+    const [lo, hi] = readableWindow(p, shot);
+    if (frames.some(f => f >= lo && f <= hi)) continue;
+    const frame = Math.min(hi, Math.max(lo, (shot ? Math.max(p.from, shot.from) : p.from) + Math.min(12, Math.max(SPEECH_SETTLE_FRAMES, Math.floor((p.to - p.from) / 3)))));
+    const label = shot?.label ?? `f${p.from}`;
+    out.push({ frame, label: `${label}·thoại`, fxOf: label, speech: [{ who: p.title ?? null, text: String(p.text ?? '').replace(/\s*\n\s*/g, ' ') }] });
+    frames.push(frame);
+  }
+  return out;
 }
 
 /** Up to `max` distinct frames: the middle of the cuts, evenly thinned when there are more cuts than frames. */
@@ -141,7 +174,7 @@ export function resolveSceneKey(sceneId, storyBeats) {
 }
 
 /** Build a structured review packet for an independent Vision Reviewer agent (Rule A4). */
-export function buildReviewPacket({ series, episode, projectId, scene, sceneKey, row, direction, storyBeats, storyboardFile, episodeDir, fps = 30 }) {
+export function buildReviewPacket({ series, episode, projectId, scene, sceneKey, row, direction, storyBeats, storyboardFile, storyboard = null, episodeDir, fps = 30 }) {
   const key = sceneKey ?? resolveSceneKey(scene.id, storyBeats);
   const storyScene = (storyBeats?.scenes ?? []).find(s => s.id === key);
   const quotesByBeat = new Map((storyScene?.beats ?? []).map(b => [b.id, b.quote]));
@@ -154,11 +187,16 @@ export function buildReviewPacket({ series, episode, projectId, scene, sceneKey,
       flatDirCuts.set(b.ref, { beatRef: b.ref, _intent: b._intent ?? null, shot: b.shot ?? null, camera: b.camera ?? null });
     }
   }
+  const boardOf = new Map((storyboard?.beats ?? []).filter(b => b?.ref).map(b => [b.ref, b]));
   const cuts = (scene.shots ?? []).map((sh, idx) => {
     const label = sh.label ?? `cut-${idx + 1}`;
     const beatRef = label.split('.')[0];
     const dir = flatDirCuts.get(label) ?? flatDirCuts.get(beatRef) ?? {};
+    const sb = boardOf.get(dir.beatRef ?? beatRef);
+    const lines = speechPanels(scene).filter(p => p.from < sh.to && p.to > sh.from).map(p => ({ who: p.title ?? null, text: String(p.text ?? '').replace(/\s*\n\s*/g, ' '), from: p.from, to: p.to }));
     return {
+      ...(lines.length ? { lines } : {}),
+      ...(sb ? { silentRead: sb.silentRead ?? null, ...(sb.action ? { action: describeAction(sb.action) } : {}) } : {}),
       cutId: label,
       beatRef: dir.beatRef ?? beatRef,
       from: sh.from,
@@ -246,6 +284,7 @@ export function validateReviewReport(review, { packet, currentRevision } = {}) {
   }
 
   let blockers = 0, majors = 0, minors = 0;
+  const cutIds = new Set((packet?.cuts ?? []).map(c => c?.cutId).filter(Boolean));
   if (!Array.isArray(review.defects)) {
     errors.push('review.defects phải là mảng');
   } else {
@@ -253,6 +292,7 @@ export function validateReviewReport(review, { packet, currentRevision } = {}) {
       const label = `defects[${i}]`;
       if (!d || typeof d !== 'object') { errors.push(`${label} phải là object`); return; }
       if (typeof d.cutId !== 'string' || !d.cutId.trim()) errors.push(`${label}: thiếu cutId`);
+      else if (cutIds.size && !cutIds.has(d.cutId.split('·')[0].trim())) errors.push(`${label}: cutId "${d.cutId}" không có trong packet (có: ${[...cutIds].slice(0, 12).join(', ')}) — mỗi lỗi phải gắn đúng một cut`);
       if (typeof d.ruleId !== 'string' || !d.ruleId.trim()) errors.push(`${label}: thiếu ruleId`);
       if (!REVIEW_SEVERITIES.includes(d.severity)) errors.push(`${label}: severity "${d.severity ?? ''}" phải thuộc ${REVIEW_SEVERITIES.join('|')}`);
       else if (d.severity === 'blocker') blockers++;
@@ -315,13 +355,16 @@ async function captureWithRetry(client, projectId, body, { attempts = 6, sleep =
   }
 }
 
+import { sceneInputs, selectScene } from './scene-scope.mjs';
+
 export async function main({ flags }, { client, log = console.log, sleep } = {}) {
-  const paths = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
+  const base = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
+  const storyBeats = readJson(base.storyBeats, null);
+  const requested = typeof flags['validate-review'] === 'string' ? flags['validate-review'] : flags.scene;
+  const selected = storyBeats ? selectScene(base, storyBeats, requested ? resolveSceneKey(requested, storyBeats) : undefined).id : requested;
+  const paths = sceneInputs(base, selected);
   if (flags['validate-review']) {
-    const files = typeof flags['validate-review'] === 'string'
-      ? [`${flags['validate-review']}.review.json`]
-      : (existsSync(paths.scenesDir) ? readdirSync(paths.scenesDir).filter(f => f.endsWith('.review.json')).sort() : []);
-    if (!files.length) fail(`Chưa có file *.review.json nào trong ${paths.scenesDir}`);
+    const files = [selected + '.review.json'];
     const results = [];
     for (const f of files) {
       const key = f.replace(/\.review\.json$/, '');
@@ -353,10 +396,9 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
   if (!projectId) fail('Thiếu --project=<id> (hoặc projectId trong pipeline.json)');
   client ??= new StudioClient({ base: flags.studio });
   const project = await client.project(projectId);
-  const only = flags.scene ? String(flags.scene).split(',') : null;
-  const scenes = (project.scenes ?? []).filter(s => !only || only.some(tok => s.id === tok || s.id.endsWith('-' + tok)));
-  if (!scenes.length) fail(only ? `Không có cảnh ${only.join(', ')} trong project ${projectId}` : `Project ${projectId} chưa có cảnh nào`);
-  const storyBeats = readJson(paths.storyBeats, null);
+  const matches = (project.scenes ?? []).filter(s => s.id === selected || s.id.endsWith('-' + selected));
+  if (matches.length !== 1) fail(`Cần đúng một cảnh ${selected} trong project ${projectId}, tìm thấy ${matches.length}.`);
+  const scenes = matches;
   const fps = project.fps ?? config.fps ?? 30, rows = [];
   await withLegacyShim(async () => {
     for (const scene of scenes) {
@@ -384,16 +426,29 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
           capture.evidence.forEach((record,i)=>shots.push({ buffer: capture.images[i], label: `${scene.id} · f${record.frame} · rev ${row.documentRevision}` }));
         }
         if (flags['every-cut']) {
-          const mids = (scene.shots ?? []).map(sh => ({ frame: Math.floor((sh.from + sh.to - 1) / 2), label: sh.label }));
-          // A cut's middle frame misses timed effects (slash, RẦM!, manga inset, flash…): add one frame where each starts.
+          const transitionEndFor = sh => Math.max(
+            sh.from,
+            ...(scene.effects ?? [])
+              .filter(e => e.kind === 'cutTransition' && e.from >= sh.from && e.from < sh.from + 24)
+              .map(e => Math.min(sh.to - 1, e.to ?? e.from + 14)),
+          );
+          const mids = (scene.shots ?? []).map(sh => {
+            const safeFrom = transitionEndFor(sh);
+            return { frame: Math.max(safeFrom, Math.floor((sh.from + sh.to - 1) / 2)), label: sh.label };
+          });
+          // A cut's middle frame misses timed effects (slash, RẦM!, manga inset, flash…): add one frame where each starts (past any cutTransition shutter/wipe).
           const peek = new Set(FX_PEEK_KINDS), taken = new Set(mids.map(m => m.frame));
           for (const sh of scene.shots ?? []) {
+            const safeFrom = transitionEndFor(sh);
             const fx = (scene.effects ?? []).filter(e => peek.has(e.kind) && e.from >= sh.from && e.from < sh.to).sort((a, b) => (a.kind === 'impactFrame') - (b.kind === 'impactFrame') || a.from - b.from)[0]; // a 2-frame flash is gone by the time we look
             if (!fx) continue;
-            const frame = Math.min(sh.to - 1, fx.from + Math.min(8, Math.max(2, Math.floor(((fx.to ?? fx.from + 8) - fx.from) / 3))));
+            const rawFrame = Math.min(sh.to - 1, fx.from + Math.min(8, Math.max(2, Math.floor(((fx.to ?? fx.from + 8) - fx.from) / 3))));
+            const frame = fx.to === undefined || fx.to > safeFrom ? Math.min(sh.to - 1, Math.max(safeFrom, rawFrame)) : rawFrame;
             if ([...taken].some(f => Math.abs(f - frame) < 6)) continue;
             taken.add(frame); mids.push({ frame, label: `${sh.label}·${fx.kind}`, fxOf: sh.label });
           }
+          // dialogue: every speech bubble is seen while it is readable (the middle of a cut can miss it)
+          mids.push(...dialogueFrames(scene, mids.map(m => m.frame)));
           // motion: a cut that declares movement must change between its start and its (already captured) middle frame.
           // One extra frame per moving cut instead of two, and every frame of the scene goes in ONE capture request.
           let moving = [];
@@ -419,7 +474,7 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
           }
           row.captureStats = { frames: wanted.length, cutFrames: mids.length, motionFrames: moving.length, motionByKeys: row.motionByKeys?.length ?? 0, ms: Date.now() - captureStart };
           log(`  · chụp ${wanted.length} khung (${mids.length} cut/fx + ${moving.length} motion; ${row.motionByKeys?.length ?? 0} motion đã chứng minh bằng keyframe) trong ${(row.captureStats.ms / 1000).toFixed(0)}s`);
-          const cutShots = mids.filter(m => bufs.has(m.frame)).map(m => ({ buffer: bufs.get(m.frame), cutId: m.label ?? '?', fxOf: m.fxOf ?? null, frame: m.frame, label: `cut ${m.label ?? '?'} · f${m.frame}` }));
+          const cutShots = mids.filter(m => bufs.has(m.frame)).map(m => ({ buffer: bufs.get(m.frame), cutId: m.label ?? '?', fxOf: m.fxOf ?? null, frame: m.frame, speech: speechAt(scene, m.frame), label: `cut ${m.label ?? '?'} · f${m.frame}` }));
           cutShots.sort((a, b) => a.frame - b.frame);
           if (!shots.length) {
             const step = Math.max(1, Math.ceil(cutShots.length / MAX_QA_FRAMES));
@@ -437,7 +492,7 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
           for (const [ci, c] of cutShots.entries()) {
             const cutFile = join(paths.boardsDir, `${scene.id}-cut-${String(ci + 1).padStart(2, '0')}.jpg`);
             writeBytes(cutFile, await sharp(c.buffer).resize({ width: 640, withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer());
-            row.cutImages.push({ cutId: c.cutId, file: rel(paths.episodeDir, cutFile) });
+            row.cutImages.push({ cutId: c.cutId, file: rel(paths.episodeDir, cutFile), frame: c.frame, ...(c.speech?.length ? { speech: c.speech } : {}) });
           }
           if (row.pixelFindings.length) log(`  ⚠ pixel-check ${scene.id}: ${row.pixelFindings.map(f => `${f.cutId} ${f.check}`).join(', ')}`);
           const cutsFile = join(paths.boardsDir, `${scene.id}-cuts.jpg`);
@@ -453,7 +508,7 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
         const packetFile = join(paths.scenesDir, `${sceneKey}.review-packet.json`);
         const packet = buildReviewPacket({
           series: flags.series, episode: flags.episode, projectId, scene, sceneKey, row, direction, storyBeats,
-          storyboardFile: existsSync(sbCandidate) ? sbCandidate : null, episodeDir: paths.episodeDir, fps,
+          storyboardFile: existsSync(sbCandidate) ? sbCandidate : null, storyboard: existsSync(sbCandidate) ? readJson(sbCandidate, null) : null, episodeDir: paths.episodeDir, fps,
         });
         writeJson(packetFile, packet);
         row.reviewPacket = rel(paths.episodeDir, packetFile);
@@ -462,7 +517,12 @@ export async function main({ flags }, { client, log = console.log, sleep } = {})
       rows.push(row);
     }
   }, { enabled: !flags['no-shim'] });
-  writeText(paths.qaReport, renderQaReport({ series: flags.series, episode: flags.episode, projectId, rows, generatedAt: new Date().toISOString() }));
+  // Review packets use episode-relative paths. Markdown lives two levels deeper.
+  const reportLink = file => file && rel(paths.sceneDir, join(paths.episodeDir, file));
+  const reportRows = rows.map(row => ({
+    ...row, board: reportLink(row.board), cutsBoard: reportLink(row.cutsBoard), reviewPacket: reportLink(row.reviewPacket),
+  }));
+  writeText(paths.qaReport, renderQaReport({ series: flags.series, episode: flags.episode, projectId, rows: reportRows, generatedAt: new Date().toISOString() }));
   log(`→ ${paths.qaReport}`);
   if (rows.some(r => r.error)) process.exitCode = 1;
   return rows;

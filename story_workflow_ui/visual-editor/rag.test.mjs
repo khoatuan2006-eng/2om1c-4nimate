@@ -1,3 +1,4 @@
+import { scenePaths } from './pipeline/scene-scope.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,7 +26,7 @@ const quiet = () => { const lines = []; return { log: m => lines.push(String(m))
 
 test('Knowledge RAG: indexes 3 tiers, folds Vietnamese diacritics, and enforces beforeEpisode anti-spoiler guard', () => {
   const root = mkdtempSync(join(tmpdir(), 'rag-3tier-'));
-  const paths = episodePaths({ series: 'demo-series', episode: 'ep05', root });
+  const paths = scenePaths(episodePaths({ series: 'demo-series', episode: 'ep05', root }), 'S01');
   try {
     mkdirSync(join(paths.seriesDir, 'ep03', 'scenes'), { recursive: true });
     mkdirSync(join(paths.seriesDir, 'ep08', 'scenes'), { recursive: true });
@@ -113,7 +114,7 @@ test('Knowledge RAG: hybrid vector similarity boosts semantic matches cleanly', 
 
 test('Knowledge RAG: stage4 --brief auto-injects 2d/2e/2f when memory.sqlite exists and stays clean when absent', async () => {
   const root = mkdtempSync(join(tmpdir(), 'rag-brief-'));
-  const paths = episodePaths({ series: 'demo-series', episode: 'ep05', root });
+  const paths = scenePaths(episodePaths({ series: 'demo-series', episode: 'ep05', root }), 'S01');
   const out = quiet();
   try {
     mkdirSync(join(paths.seriesDir, 'ep03'), { recursive: true });
@@ -167,7 +168,7 @@ test('Knowledge RAG: stage4 --brief auto-injects 2d/2e/2f when memory.sqlite exi
 
 test('Group A upgrades: Vietnamese Foley RAG, forbiddenSfx filter, Gold Snippets, Anti-Patterns, and Episode Arc', async () => {
   const root = mkdtempSync(join(tmpdir(), 'rag-groupa-'));
-  const paths = episodePaths({ series: 'demo-series', episode: 'ep05', root });
+  const paths = scenePaths(episodePaths({ series: 'demo-series', episode: 'ep05', root }), 'S01');
   const out = quiet();
   try {
     mkdirSync(join(paths.seriesDir, 'ep03', 'scenes'), { recursive: true });
