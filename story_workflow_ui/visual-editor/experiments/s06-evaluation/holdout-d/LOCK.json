@@ -1,0 +1,20 @@
+{
+ "lockedAt": "2026-12-16T16:21:44.098Z",
+ "files": {
+  "labels.json": "f0b5f4ef0c5316efd559c658e07ec43d7ebbebb1808a80612909cf9bb11e03f0",
+  "selection-labels.json": "56828bc085f5fe0435d9b70555d27c95f56cdaab6fb7c3cb5a499d5ca600dc01",
+  "build-holdout.mjs": "52422fad2646d0b37654c0c2a00c705c37d6c2d1c1d24cb7e7281212cfb97357"
+ },
+ "caseCount": 31,
+ "selectionCuts": 10,
+ "families": {
+  "source": 9,
+  "fx-visible": 6,
+  "direction": 4,
+  "composition": 2,
+  "actor": 3,
+  "face-cover": 3,
+  "timing": 4
+ },
+ "note": "Agent D holdout locked after generation and eye-check of all rendered cases and candidates. Built without opening any evaluator module. Label hashes refer to both scratch/team2-v3/holdout-d/ and holdout-d/labels/ copies (identical). Regenerate with node visual-editor/experiments/s06-evaluation/holdout-d/build-holdout.mjs from story_workflow_ui/."
+}
