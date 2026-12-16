@@ -418,3 +418,16 @@ test('a prop set down with arc (a bill on the table, a slug crawling) stays on s
   const out = await compileS(composed.plan);
   assert.deepEqual(out.stageIR.cuts.find(c => c.beatId === 'b2').props.map(p => p.id), ['bill']);
 });
+
+import { routeDefects } from './agent-runtime/defect-routing.mjs';
+
+test('D5: a defect that asks for a resource the human declined at the gate goes to the asset queue, not to another repair', () => {
+  const declined = [{ need: 'nước / thủy độn', beats: ['b26', 'b27'], decision: 'decline' }];
+  const water = { cutId: 'b27.1', ruleId: 'A5', severity: 'major', observed: 'Kisame không phun dòng nước từ miệng; khung chỉ cho thấy cử chỉ dang tay', fixHint: 'thêm dòng nước' };
+  const staging = { cutId: 'b24.3', ruleId: 'A5', severity: 'major', observed: 'Khung chỉ thấy một Naruto; không thể hiện hai phân thân', fixHint: 'đưa cả hai vào khung' };
+  const otherBeat = { cutId: 'b25.3', ruleId: 'A5', severity: 'major', observed: 'không thể hiện hơi nước bốc hơi', fixHint: 'thêm hơi nước' };
+  const routed = routeDefects([water, staging, otherBeat], { declined });
+  assert.deepEqual(routed.asset.map(d => [d.cutId, d.declinedNeed]), [['b27.1', 'nước / thủy độn']]);
+  assert.deepEqual(routed.director.map(d => d.cutId), ['b24.3', 'b25.3'], 'staging, and a beat the decline does not cover, stay with the director');
+  assert.deepEqual(routeDefects([water], {}).director.map(d => d.cutId), ['b27.1'], 'nothing declined: unchanged');
+});
