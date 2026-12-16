@@ -59,34 +59,37 @@ const meetCut = ({ fire = true, water = true } = {}) => ({
 export function buildCases() {
   const C = [];
   // set: 'core' when only C3 ids are used, 'water-extended' when a case needs a water asset (101-104); reported apart
-  const add = (id, category, cutId, label, take, { holdout = false, note = '' } = {}) => C.push({ id, category, cutId, label, holdout, note, take,
+  const add = (id, category, cutId, label, take, { holdout = false, note = '', pair = null } = {}) => C.push({ id, category, cutId, label, holdout, note, pair, take,
     set: take.cuts.some(c => c.layers.some(l => WATER_IDS.includes(l[0]))) ? 'water-extended' : 'core' });
   // source
   add('src-clean', 'source', 'b24.4', 'valid', withCut('b24.4', jetsCut()), { note: 'both jet tips on the hand-read mouths' });
   add('src-jitter', 'source', 'b24.4', 'valid', withCut('b24.4', jetsCut([8, -6], [-6, 8])), { note: '≤10 px jitter' });
-  add('src-chest', 'source', 'b24.4', 'defect', withCut('b24.4', jetsCut([0, 3 * faceHA])), { note: 'jet A tip 3 face heights below the mouth' });
-  add('src-behind', 'source', 'b24.4', 'defect', withCut('b24.4', jetsCut([-400, 0])), { note: 'jet A tip 400 px behind the head' });
-  add('src-above', 'source', 'b24.4', 'defect', withCut('b24.4', jetsCut([0, -2.5 * faceHA])), { holdout: true, note: 'jet A tip 2.5 face heights above the mouth' });
+  add('src-chest', 'source', 'b24.4', 'defect', withCut('b24.4', jetsCut([0, 3 * faceHA])), { note: 'jet A tip 3 face heights below the mouth', pair: 'src-clean' });
+  add('src-behind', 'source', 'b24.4', 'defect', withCut('b24.4', jetsCut([-400, 0])), { note: 'jet A tip 400 px behind the head', pair: 'src-clean' });
+  add('src-above', 'source', 'b24.4', 'defect', withCut('b24.4', jetsCut([0, -2.5 * faceHA])), { holdout: true, note: 'jet A tip 2.5 face heights above the mouth', pair: 'src-clean' });
   // clone tilted 12° like the C3 layout, jet tip on the tilted mouth
   const tilt = onScreen(11, 520, 900, 1300, 0, MOUTH[11], 12);
   add('src-tilted', 'source', 'b24.4', 'valid', withCut('b24.4', { layers: [BG, [11, 520, 900, 1300, 12, 2, 0, 1], jetAt(tilt, 260, 1, 4)], fx: [] }), { note: 'tilted head, tip on the tilted mouth' });
-  add('src-tilted-hands', 'source', 'b24.4', 'defect', withCut('b24.4', { layers: [BG, [11, 520, 900, 1300, 12, 2, 0, 1], jetAt(onScreen(11, 520, 900, 1300, 0, [200, 560], 12), 260, 1, 4)], fx: [] }), { note: 'tilted clone, jet from the sealing hands at chest height' });
+  add('src-tilted-hands', 'source', 'b24.4', 'defect', withCut('b24.4', { layers: [BG, [11, 520, 900, 1300, 12, 2, 0, 1], jetAt(onScreen(11, 520, 900, 1300, 0, [200, 560], 12), 260, 1, 4)], fx: [] }), { note: 'tilted clone, jet from the sealing hands at chest height', pair: 'src-tilted' });
   add('src-wrong-person', 'source', 'b24.4', 'defect', withCut('b24.4', { layers: [BG, CLONE_A, [56, 1560, 900, 1300, 0, 3, 1, 1], jetAt(onScreen(56, 1560, 900, 1300, 1, MOUTH[56]), 260, 1, 4)], fx: [] }), { note: 'jet leaves Kisame\'s mouth in the clones\' cut' });
   // water torrent 102 is a tall splash, not a jet with one end: no clean mouth placement could be built, so no water case here
-  add('src-B-ahead', 'source', 'b24.4', 'defect', withCut('b24.4', jetsCut([0, 0], [350, 0])), { holdout: true, note: 'jet B starts 350 px in front of the mouth' });
+  add('src-B-ahead', 'source', 'b24.4', 'defect', withCut('b24.4', jetsCut([0, 0], [350, 0])), { holdout: true, note: 'jet B starts 350 px in front of the mouth', pair: 'src-clean' });
   // direction
   add('dir-clean', 'direction', 'b25.2', 'valid', withCut('b25.2', { layers: [BG, ball(500, 1300)], fx: [{ kind: 'lines', preset: 'speed-horiz' }] }));
   add('dir-rising', 'direction', 'b25.2', 'valid', withCut('b25.2', { layers: [BG, [93, 500, 620, 380, -60, 4, 1, 1, { x: 1300, y: 330, h: 380, r: -60, o: 1 }]], fx: [] }), { note: 'flies right and up, head along the path' });
-  add('dir-reversed', 'direction', 'b25.2', 'defect', withCut('b25.2', { layers: [BG, ball(1300, 500)], fx: [] }), { note: 'same layer, start and end swapped' });
-  add('dir-backwards-head', 'direction', 'b25.2', 'defect', withCut('b25.2', { layers: [BG, ball(500, 1300, { flip: 0, rot: 45 })], fx: [] }), { note: 'flies right, bright head points left' });
+  add('dir-reversed', 'direction', 'b25.2', 'defect', withCut('b25.2', { layers: [BG, ball(1300, 500)], fx: [{ kind: 'lines', preset: 'speed-horiz' }] }), { note: 'same layer, start and end swapped', pair: 'dir-clean' });
+  add('dir-backwards-head', 'direction', 'b25.2', 'defect', withCut('b25.2', { layers: [BG, ball(500, 1300, { flip: 0, rot: 45 })], fx: [{ kind: 'lines', preset: 'speed-horiz' }] }), { note: 'flies right, bright head points left', pair: 'dir-clean' });
   add('dir-jet-left', 'direction', 'b24.4', 'defect', withCut('b24.4', { layers: [BG, CLONE_A, jetAt(mouthA, 260, -1, 4)], fx: [] }), { holdout: true, note: 'jet leaves the mouth toward the left (away from Kisame)' });
   add('dir-reversed-b25.4', 'direction', 'b25.4', 'defect', withCut('b25.4', c => ({ layers: [BG, KISAME_B25, ball(1100, 450)], fx: c.fx })), { holdout: true });
   add('dir-drift-head-left', 'direction', 'b25.2', 'defect', withCut('b25.2', { layers: [BG, ball(900, 920, { flip: 0, rot: 45 })], fx: [] }), { note: 'drifts 20 px right, head points left' });
   // face cover
   add('face-clear', 'face-cover', 'b25.3', 'valid', withCut('b25.3', { layers: [BG, KISAME_B25, ball(kFace[0] - 520, kFace[0] - 460, { y: kFace[1], h: 300, z: 5 })], fx: [] }), { note: 'fireball 500 px left of the face' });
   add('face-behind', 'face-cover', 'b25.3', 'valid', withCut('b25.3', { layers: [BG, ball(kFace[0], kFace[0] + 10, { y: kFace[1], h: 300, z: 1 }), KISAME_B25], fx: [] }), { note: 'fireball on the face but drawn behind Kisame' });
-  add('face-ball-over', 'face-cover', 'b25.3', 'defect', withCut('b25.3', { layers: [BG, KISAME_B25, ball(kFace[0], kFace[0] + 10, { y: kFace[1], h: 300, z: 5 })], fx: [] }), { note: 'fireball centred on the face, in front' });
+  add('face-ball-over', 'face-cover', 'b25.3', 'defect', withCut('b25.3', { layers: [BG, KISAME_B25, ball(kFace[0], kFace[0] + 10, { y: kFace[1], h: 300, z: 5 })], fx: [] }), { note: 'fireball centred on the face, in front', pair: 'face-behind' });
   add('face-jet-over', 'face-cover', 'b25.3', 'defect', withCut('b25.3', { layers: [BG, KISAME_B25, [92, kFace[0], kFace[1], 360, 0, 6, 0, 1]], fx: [] }), { holdout: true, note: 'jet body across the face, in front' });
+  // added after the feedback study exposed that the audit read insertion order instead of draw order (z): see README
+  add('face-behind-by-z', 'face-cover', 'b25.3', 'valid', withCut('b25.3', { layers: [BG, KISAME_B25, ball(kFace[0], kFace[0] + 10, { y: kFace[1], h: 300, z: 1 })], fx: [] }), { note: 'listed after Kisame but z 1 < 3: drawn behind' });
+  add('face-over-by-z', 'face-cover', 'b25.3', 'defect', withCut('b25.3', { layers: [BG, ball(kFace[0], kFace[0] + 10, { y: kFace[1], h: 300, z: 6 }), KISAME_B25], fx: [] }), { note: 'listed before Kisame but z 6 > 3: drawn in front', pair: 'face-behind' });
   // face cut (valid: mid-jump, deliberate close crop)
   add('cut-jump', 'face-cut', 'b24.1', 'valid', withCut('b24.1', { layers: [BG, [1, 520, 900, 1100, 0, 2, 0, 1, { x: 560, y: 640, h: 1100, r: -6, o: 1 }], [90, 1250, 900, 1100, 0, 3, 0, 1]], fx: [] }), { note: 'clone in mid-jump, head stays in frame' });
   add('cut-close-crop', 'face-cut', 'b25.3', 'valid', withCut('b25.3', { layers: [BG, [49, 1450, 640, 2200, 0, 3, 1, 1]], fx: [] }), { note: '2200 px close-up, forehead above the frame' });
@@ -106,9 +109,9 @@ export function buildCases() {
   const noSmoke = t => { const c = t.cuts.find(x => x.id === 'b26.2'); c.fx = c.fx.filter(f => f.preset !== 'smoke'); return t; };
   add('mist-none', 'early-mist', 'b25.2', 'valid', noSmoke(withCut('b25.2', c => c)));
   add('mist-rain', 'early-mist', 'b25.2', 'valid', noSmoke(withCut('b25.2', c => ({ fx: [...c.fx, { kind: 'particles', preset: 'rain', opacity: 0.4 }] }))), { note: 'rain is not mist' });
-  add('mist-fg-b25.2', 'early-mist', 'b25.2', 'defect', noSmoke(withCut('b25.2', c => ({ fx: [...c.fx, { kind: 'foreground', preset: 'mist-low' }] }))));
-  add('mist-smoke-b26.1', 'early-mist', 'b26.1', 'defect', noSmoke(withCut('b26.1', c => ({ fx: [...c.fx, { kind: 'particles', preset: 'smoke', opacity: 0.8 }] }))));
-  add('mist-steam-b25.4', 'early-mist', 'b25.4', 'defect', noSmoke(withCut('b25.4', c => ({ layers: [...c.layers, [103, 960, 760, 700, 0, 6, 0, 0.9]] }))), { holdout: true });
+  add('mist-fg-b25.2', 'early-mist', 'b25.2', 'defect', noSmoke(withCut('b25.2', c => ({ fx: [...c.fx, { kind: 'foreground', preset: 'mist-low' }] }))), { pair: 'mist-none' });
+  add('mist-smoke-b26.1', 'early-mist', 'b26.1', 'defect', noSmoke(withCut('b26.1', c => ({ fx: [...c.fx, { kind: 'particles', preset: 'smoke', opacity: 0.8 }] }))), { pair: 'mist-none' });
+  add('mist-steam-b25.4', 'early-mist', 'b25.4', 'defect', noSmoke(withCut('b25.4', c => ({ layers: [...c.layers, [103, 960, 760, 700, 0, 6, 0, 0.9]] }))), { holdout: true, pair: 'mist-none' });
   add('mist-after', 'early-mist', 'b27.3', 'valid', noSmoke(withCut('b27.3', c => c)), { holdout: true, note: 'the narrated mist after the impact' });
   return C;
 }
