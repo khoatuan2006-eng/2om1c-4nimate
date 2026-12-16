@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { auditTakeV2 } from './audit-v2.mjs';
 import { continuityFindings } from './continuity.mjs';
-import { contentHash, canonical, diffSize } from './candidates.mjs';
+import { contentHash, canonical, diffSize, actionFx } from './candidates.mjs';
 import { EXPECT, VIS, CRITERIA_V2_VERSION } from './criteria-v2.mjs';
 import { colourInCells, visibilityAt, meetsVisibility } from './visibility-v2.mjs';
 import { buildScene } from './adapter.mjs';
@@ -189,6 +189,9 @@ export async function selectAndCompose(loaded, ctx, opts = {}) {
       reasons.push(`sửa: ${x.d.fixed.map(short).join('; ') || '(không lỗi fail nào, giảm UNKNOWN)'}`);
       if (x.d.newFails.length) reasons.push(`thêm lỗi nhẹ hơn (chấp nhận theo thứ tự ưu tiên): ${x.d.newFails.map(short).join('; ')}`);
       reasons.push(`khóa mức độ ${TIERS.map(t => x.key.bad[t]).join('/')} < gốc ${TIERS.map(t => k.origKey.bad[t]).join('/')}; thay đổi ${x.diff} giá trị`);
+      // post-holdout (V2.1): a pick that removes every layer of an action FX class is flagged for a glance (not blocked).
+      { const bc = loaded.baseline.cuts.find(z => z.id === k.c.cutId), cc = x.e.take.cuts.find(z => z.id === k.c.cutId);
+        for (const el of ['fire', 'water', 'steam']) { const a = actionFx(bc, ctx.assets, el), b = actionFx(cc, ctx.assets, el); if (a > 0 && b === 0) reasons.push(`lưu ý: bản này xóa cả ${a} lớp FX ${el} của cut; lỗi được sửa có thể chỉ biến mất cùng FX, nên nhìn ảnh`); } }
       if (k.pick > 0) reasons.push(`phương án thứ ${k.pick + 1} của cut (phương án trước đó gây xung đột khi ghép)`);
     } else {
       status = k.rolledBack ? 'rollback' : 'original'; selectedCandidateId = 'original';

@@ -20,5 +20,16 @@
   "geometry.mjs": "758dbf0be22c1d685d782e94364274f371ff1d30e856cbbf82933da29db7e906",
   "adapter.mjs": "a3d6caba959f78926960da716e3389cdc29cd6508e08c310743d1744a73f495a",
   "contract.mjs": "660ec53896a6e34a628caa35d42e7b78d10c61e7d7ba9ab4ded5995ae525b8c6"
+ },
+ "postHoldout": {
+  "version": "s06-eval-2.1",
+  "note": "Changed after the single holdout run; holdout D is an internal test set for these changes. See README-v3, section Sửa sau holdout.",
+  "changed": {
+   "candidates.mjs": "9934a06bed6dad5b0b088d216a8d309b163088c847de8045e6c479d6ad224759",
+   "selector.mjs": "e7d5c9684f359676b7b926e9eb8d13d966453621036d96719e8211f499a8b797"
+  },
+  "added": {
+   "holdout-run.mjs": "73b053d88b36eff9d123e5cfa6f23dd1a15bb8a7268d5abcfd5583aa19d728f8"
+  }
  }
 }

@@ -100,7 +100,7 @@ function finiteGeometry(take) {
 }
 
 /** Action FX layers (projectile of one element, by the asset table's name rules) in a cut. */
-function actionFx(cut, assets, element) {
+export function actionFx(cut, assets, element) {
   return (cut?.layers ?? []).filter(l => { const c = classify(assets[l[0]]); return c.role === 'projectile' && c.element === element; }).length;
 }
 
@@ -179,6 +179,12 @@ function validateCandidate(c, mc, { root, baseline, template, assets, ids }) {
       const exp = EXPECT[mc.cutId];
       const need = [...new Set([...(exp?.required ?? []).map(r => r.element), ...(exp?.emit && !exp.emit.onlyIfDrawn ? [exp.emit.element] : [])])];
       if (mc.cutId.startsWith('b25.')) need.push('fire'); // beat b25: the fireball's flight (narration); dropping it from a cut that had it is a deletion
+      // post-holdout (V2.1, logged in README-v3): an action projectile the story carries across the cut (drawn in the cut before
+      // and the cut after, and in the original of this cut) must not vanish from this cut. Holdout HE2 b26.2 picked a candidate
+      // that deleted the fireball, because removing it also removed its direction fail.
+      const ci = baseline.cuts.findIndex(x => x.id === mc.cutId), prev = baseline.cuts[ci - 1], next = baseline.cuts[ci + 1];
+      for (const el of ['fire', 'water']) if (!need.includes(el) && prev && next && actionFx(prev, assets, el) > 0 && actionFx(next, assets, el) > 0 && actionFx(bcut, assets, el) > 0 && actionFx(ccut, assets, el) === 0)
+        add('fx-deleted', `xóa hết FX ${el} của cut ${mc.cutId}, trong khi cut trước và cut sau đều có: hành động bị đứt giữa chừng`);
       for (const el of new Set(need)) if (actionFx(bcut, assets, el) > 0 && actionFx(ccut, assets, el) === 0) add('fx-deleted', `xóa hết FX ${el} của cut ${mc.cutId} mà lời dẫn cần (bản gốc có ${actionFx(bcut, assets, el)})`);
       // required actor lost
       const who = new Set((exp?.present ?? []).map(p => p.who));
