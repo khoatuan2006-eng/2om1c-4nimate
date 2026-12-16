@@ -9,6 +9,7 @@
 //   node visual-editor/experiments/s06-execution/lab.mjs --set water
 import fs from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { readJson, replay, closeRenderer, checkContract, loadMasks, C3_IDS, WATER_IDS } from './replay.mjs';
 import { alignTimeline } from './anchors.mjs';
 import { frameTimeline } from './framing.mjs';
@@ -39,7 +40,7 @@ export function compare(base, other) {
 
 function args(argv) { const o = {}; for (let i = 0; i < argv.length; i += 2) o[argv[i].replace(/^--/, '')] = argv[i + 1]; return o; }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const o = args(process.argv.slice(2)), set = SETS[o.set ?? 'main'];
   const outRoot = join(o.out ?? 'scratch/team1', o.set ?? 'main');
   const template = readJson(o.template ?? 'scratch/S06-director-C/take3-preview.json');

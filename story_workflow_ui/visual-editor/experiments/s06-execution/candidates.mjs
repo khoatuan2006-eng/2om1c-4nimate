@@ -8,7 +8,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SCHEMA, MAX_PER_CUT, MAX_PER_STRATEGY, diff, applyPatch, visualHash, geometryProblems, deepFreeze, canonical, hash } from './contract.mjs';
 import { readJson, cutsOf, checkContract, loadMasks, C3_IDS, WATER_IDS } from './replay.mjs';
-import { sceneTargets, anchorOf, isCharacter, tuple } from './anchors.mjs';
+import { sceneTargets, anchorOf, isCharacter, tuple, measureCut, DEFAULTS as ANCHOR_DEFAULTS } from './anchors.mjs';
+import { assessCut } from './framing.mjs';
 import { makeVariant } from './lab.mjs';
 
 const HERE = import.meta.dirname;
@@ -53,6 +54,34 @@ export function rejectReasons(orig, cand, { allowedIds, anchors, assets }) {
 }
 
 const asArray = v => (Array.isArray(v) ? v : []);
+export const MAX_COMBINED = 2;
+/** Geometric findings (status fail) of one cut placed in the full take, so scene targets stay the scene's own. */
+export function cutFailures(cut, { anchors, assets, masks, targets }) {
+  return [...measureCut(cut, anchors, assets, ANCHOR_DEFAULTS, targets), ...assessCut(cut, anchors, assets, masks)].filter(r => r.status === 'fail').length;
+}
+function combine(cut, singles, strategies, ctxFor, base, cutIndex, env) {
+  const stage = (s, c) => (c === cut ? (singles[s] ?? []) : runStrategy(strategies[s], ctxFor(c))).filter(x => !x.error && x.cut).slice(0, 2);
+  let chains = [{ cut, used: [], ass: [], lim: [] }];
+  for (const s of ORDER) {
+    if (!strategies[s]) continue;
+    const next = [];
+    for (const ch of chains) {
+      next.push(ch);
+      for (const x of stage(s, ch.cut)) next.push({ cut: x.cut, used: [...ch.used, `${s}:${x.id}`], ass: [...ch.ass, ...asArray(x.assumptions)], lim: [...ch.lim, ...asArray(x.limitations)] });
+    }
+    chains = next;
+  }
+  const scored = chains.filter(ch => ch.used.length >= 2).map(ch => ({ ...ch, fails: cutFailures(ch.cut, env), h: visualHash(ch.cut) }));
+  scored.sort((a, b) => a.fails - b.fails || b.used.length - a.used.length || a.used.join().localeCompare(b.used.join()));
+  const out = [], seen = new Set();
+  for (const ch of scored) {
+    if (seen.has(ch.h) || out.length >= MAX_COMBINED) continue;
+    seen.add(ch.h);
+    out.push({ id: `combined-0${out.length + 1}`, strategy: 'combined', cut: structuredClone(ch.cut), assumptions: [`Nối tiếp ${ch.used.join(' → ')}.`, ...ch.ass], limitations: ch.lim, changes: [{ geometricFailures: ch.fails }] });
+  }
+  return out;
+}
+
 function runStrategy(mod, ctx) {
   try { return asArray(mod.generate(ctx)).slice(0, MAX_PER_STRATEGY); }
   catch (e) { return [{ error: `${mod.STRATEGY}: ${e.message}` }]; }
@@ -71,16 +100,14 @@ export async function generateAll({ base, template, anchors, assets, masks, allo
     pool.push({ id: 'bc', strategy: 'bc', cut: structuredClone(bc.cuts[cutIndex]), assumptions: ['BC của Team Cloud 1 (neo rồi bố trí rồi neo lại), áp dụng cho cả take rồi lấy riêng cut này.'], limitations: ['Mục tiêu của projectile được tính trên cả cảnh.'] });
     const singles = {};
     for (const s of ORDER) if (strategies[s]) singles[s] = runStrategy(strategies[s], ctxFor(cut)).map(c => ({ ...c, strategy: s }));
-    // combined: chain the first candidate of each strategy that applies, each stage seeing the previous result
-    let cur = cut, used = [], ass = [], lim = [];
-    for (const s of ORDER) {
-      if (!strategies[s]) continue;
-      const [first] = s === ORDER.find(x => strategies[x]) ? (singles[s] ?? []) : runStrategy(strategies[s], ctxFor(cur));
-      if (first && !first.error && first.cut) { cur = first.cut; used.push(`${s}:${first.id}`); ass.push(...asArray(first.assumptions)); lim.push(...asArray(first.limitations)); }
-    }
-    if (used.length >= 2) pool.push({ id: 'combined-01', strategy: 'combined', cut: structuredClone(cur), assumptions: [`Nối tiếp ${used.join(' → ')}.`, ...ass], limitations: lim });
+    // combined: chain compatible changes (source → trajectory → visibility, each stage run on the previous result).
+    // Several chains are built; the two with the fewest geometric findings in this cut are offered. This is only a
+    // filter on our own anchor/framing checks, not an artistic score and not the official choice (Team Cloud 2).
+    const combos = combine(cut, singles, strategies, ctxFor, frozenBase, cutIndex, { anchors, assets, masks, targets });
+    if (combos[0]) pool.push(combos[0]); // the second chain only gets a slot left over by the single strategies
     const rr = Math.max(0, ...Object.values(singles).map(a => a.length));
     for (let k = 0; k < rr; k++) for (const s of ORDER) if (singles[s]?.[k]) pool.push(singles[s][k]);
+    pool.push(...combos.slice(1));
     const seen = new Set(), kept = [], dropped = [];
     for (const c of pool) {
       if (c.error) { dropped.push({ id: c.id ?? '?', why: c.error }); continue; }

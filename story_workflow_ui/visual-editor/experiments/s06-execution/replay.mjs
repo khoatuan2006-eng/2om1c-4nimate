@@ -12,6 +12,7 @@ import os from 'node:os';
 import { resolve, join, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 
 export const CONTRACT = Object.freeze({ cuts: 14, duration: 1165, fps: 30, framesPerCut: 3 });
 export const C3_IDS = Object.freeze([0, 1, 11, 49, 56, 78, 79, 87, 88, 89, 90, 91, 92, 93, 95]);
@@ -211,7 +212,7 @@ async function verifyC3({ out, media, assets, scale }) {
 
 function args(argv) { const o = { _: [] }; for (let i = 0; i < argv.length; i++) { if (argv[i].startsWith('--')) o[argv[i].slice(2)] = argv[i + 1]?.startsWith('--') || argv[i + 1] === undefined ? true : argv[++i]; else o._.push(argv[i]); } return o; }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const o = args(process.argv.slice(2));
   const media = o.media ?? 'scratch/S06-director-E2/media', assets = readJson(o.assets ?? 'scratch/S06-director-E2/assets.json');
   if (o._[0] === 'verify-c3') {
