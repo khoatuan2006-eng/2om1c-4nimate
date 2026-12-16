@@ -326,7 +326,9 @@ function lowerPropFlight(p, where, actors, errors, inFrame = null) {
     errors.push(`${where}: ${p.from} → ${p.toward} ${thrown.error}${thrown.over?.length ? ` (${thrown.over.join(', ')} chắn đường)` : ''} — giữ from/toward, đừng gõ tọa độ tay; sửa bằng ${fix}`);
     return null;
   }
-  return { ...thrown.prop, ...rest, id: p.id ?? thrown.prop.id };
+  // anything but a miss ends at the target or on the ground there: it vanishes on impact and flashes (see cut loop)
+  const vanish = (result ?? 'hit') !== 'miss';
+  return { ...thrown.prop, ...rest, id: p.id ?? thrown.prop.id, ...(vanish ? { motion: { ...thrown.prop.motion, vanish: true } } : {}) };
 }
 
 function initialStage(stage, casting, registry, errors) {
@@ -700,6 +702,8 @@ export function expandStagedDirection(raw, { castingLock = {}, storyBeats, scene
       });
       if (Array.isArray(visual.props) && visual.props.some(p => isRecord(p) && p.from !== undefined)) {
         visual.props = visual.props.map((p, pi) => isRecord(p) && p.from !== undefined ? lowerPropFlight(p, `${label}.props[${pi}]`, actors, errors, others === 'out' && on !== undefined ? new Set([on].flat()) : null) : p).filter(Boolean);
+        const hit = visual.props.find(p => p?.motion?.vanish === true);
+        if (hit && visual.impact === undefined) visual.impact = { at: hit.motion.frames, x: hit.motion.toX, y: hit.motion.toY, color: 'white' };
       }
       if (others !== undefined && !OTHERS_VALUES.includes(others)) errors.push(`${label}.others: chỉ nhận ${OTHERS_VALUES.join('/')}`);
       if (others === 'out' && on === undefined) errors.push(`${label}.others: "out" cần on để biết ai ở lại trong khung`);

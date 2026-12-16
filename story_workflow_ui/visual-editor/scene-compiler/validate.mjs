@@ -292,7 +292,7 @@ function validateActorsAndFx(container, plan, where, cutFrames) {
       if (typeof p.motion === 'string') {
         if (!PROP_MOTION_PRESETS.includes(p.motion)) fail(where + ': prop.motion phải thuộc ' + PROP_MOTION_PRESETS.join('/'));
       } else if (p.motion && typeof p.motion === 'object' && !Array.isArray(p.motion)) {
-        keys(p.motion, ['type', 'toX', 'toY', 'arcHeight', 'spin', 'at', 'frames', 'bounce', 'groundY', 'bounceX', 'endRotation', 'distance'], where + '.prop.motion');
+        keys(p.motion, ['type', 'toX', 'toY', 'arcHeight', 'spin', 'at', 'frames', 'bounce', 'groundY', 'bounceX', 'endRotation', 'distance', 'vanish'], where + '.prop.motion');
         if (!PROP_MOTION_PRESETS.includes(p.motion.type)) fail(where + ': prop.motion.type phải thuộc ' + PROP_MOTION_PRESETS.join('/'));
         if (p.motion.toX !== undefined && (!Number.isFinite(p.motion.toX) || p.motion.toX < -500 || p.motion.toX > 2420)) fail(where + ': prop.motion.toX cần trong [-500, 2420]');
         if (p.motion.toY !== undefined && (!Number.isFinite(p.motion.toY) || p.motion.toY < -400 || p.motion.toY > 1480)) fail(where + ': prop.motion.toY cần trong [-400, 1480]');

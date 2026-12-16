@@ -401,6 +401,13 @@ test('D3: a projectile crossing the target\'s face is the hit, not a C6 occlusio
   const out = await compileS(composed.plan);
   const review = draftReview({ stageIR: out.stageIR, document: out.document, plan: composed.plan });
   assert.deepEqual(review.findings.filter(f => f.code === 'FACE_OCCLUDED'), []);
+  // a hit does not hang at the impact point for the rest of the cut (D4 board b25.2/b25.3): it vanishes and flashes
+  const cut = composed.plan.beats[0].cuts[0], fly = cut.props.find(p => p.id === 'fireball-fly');
+  assert.equal(fly.motion.vanish, true);
+  assert.deepEqual(cut.impact, { at: fly.motion.frames, x: fly.motion.toX, y: fly.motion.toY, color: 'white' });
+  const faded = Object.values(out.document.layers).filter(l => l.asset?.type === 'props' && (l.keys?.opacity ?? []).at(-1)?.value === 0);
+  assert.equal(faded.length, 1, 'the fireball layer ends transparent');
+  assert.ok(faded[0].keys.opacity.at(-1).frame <= (faded[0].keys.x ?? []).at(-1).frame + 3, 'gone within 3 frames of the impact');
   // spent after its flight: the next cut does not carry the fireball back to the thrower's chest and throw it again
   assert.deepEqual(out.stageIR.cuts.find(c => c.beatId === 'b2').props.map(p => p.id), []);
 });
