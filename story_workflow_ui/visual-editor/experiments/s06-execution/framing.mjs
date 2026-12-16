@@ -77,9 +77,10 @@ export function assessCut(cut, anchors, assets, masks, opts = FRAMING_DEFAULTS) 
     push({ at: 0, rule: 'framing.stream_levels', status: gap >= need ? 'pass' : 'fail', observed: `luồng layer ${streams[a].i} và ${streams[b].i} xuất phát lệch ${round(gap)}px theo chiều dọc, cần ≥ ${round(need)}px` });
   }
   // faces
+  const anyEnd = (cut.layers ?? []).some(l => tuple(l).end);
   for (const c of chars) {
     if (c.t.opacity <= 0.05) continue;
-    for (const at of c.t.end ? [0, 1] : [0]) {
+    for (const at of anyEnd ? [0, 1] : [0]) { // the end frame too when anything in the cut moves
       const face = faceOf(c.t, anchors, at);
       if (!face) { push({ at, rule: 'framing.face', status: 'UNKNOWN', observed: `layer ${c.i} (asset ${c.t.asset}) không có khung mặt trong bảng neo` }); continue; }
       const covers = [];
@@ -87,7 +88,7 @@ export function assessCut(cut, anchors, assets, masks, opts = FRAMING_DEFAULTS) 
         if (e.t.z <= c.t.z) continue;
         const st = streams.find(s => s.i === e.i);
         if (st && streamOwner(cut, st, anchors, assets).owner?.i === c.i) continue; // own breath
-        const f = coverage(face, p => layerCovers(e.t, Math.min(at, e.t.end ? 1 : 0), p, assets, masks), opts.samples);
+        const f = coverage(face, p => layerCovers(e.t, at, p, assets, masks), opts.samples);
         if (f >= opts.occludedFraction) covers.push(`layer ${e.i} (asset ${e.t.asset}) che ${Math.round(f * 100)}%`);
       }
       (cut.fx ?? []).forEach((fx, k) => {
