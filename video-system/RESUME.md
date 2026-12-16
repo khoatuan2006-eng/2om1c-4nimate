@@ -2,7 +2,7 @@
 
 Khi dựng/sửa truyện trong Studio, dùng skill [studio-storytelling](../.agents/skills/studio-storytelling/SKILL.md). Skill dẫn tới quy trình và công cụ kiểm tra tình tiết; không thay nguồn trạng thái SQLite. Các bản bị người dùng bác không là mẫu đã đạt.
 
-Từ D:/Doyin chạy `node video-system/status.mjs --project=nhat-thanh`. Đọc profile, checkpoint ngắn và liveWorkflow trả về. Nếu Studio chưa chạy, liveWorkflow phải ghi unavailable; không lấy revision trong MD hoặc chat làm trạng thái thật.
+Từ D:/Doyin chạy `node video-system/status.mjs --project=nhat-thanh`. Đọc `pipeline` trước: tập mới nhất và lệnh `nextCommand` (chạy từ `story_workflow_ui/`) cho biết cảnh nào đang chờ gì. Sau đó đọc profile, checkpoint ngắn và liveWorkflow. Nếu Studio chưa chạy, liveWorkflow phải ghi unavailable; không lấy revision trong MD hoặc chat làm trạng thái thật.
 
 ## Chọn đúng quy trình
 

@@ -38,9 +38,13 @@ Lập 2026-11-14. Đây là danh sách ứng viên, **không** phải lệnh xó
 ## File lẻ ở gốc (nghi không còn dùng, chưa kiểm chứng bằng chạy thử)
 `elder_*.png/svg/html`, `test_*.png`, `character_scene_studio.html`, `multi_agent_workflow_ui.html`, `add-s06-courtyard.mjs`, `serve_studio.mjs`.
 
-## Script một lần trong `visual-editor` (không thấy file nào khác tham chiếu)
-`build-ep02-*.mjs` (4), `integrate.mjs`, `add-graphics.mjs`, `qa-long-project.mjs`, `authoring-benchmark.mjs`, `s0x-*.json`, `Scene4Memory.tsx`, `PastLifeSequence.tsx`, `SystemAbilityPanel.tsx`.
-Cần chạy `video:edit:test` và `tsc` sau khi di chuyển để xác nhận không vỡ.
+## Đã dọn mã (2026-12-16, qua git; khôi phục bằng `git checkout <commit>^ -- <file>`)
+- Quét khả năng chạm tới từ mọi điểm vào (script npm, server, MCP, CLI ghi trong tài liệu) và test. Xóa 51 file được track mà không điểm vào nào dùng: 35 script một lần theo cảnh trong `visual-editor/scripts/` (s04–s07, system art), `build-ep02-*.mjs` (4), `ScriptTrace.tsx`, `SystemAbilityPanel.tsx`, `SystemArtwork.tsx`, `SystemVietnameseFont.tsx`, `system-art.json`, `authoring-benchmark.mjs`, `qa-long-project.mjs`, `story-scene-cli.mjs`, `verify-assemblies.mjs`, `verify-export-audio.py`, `test-tts-sentences.mjs`.
+- Hai file test đặt tên sai nên chưa từng chạy được đổi tên: `workflow-features.test.mjs`, `keyframe-operations.test.mjs`.
+- Test đo composition EP01 cũ (`composition-dependencies`, `composition-media`) tự bỏ qua khi composition không còn nạp EP01; ngưỡng thời gian của `fast-preview` chỉ kiểm khi `PERF_BUDGET=1`.
+
+## Còn chờ bạn quyết (file không track: xóa là mất hẳn)
+- `visual-editor/`: `scratch-build-*.mjs` (9), `s0x-*.json` (11), `Scene4Memory.tsx`, `PastLifeSequence.tsx`, `integrate.mjs`, `wall-*`, `render_wall_hud.py`, `rebuild-film-library.py`, `scripts/import-*.mjs` (6), `source-preservation.test.mjs` (test cục bộ cho EP01 đã gỡ, luôn hỏng), 130 thư mục `data.lease-stale-*`.
 
 ## Không đụng
 `visual-editor/data/projects.sqlite` (+wal/shm), `data/media`, `asset_browser/library`, `motion_intro/node_modules`, `creative-memory`.
