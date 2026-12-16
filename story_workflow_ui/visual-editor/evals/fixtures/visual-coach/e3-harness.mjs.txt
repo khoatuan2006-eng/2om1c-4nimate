@@ -1,0 +1,276 @@
+// E3: run C without the person. Same model, same numbered sheet (+ character names), same prompt as C take 1;
+// the feedback Khoa typed for takes 2 and 3 is replaced by visual-editor/pipeline/visual-coach.mjs (rules + measured fixes).
+// Built from the E2 harness (itself rebuilt from C's outputs).
+// Rebuilt from S06-director-C outputs (the original C script was not kept). Experiment only: water PSDs are
+// rendered into this folder's own media root; nothing is written to the Studio library or the resource gate.
+// Run from story_workflow_ui:  node scratch/S06-director-E3/harness.mjs prep | take <n> | review | boards
+import fs from 'node:fs';
+import { resolve, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { captureCompositionFrames, closeCaptureBrowser } from '../../visual-editor/preview-evidence.mjs';
+import { coachTake, formatCoaching } from '../../visual-editor/pipeline/visual-coach.mjs';
+const COACH = JSON.parse(fs.readFileSync('visual-editor/evals/fixtures/visual-coach/s06-c.json', 'utf8'));
+
+const OUT = 'scratch/S06-director-E3', C_DIR = 'scratch/S06-director-C', E2_DIR = 'scratch/S06-director-E2', MEDIA = OUT + '/media';
+const LIB_SRC = 'visual-editor/data/media/library-assets';
+const MODEL = 'deepseek-v4-pro', RATE = { in: 1, out: 3, cached: 0.1 };
+const read = f => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, ''));
+const write = (f, v) => fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v, null, 1));
+const template = read(C_DIR + '/take3-preview.json');
+const T = template.scenes[0];
+// the director chooses its own cuts in take 1 (as in C); later takes keep them
+let CUTS = fs.existsSync(OUT + '/cuts.json') ? read(OUT + '/cuts.json') : T.shots.map(s => ({ id: s.label, from: s.from, to: s.to }));
+const mid = c => Math.floor((c.from + c.to) / 2);
+const WATER_IDS = { 101: ['psd_1e64e957286d746a1258', 'Cầu nước (水球)'], 102: ['psd_6f9133d145367c3dd1c0', 'Dòng nước xoáy / vòi rồng nước (水龙卷), dải dọc: xoay 90° thành luồng ngang'], 103: ['psd_91baba399da5771b0c13', 'Nước phun bùng + mây hơi nước trắng (水之呼吸)'], 104: ['psd_eb362abbf3e46a1fd23f', 'Khiên cầu nước trong suốt (水球防护罩)'] };
+
+function assetTable() {
+  // C's own table: the E2 table without the experimental water images (101-104)
+  return Object.fromEntries(Object.entries(read(E2_DIR + '/assets.json')).filter(([k]) => Number(k) <= 100));
+}
+
+async function prep() {
+  const assets = assetTable();
+  fs.mkdirSync(MEDIA + '/library-assets', { recursive: true });
+  for (const a of Object.values(assets)) for (const p of a.parts) {
+    const dst = `${MEDIA}/${p.src}`;
+    if (!fs.existsSync(dst)) fs.copyFileSync(`${E2_DIR}/media/${p.src}`, dst);
+  }
+  write(OUT + '/assets.json', assets);
+  // numbered sheet as in C, plus WHO each picture is (E2 take 3 swapped Kisame for Naruto: the sheet had numbers only)
+  const keys = Object.keys(assets).sort((x, y) => x - y), cols = 6, cw = 300, ch = 360;
+  const cv = createCanvas(cols * cw, Math.ceil(keys.length / cols) * ch), g = cv.getContext('2d');
+  g.fillStyle = '#5b6877'; g.fillRect(0, 0, cv.width, cv.height);
+  for (const [i, k] of keys.entries()) {
+    const a = assets[k], m = COACH.assets[k] ?? {}, x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
+    const comp = createCanvas(a.width, a.height), cg = comp.getContext('2d');
+    for (const p of a.parts) cg.drawImage(await loadImage(`${MEDIA}/${p.src}`), p.left, p.top, p.width, p.height);
+    const s = Math.min((cw - 16) / a.width, (ch - 64) / a.height);
+    g.drawImage(comp, x + 8, y + 58, a.width * s, a.height * s);
+    g.fillStyle = '#fff'; g.font = 'bold 20px Arial';
+    g.fillText(`${k} | ${a.width}x${a.height}`, x + 8, y + 24);
+    g.fillStyle = '#ffe083'; g.font = 'bold 16px Arial';
+    g.fillText(m.character ? `${m.character} · ${m.pose}` : (m.name ?? m.kind ?? ''), x + 8, y + 46);
+  }
+  fs.writeFileSync(OUT + '/assets.jpg', cv.toBuffer('image/jpeg', 88));
+  console.log('assets', keys.join(','));
+}
+
+const SYSTEM = 'You are the sole director operating Studio\'s timeline for a Vietnamese motion comic. Reply with JSON only.';
+const C_PROMPT = "You are the sole director operating Studio's timeline for a Vietnamese motion comic. Create a NEW visual edit from scratch. Use only supplied assets (see numbered contact sheet). Focus on showing actual actions, cause and effect, clear body language and spatial storytelling readable on mute. You choose the shots and choreography. Do not show idle bystanders for no reason. Preserve screen direction. No panels or text; locked subtitles occupy bottom 130 px. Studio 1920x1080 30fps. Time in absolute frames, end exclusive. Cover four contiguous spans EXACTLY: b24 0-276, b25 276-605, b26 605-779, b27 779-1165, 12-18 cuts in total. \nReturn ONLY JSON {\"cuts\":[{\"id\":\"b24.1\",\"from\":0,\"to\":...,\"intent\":\"short\",\"layers\":[...],\"fx\":[...]}]}. This is a batch of direct Studio operations; no auto-layout, actors persist only within a cut. Each layer is [assetNumber,centerX,centerY,displayHeight,rotationDegreesClockwise,z,flipX0or1,opacity,optionalEndValues]. Optional endValues object uses absolute x,y,h,r,o for smooth keyframes. x,y are CENTER OF IMAGE, not head/feet. For upright bodies mouth near x,y-0.26*h, feet y+0.5*h. Rotation around center. Keep faces safely inside. Include asset 0 background in each shot (height >=1080, z=0); vary framing via scale/composition. No other assets than sheet. 92 fire spout narrow source LEFT about 45% down; 93 fireball bright head lower left tail upper right. No dedicated water sprite. Use Studio FX to suggest water. \nFX list is direct Studio objects with kind,preset,optional from/to absolute (defaults cut),z default 8400. Available: particles preset rain/embers/smoke/sparks/wind opacity 1; lines preset focus/speed-horiz; mood danger/tension/action; aura preset cyan/power with x,y (bottom center),height,intensity,z (try behind actor); slashWave style shockwave/burst-ring/diagonal-slash with color cyan/gold and x,y (center) angle in degrees (diagonal-slash is 2200px long, grows left to right and fades within duration; rotate 180 to reverse); flash color white/gold; foreground mist-low. No invented fields. Use integer frames. Keep output compact. Story: [\"\\\"Nghe nói ngươi rất giỏi hấp thụ chakra!\\\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:\",\"\\\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\\\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!\",\"Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \\\"Thủy Độn: Đại Bạo Thủy Xung Ba!\\\"\",\"Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.\"]";
+
+function storyText() {
+  const beats = T.document.beats.items.map(b => `${b.id}: ${b.quote}`).join('\n');
+  const subs = T.subtitleCues.map(s => `[${s.from}-${s.to}] ${s.speakerName ?? ''}: ${s.text}`).join('\n');
+  return `SCENE S06 (Naruto's two shadow clones vs Kisame on a rainy mountain top; Itachi fights elsewhere on the same slope).
+BEATS:\n${beats}\n\nNARRATION/VOICE CUES (frames):\n${subs}\n\nCUTS (keep ids and frames):\n${CUTS.map(c => `${c.id} ${c.from}-${c.to}`).join('\n')}`;
+}
+
+async function callModel(content, tag) {
+  const url = process.env.ANTHROPIC_BASE_URL, key = process.env.ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_AUTH_TOKEN ?? process.env.OPENAI_API_KEY;
+  const t0 = Date.now();
+  const res = await fetch(url.replace(/\/$/, '').replace(/\/v1$/, '') + '/v1/messages', {
+    method: 'POST', signal: AbortSignal.timeout(600000),
+    headers: { 'content-type': 'application/json', 'x-api-key': key, authorization: 'Bearer ' + key, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: MODEL, max_tokens: 24000, temperature: 0.4, system: SYSTEM, messages: [{ role: 'user', content }] }),
+  });
+  const j = await res.json();
+  if (!res.ok) throw Error('model ' + res.status + ' ' + JSON.stringify(j.error ?? j).slice(0, 300));
+  const u = j.usage ?? {}, cached = u.cache_read_input_tokens ?? 0;
+  const cost = ((u.input_tokens ?? 0) * RATE.in + cached * RATE.cached + (u.output_tokens ?? 0) * RATE.out) / 1e6;
+  const ledger = fs.existsSync(OUT + '/ledger.json') ? read(OUT + '/ledger.json') : [];
+  ledger.push({ tag, ts: new Date().toISOString(), inputTokens: u.input_tokens, outputTokens: u.output_tokens, cached, costUsd: +cost.toFixed(5), stop: j.stop_reason, ms: Date.now() - t0 });
+  write(OUT + '/ledger.json', ledger);
+  const text = (j.content ?? []).filter(b => b.type === 'text').map(b => b.text).join('');
+  return { text, stop: j.stop_reason };
+}
+function parseJson(text) {
+  const s = text.indexOf('{'), e = text.lastIndexOf('}');
+  return JSON.parse(text.slice(s, e + 1));
+}
+const img = (buf, mime = 'image/jpeg') => ({ type: 'image', source: { type: 'base64', media_type: mime, data: buf.toString('base64') } });
+
+function buildScene(take, n) {
+  const assets = read(OUT + '/assets.json');
+  const layers = {}, effects = [], problems = [];
+  for (const cut of take.cuts) {
+    const ref = CUTS.find(c => c.id === cut.id);
+    if (!ref) { problems.push(`unknown cut ${cut.id}`); continue; }
+    const { from, to } = ref;
+    (cut.layers ?? []).forEach((l, j) => {
+      const [aid, cx, cy, h, rot = 0, z = j, flip = 0, op = 1, end] = l;
+      const a = assets[aid];
+      if (!a) { problems.push(`${cut.id}: asset ${aid} không có trong bảng`); return; }
+      const sc = v => v / a.height, bx = v => v - a.width / 2, by = v => v - a.height / 2;
+      const base = { x: bx(cx), y: by(cy), scale: sc(h), rotation: rot, z, flipX: Boolean(flip), opacity: op };
+      const keys = {};
+      if (end && typeof end === 'object') {
+        const e = { x: bx(end.x ?? cx), y: by(end.y ?? cy), scale: sc(end.h ?? h), rotation: end.r ?? rot, opacity: end.o ?? op };
+        for (const k of ['x', 'y', 'scale', 'rotation', 'opacity']) keys[k] = [{ frame: from, value: base[k], easing: 'smooth' }, { frame: to - 1, value: e[k], easing: 'smooth' }];
+      }
+      layers[`EP09-S06/shot-${from}/op-E${n}-${j + 1}`] = { base, asset: { ...a, from, to, left: 0, top: 0 }, keys };
+    });
+    for (const [k, fx] of (cut.fx ?? []).entries()) {
+      const f = Math.max(from, fx.from ?? from), t = Math.min(to, fx.to ?? to);
+      effects.push({ ...fx, from: f, to: t > f ? t : to, z: 8400, id: `E${n}-${cut.id}-${k}` });
+    }
+  }
+  const scene = { ...structuredClone(T), effects, document: { ...structuredClone(T.document), layers } };
+  const project = { ...structuredClone(template), id: 'preview-S06-E3', title: 'S06 E3 DeepSeek Direct + visual coach', scenes: [scene] };
+  return { project, scene, problems };
+}
+
+async function capture(project, scene, frames, prefix) {
+  const work = resolve(OUT + '/work');
+  fs.mkdirSync(work, { recursive: true });
+  try {
+    const pics = await captureCompositionFrames({ project, scene, frames, mediaDirectory: resolve(MEDIA), workDirectory: work, scale: 2 / 3, imageFormat: 'jpeg', jpegQuality: 90, rendererMode: 'remotion', concurrency: 2 });
+    pics.forEach((v, i) => fs.writeFileSync(`${prefix}${frames[i]}.jpg`, v));
+  } finally { await closeCaptureBrowser(); }
+}
+
+async function board(files, labels, outFile, cols = 4, w = 480) {
+  const h = w * 9 / 16, rows = Math.ceil(files.length / cols);
+  const cv = createCanvas(cols * w, rows * (h + 26)), g = cv.getContext('2d');
+  g.fillStyle = '#0d1620'; g.fillRect(0, 0, cv.width, cv.height);
+  for (const [i, f] of files.entries()) {
+    const x = (i % cols) * w, y = Math.floor(i / cols) * (h + 26);
+    g.fillStyle = '#ffe083'; g.font = 'bold 17px Arial'; g.fillText(labels[i], x + 6, y + 19);
+    if (fs.existsSync(f)) g.drawImage(await loadImage(f), x, y + 26, w, h);
+  }
+  fs.writeFileSync(outFile, cv.toBuffer('image/jpeg', 88));
+  return fs.readFileSync(outFile);
+}
+
+async function dhash(file) {
+  const im = await loadImage(file), c = createCanvas(9, 8), g = c.getContext('2d');
+  g.drawImage(im, 0, 0, 9, 8);
+  const d = g.getImageData(0, 0, 9, 8).data, bits = [];
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const i = (y * 9 + x) * 4, j = i + 4; bits.push(d[i] + d[i + 1] + d[i + 2] > d[j] + d[j + 1] + d[j + 2] ? 1 : 0); }
+  return bits;
+}
+
+// Advisory checks on the direct layout (the V2 guard/draft-review work on V2 direction JSON, not on raw layers).
+async function lint(take, n, problems) {
+  const assets = read(OUT + '/assets.json'), out = [...problems];
+  const waterWords = /nước|thủy|thuỷ|hơi nước|sương/i;
+  for (const cut of take.cuts) {
+    const ref = CUTS.find(c => c.id === cut.id); if (!ref) continue;
+    const boxes = [];
+    for (const l of cut.layers ?? []) {
+      const [aid, cx, cy, h] = l, a = assets[aid]; if (!a || Number(aid) === 0) continue;
+      const w = a.width * h / a.height, x0 = cx - w / 2, y0 = cy - h / 2;
+      const vis = Math.max(0, Math.min(1920, x0 + w) - Math.max(0, x0)) * Math.max(0, Math.min(1080, y0 + h) - Math.max(0, y0));
+      if (vis / (w * h) < 0.5) out.push(`${cut.id}: asset ${aid} hơn một nửa nằm ngoài khung`);
+      if (a.type === 'characters') boxes.push({ aid, x0, x1: x0 + w, y0, y1: y0 + h, w, h });
+    }
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const A = boxes[i], B = boxes[j];
+      const ov = Math.max(0, Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0)) / Math.min(A.w, B.w);
+      if (ov > 0.45 && Math.abs(A.h - B.h) / Math.max(A.h, B.h) < 0.3) out.push(`${cut.id}: nhân vật ${A.aid} và ${B.aid} chồng nhau ${Math.round(ov * 100)}% bề ngang`);
+    }
+    const lines = T.subtitleCues.filter(s => s.from < ref.to && s.to > ref.from).map(s => s.text).join(' ');
+    const hasWater = (cut.layers ?? []).some(l => Number(l[0]) > 100) || (cut.fx ?? []).some(f => f.preset === 'cyan' || f.color === 'cyan' || f.preset === 'mist-low');
+    if (/b26|b27/.test(cut.id) && waterWords.test(lines) && !hasWater) out.push(`${cut.id}: lời dẫn có nước/hơi nước nhưng cut không có hình nước hay sương`);
+  }
+  const hashes = [];
+  for (const c of CUTS) hashes.push(fs.existsSync(`${OUT}/take${n}/E${mid(c)}.jpg`) ? await dhash(`${OUT}/take${n}/E${mid(c)}.jpg`) : null);
+  for (let i = 1; i < CUTS.length; i++) if (hashes[i] && hashes[i - 1]) {
+    const dist = hashes[i].reduce((s, b, k) => s + (b !== hashes[i - 1][k]), 0);
+    if (dist <= 6) out.push(`${CUTS[i].id}: khung gần trùng ${CUTS[i - 1].id} (khác ${dist}/64 bit)`);
+  }
+  return out;
+}
+
+async function take(n) {
+  const sheet = fs.readFileSync(OUT + '/assets.jpg');
+  const content = [img(sheet), { type: 'text', text: 'Above: the numbered ASSET SHEET (number | native size, then who/what it is).\n\n' + C_PROMPT }];
+  if (n > 1) {
+    const prev = read(`${OUT}/take${n - 1}.json`);
+    const coached = coachTake({ take: prev, assets: COACH.assets, beats: COACH.beats });
+    write(`${OUT}/take${n - 1}-coach.json`, coached.findings);
+    content.push(img(fs.readFileSync(`${OUT}/take${n - 1}-board.jpg`)));
+    content.push({ type: 'text', text: `Review image 2, your attempt ${n - 1} (middle frame of each cut, labelled with cut id). Keep exactly the same cut IDs and times. Return full replacement {"review":"...","cuts":[...]}.
+First compare each frame with the story: who acts, what flies where, fire vs water, steam/mist. Then apply the coach below.
+${formatCoaching(coached)}
+Operate the timeline yourself. Attempt ${n - 1} JSON: ${JSON.stringify(prev)}` });
+  }
+  const { text, stop } = await callModel(content, 'take' + n);
+  write(`${OUT}/take${n}.txt`, text);
+  const t = parseJson(text);
+  write(`${OUT}/take${n}.json`, t);
+  const CUTS_N = t.cuts.map(c => ({ id: c.id, from: c.from, to: c.to }));
+  if (n === 1) { write(`${OUT}/cuts.json`, CUTS_N); CUTS = CUTS_N; }
+  const { project, scene, problems } = buildScene(t, n);
+  if (problems.length) console.log('problems', problems);
+  write(`${OUT}/take${n}-preview.json`, project);
+  fs.mkdirSync(`${OUT}/take${n}`, { recursive: true });
+  await capture(project, scene, CUTS.map(mid), `${OUT}/take${n}/E`);
+  await board(CUTS.map(c => `${OUT}/take${n}/E${mid(c)}.jpg`), CUTS.map(c => `${c.id}  F${mid(c)}`), `${OUT}/take${n}-board.jpg`);
+  const coachNow = coachTake({ take: t, assets: COACH.assets, beats: COACH.beats });
+  write(`${OUT}/take${n}-coach.json`, coachNow.findings);
+  console.log(`take ${n}: stop=${stop} cuts=${t.cuts?.length} coach=${coachNow.findings.map(f => f.cutId + ':' + f.problem).join(', ') || 'none'}`);
+  console.log('review:', t.review);
+}
+
+async function review(n = 3) {
+  const { createAnthropicCompatibleProvider } = await import('../../visual-editor/agent-runtime/providers.mjs');
+  const base = read('scratch/S06-director-D5/naruto-hac-hoa/ep09/scenes/S06.review-packet.json');
+  const beats = Object.fromEntries(T.document.beats.items.map(b => [b.id, b.quote]));
+  const packet = {
+    ...base, projectId: 'preview-S06-E3', sceneId: 'E3-S06', documentRevision: n, pixelFindings: [], storyboard: null, warnings: [],
+    boards: { cuts: `take${n}-board.jpg`, cutImages: CUTS.map(c => ({ cutId: c.id, file: `take${n}/E${mid(c)}.jpg`, frame: mid(c) })) },
+    stats: { ...base.stats, cuts: CUTS.length, warnings: [] },
+    cuts: CUTS.map(c => ({ cutId: c.id, beatRef: c.id.split('.')[0], from: c.from, to: c.to, midFrame: mid(c), durationSec: +((c.to - c.from) / 30).toFixed(2), quote: beats[c.id.split('.')[0]],
+      lines: T.subtitleCues.filter(s => s.from < c.to && s.to > c.from).map(s => ({ who: null, text: s.text, from: s.from, to: s.to })) })),
+  };
+  write(`${OUT}/review-packet.json`, packet);
+  const boardImages = CUTS.map(c => ({ cutId: c.id, mimeType: 'image/jpeg', base64: fs.readFileSync(`${OUT}/take${n}/E${mid(c)}.jpg`).toString('base64') }));
+  const p = createAnthropicCompatibleProvider({ model: MODEL, reviewerModel: MODEL });
+  const r = await p.reviewScene({ packet, boardImages });
+  const u = r.usage ?? {};
+  const ledger = read(OUT + '/ledger.json');
+  const inT = u.inputTokens ?? u.input_tokens ?? 0, outT = u.outputTokens ?? u.output_tokens ?? 0;
+  ledger.push({ tag: 'review', ts: new Date().toISOString(), inputTokens: inT, outputTokens: outT, costUsd: +((inT * RATE.in + outT * RATE.out) / 1e6).toFixed(5) });
+  write(OUT + '/ledger.json', ledger);
+  write(`${OUT}/review.json`, r.review);
+  console.log('verdict', r.review.verdict);
+  for (const d of r.review.defects ?? []) console.log(`- ${d.cutId} ${d.ruleId} ${d.severity}: ${d.observed}`);
+}
+
+async function boards() {
+  // B/C/D4/E2 at the same frames as the earlier A/B/C/D boards (mid of B's shots)
+  const B = read('scratch/S06-director-B/preview.json').scenes[0];
+  const frames = [...new Set(B.shots.map(mid))].filter(f => f < T.duration);
+  const t3 = read(`${OUT}/take3-preview.json`);
+  await capture(t3, t3.scenes[0], frames, `${OUT}/take3/B-frame-`);
+  const label = (o, f) => o.shots.find(i => i.from <= f && i.to > f)?.label ?? '—';
+  const C = read(C_DIR + '/take3-preview.json').scenes[0], D4 = read('scratch/S06-director-D4/D4.json').scenes[0];
+  const cols = [['B   Codex / Studio', B, f => `scratch/S06-director-B/B${f}.jpg`, '#83ded3'], ['C   DeepSeek / Studio', C, f => `${C_DIR}/take3/C${f}.jpg`, '#c3b3ff'],
+    ['D4  DeepSeek / V2', D4, f => `scratch/S06-director-D4/D4_${f}.jpg`, '#9fe39a'], ['E3  DeepSeek / C + coach tự động', t3.scenes[0], f => `${OUT}/take3/B-frame-${f}.jpg`, '#7fd8ff']];
+  const w = 440, h = w * 9 / 16, per = 5;
+  for (let page = 0; page * per < frames.length; page++) {
+    const N = frames.slice(page * per, page * per + per);
+    const cv = createCanvas(cols.length * w, (h + 30) * N.length + 48), g = cv.getContext('2d');
+    g.fillStyle = '#0d1620'; g.fillRect(0, 0, cv.width, cv.height);
+    for (const [j, [name, sc, file, color]] of cols.entries()) {
+      const x = j * w; g.fillStyle = color; g.font = 'bold 18px Arial'; g.fillText(name, x + 10, 32); g.font = 'bold 14px Arial';
+      for (const [i, f] of N.entries()) {
+        const y = 48 + i * (h + 30);
+        g.fillText(`${label(sc, f)}   /   ${(f / 30).toFixed(2)} s   F${f}`, x + 9, y + 21);
+        if (fs.existsSync(file(f))) g.drawImage(await loadImage(file(f)), x, y + 29, w, h); else { g.fillStyle = '#333'; g.fillRect(x, y + 29, w, h); g.fillStyle = color; }
+      }
+    }
+    fs.writeFileSync(`${OUT}/BCD4E3-${page}.jpg`, cv.toBuffer('image/jpeg', 92));
+  }
+  console.log('boards ok', frames.length);
+}
+
+const [cmd, arg] = process.argv.slice(2);
+fs.mkdirSync(OUT, { recursive: true });
+if (cmd === 'prep') await prep();
+else if (cmd === 'take') await take(Number(arg));
+else if (cmd === 'review') await review(Number(arg ?? 3));
+else if (cmd === 'boards') await boards();
+else if (cmd === 'dry') { const t = read(C_DIR + '/take3.json'); const { project, scene, problems } = buildScene(t, 0); console.log('problems', problems); fs.mkdirSync(OUT + '/test', { recursive: true }); await capture(project, scene, [mid(CUTS[3]), mid(CUTS[11])], OUT + '/test/dry-'); }
+else console.log('usage: prep | take <n> | review | boards | dry');

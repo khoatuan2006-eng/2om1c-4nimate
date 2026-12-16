@@ -1,0 +1,188 @@
+{
+ "note": "S06 asset table of run C (sizes from assets.jpg). source = emitter tip offset from the image centre in units of drawn height (C3 coaching: tip of 92 at centerX - h*1.024, centerY - h*0.05). heading = unit direction the bright head points to before flip/rotation (93: head lower-left).",
+ "assets": {
+  "0": {
+   "kind": "background",
+   "width": 1920,
+   "height": 1080,
+   "name": "Núi mưa"
+  },
+  "1": {
+   "kind": "character",
+   "width": 560,
+   "height": 1200,
+   "character": "Naruto (phân thân)",
+   "pose": "chỉ tay",
+   "anchors": {
+    "mouth": [
+     0,
+     -0.26
+    ]
+   }
+  },
+  "90": {
+   "kind": "character",
+   "width": 403,
+   "height": 1200,
+   "character": "Naruto (phân thân)",
+   "pose": "đứng",
+   "anchors": {
+    "mouth": [
+     0,
+     -0.26
+    ]
+   }
+  },
+  "78": {
+   "kind": "character",
+   "width": 403,
+   "height": 1200,
+   "character": "Naruto (phân thân)",
+   "pose": "nhắm mắt",
+   "anchors": {
+    "mouth": [
+     0,
+     -0.26
+    ]
+   }
+  },
+  "11": {
+   "kind": "character",
+   "width": 393,
+   "height": 1200,
+   "character": "Naruto (phân thân)",
+   "pose": "kết ấn, há miệng",
+   "anchors": {
+    "mouth": [
+     0,
+     -0.26
+    ]
+   }
+  },
+  "87": {
+   "kind": "character",
+   "width": 631,
+   "height": 1200,
+   "character": "Naruto (phân thân)",
+   "pose": "dang tay, hét",
+   "anchors": {
+    "mouth": [
+     0,
+     -0.26
+    ]
+   }
+  },
+  "89": {
+   "kind": "character",
+   "width": 403,
+   "height": 1200,
+   "character": "Naruto (phân thân)",
+   "pose": "trừng mắt",
+   "anchors": {
+    "mouth": [
+     0,
+     -0.26
+    ]
+   }
+  },
+  "49": {
+   "kind": "character",
+   "width": 377,
+   "height": 1200,
+   "character": "Kisame",
+   "pose": "đứng",
+   "anchors": {
+    "mouth": [
+     0,
+     -0.26
+    ]
+   }
+  },
+  "56": {
+   "kind": "character",
+   "width": 317,
+   "height": 1200,
+   "character": "Kisame",
+   "pose": "kết ấn, há miệng",
+   "anchors": {
+    "mouth": [
+     0,
+     -0.26
+    ]
+   }
+  },
+  "88": {
+   "kind": "character",
+   "width": 595,
+   "height": 1200,
+   "character": "Kisame",
+   "pose": "dang tay, hét",
+   "anchors": {
+    "mouth": [
+     0,
+     -0.26
+    ]
+   }
+  },
+  "79": {
+   "kind": "character",
+   "width": 406,
+   "height": 1192,
+   "character": "Itachi",
+   "pose": "đứng",
+   "anchors": {
+    "mouth": [
+     0,
+     -0.26
+    ]
+   }
+  },
+  "91": {
+   "kind": "character",
+   "width": 406,
+   "height": 1192,
+   "character": "Itachi",
+   "pose": "đứng",
+   "anchors": {
+    "mouth": [
+     0,
+     -0.26
+    ]
+   }
+  },
+  "92": {
+   "kind": "emitter",
+   "width": 1920,
+   "height": 938,
+   "name": "Luồng lửa phun",
+   "source": [
+    -1.024,
+    -0.05
+   ],
+   "points": "right"
+  },
+  "93": {
+   "kind": "projectile",
+   "width": 650,
+   "height": 630,
+   "name": "Cầu lửa",
+   "heading": [
+    -1,
+    1
+   ]
+  },
+  "95": {
+   "kind": "prop",
+   "width": 1920,
+   "height": 766,
+   "name": "Biển lửa"
+  }
+ },
+ "beats": {
+  "b24": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+  "b25": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+  "b26": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+  "b27": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này."
+ },
+ "coachingC3": "Review image 2, your second attempt. For final pass keep exact same 14 IDs and times. Return full replacement {\"review\":\"...\",\"cuts\":[...]}. You have used almost only wide shots, off-axis jets, fireball facing backwards, and missed actual water jet. Use cinematic CLOSE-UPS (actor h 1400-1900, move center y down so head remains framed, not just distant people). b24.2 & b24.3 both 11 with rotation keyframes for lean. b24.4 use TWO mouths at DIFFERENT vertical levels to avoid overlap, both 11; tip of 92 is at (centerX - height*1.024, centerY - height*.05), match each to its OWN mouth, leave flame room. Rotate 93 so bright head points right, tail left. 56 ONLY for Kisame sealing and open mouth. b26.2 keep him preparing. b27.1 show cyan jet exhaled by 56 LEFT using multiple cyan aura FX along path and diagonal-slash cyan angle 180 (its right end x=fx.x+1100). b27.2 actually show collision with fireball still visible and shockwave instead of fading early. b27.3 spread smoke and b27.4 show secondary fight partly visible through dense layered smoke. Use cameras via scale. No empty landscape. Operate the timeline yourself. Second attempt JSON:"
+}
