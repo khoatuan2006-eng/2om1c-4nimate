@@ -17,7 +17,7 @@ const direct = dir => {
   return doc;
 };
 
-test('IDE loop without any model API: next step → guard → apply → own review → human label → done', async () => {
+test('IDE loop without any model API: next step → guard → apply → own review → explore options → human label → done', async () => {
   const f = await episodeFixture();
   const server = createStudioMcp({ baseUrl: f.studio + '/', projectId: 'proj-3', mode: 'v2', preproductionRoot: f.root });
   const client = new Client({ name: 'antigravity', version: '1' });
@@ -70,6 +70,31 @@ test('IDE loop without any model API: next step → guard → apply → own revi
 
     const clean = await call('scene_review_submit', { ...args, reviewer: 'antigravity', observations, storyCoverage, defects: [] });
     assert.equal(clean.verdict, 'pass');
+    // V3: a clean self-review is not the end — the director re-shoots its weakest cuts and keeps the best frame
+    const explore = await call('scene_next_step', args);
+    assert.equal(explore.next, 'explore_options', 'a clean review goes on to search for better cuts, not straight to the human');
+    assert.equal(explore.budget, 1, 'never more cuts than the scene has');
+    assert.deepEqual(explore.cuts, ['b1.1']);
+    const options = [
+      { axis: 'framing', idea: 'cận Minh để thấy vẻ mặt khi đứng giữa phố', patch: { shot: 'close' } },
+      { axis: 'staging', idea: 'Minh khoanh tay đứng lệch phải, phố trống bên trái', patch: { actors: [{ who: 'minh', pose: '双手抱胸', face: '认真', at: 'right' }] } },
+    ];
+    const seenAll = letters => Object.fromEntries(letters.map(l => [l, `ảnh ${l}: Minh trên phố, mặt rõ`]));
+    const shown = await client.callTool({ name: 'scene_cut_options', arguments: { ...args, cut: cutIds[0], why: 'cut rộng phẳng, Minh nhỏ, không đọc được cảm xúc', options } });
+    assert.ok(shown.content.some(c => c.type === 'image'), 'the director sees the options board');
+    const board = shown.structuredContent.value;
+    assert.equal(board.letters.length, 3, 'two options + the current cut: ' + JSON.stringify(board.rejected));
+    assert.equal((await call('scene_next_step', args)).next, 'explore_options', 'a board waits for a choice');
+    const opts1 = readJson(join(f.paths.scenesDir, 'S01.options.json')).pending.labels;
+    const better = Object.keys(opts1).find(l => opts1[l].patch?.shot === 'close');
+    const partial = await call('scene_cut_choose', { ...args, label: better, observations: { [better]: 'cận mặt Minh, rõ cảm xúc' }, reason: 'cận mặt kể được cảm xúc của Minh' });
+    assert.equal(partial.kept, false, 'a choice must describe every option on the board');
+    const chose = await call('scene_cut_choose', { ...args, label: better, observations: seenAll(board.letters), reason: 'cận mặt kể được cảm xúc của Minh, rõ hơn khung rộng' });
+    assert.match(chose.next, /scene_next_step/);
+    assert.equal((await call('scene_next_step', args)).next, 'scene_apply', 'the chosen option is applied, captured and reviewed again');
+    assert.equal((await call('scene_apply', args)).applied, true);
+    await client.callTool({ name: 'scene_review_packet', arguments: args });
+    await call('scene_review_submit', { ...args, reviewer: 'antigravity', observations, storyCoverage, defects: [] });
     assert.equal((await call('scene_next_step', args)).next, 'human_label', 'an agent pass is never approval');
 
     const dir = mkdtempSync(join(tmpdir(), 'labeled-'));

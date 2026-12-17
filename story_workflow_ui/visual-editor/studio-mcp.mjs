@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { requireStudioProtocol } from './studio-protocol.mjs';
 import { retrieveSceneContext, queryKnowledge, openMemoryDb } from './memory/knowledge-rag.mjs';
 import { episodePaths, loadSeriesBible } from './pipeline/common.mjs';
-import { sceneBrief, sceneCutPatch, sceneGuardCheck, sceneReviewPacket } from './agent-runtime/scene-tools.mjs';
+import { sceneBrief, sceneCutChoose, sceneCutOptions, sceneCutPatch, sceneGuardCheck, sceneReviewPacket } from './agent-runtime/scene-tools.mjs';
 import { sceneApply, sceneLabel, sceneLayoutProbe, sceneNextStep, sceneResourceDecide, sceneResourceGateStatus, sceneResources, sceneReviewSubmit } from './agent-runtime/ide-workflow.mjs';
 import { loadOntology, term as ontologyTerm, terms as ontologyTerms, relations as ontologyRelations, suggest as ontologySuggest, rules as ontologyRules } from './ontology/index.mjs';
 
@@ -30,6 +30,8 @@ export const WORKING_LAYER_V2_TOOLS = Object.freeze([
     'scene_brief',
     'scene_guard_check',
     'scene_cut_patch',
+    'scene_cut_options',
+    'scene_cut_choose',
     'scene_review_packet',
     'scene_next_step',
     'scene_resources',
@@ -47,7 +49,7 @@ export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, 
     projectId = id.parse(projectId); const projectPath = '/api/projects/' + projectId, workflowPath = '/api/episode-workflows/' + projectId;
     const onlyV2 = mode === 'v2';
     const allow = name => !onlyV2 || WORKING_LAYER_V2_TOOLS.includes(name);
-    const server = new McpServer({ name: 'doyin-studio', version: '2.0.0' }, { instructions: 'Operate only on the bound Studio project. Directing a preproduction scene (no model API needed; you are director and first reviewer): call scene_next_step and do exactly what it says (scene_resource_gate: show the candidate thumbnails to the human and wait for their approve/decline — never extract on your own). Loop: scene_brief -> write direction JSON (prefer recipes; only palette poses/faces; studio_ontology_query for names) -> scene_guard_check until no errors -> scene_apply -> scene_review_packet -> look at every cut image and scene_review_submit your defects -> fix your own director defects -> show the board to the human and stop -> scene_label with their words -> next scene only after they pass it. Otherwise prefer the Working Layer v2 pipeline: studio_state -> studio_catalog_search/studio_asset_sheet -> scene_plan_preview (Tier-1 fast layout check, NOT for review) -> scene_plan_apply (auto-tts/draft + Detach Guard) -> studio_preview_capture/studio_capture_image (Tier-2 Remotion verification). Never write SQLite directly or overwrite detached/locked scenes.' });
+    const server = new McpServer({ name: 'doyin-studio', version: '2.0.0' }, { instructions: 'Operate only on the bound Studio project. Directing a preproduction scene (no model API needed; you are director and first reviewer): call scene_next_step and do exactly what it says (scene_resource_gate: show the candidate thumbnails to the human and wait for their approve/decline — never extract on your own). Loop: scene_brief -> write direction JSON (prefer recipes; only palette poses/faces; studio_ontology_query for names) -> scene_guard_check until no errors -> scene_apply -> scene_review_packet -> look at every cut image and scene_review_submit your defects -> fix your own director defects -> explore_options: for the weakest cuts call scene_cut_options with 2–3 really different options and scene_cut_choose the best frame (the current cut may win) -> apply, capture and review again -> show the board to the human and stop -> scene_label with their words -> next scene only after they pass it. Otherwise prefer the Working Layer v2 pipeline: studio_state -> studio_catalog_search/studio_asset_sheet -> scene_plan_preview (Tier-1 fast layout check, NOT for review) -> scene_plan_apply (auto-tts/draft + Detach Guard) -> studio_preview_capture/studio_capture_image (Tier-2 Remotion verification). Never write SQLite directly or overwrite detached/locked scenes.' });
     const api = async (path, body, method = body ? 'POST' : 'GET') => {
         const response = await fetchImpl(base.origin + path, { method, redirect: 'error', signal: AbortSignal.timeout(60000), headers: { Origin: base.origin, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(sessionCookie ? { Cookie: sessionCookie } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
         const data = await response.json(); if (!response.ok) throw Object.assign(Error(data.error ?? 'Studio request failed'), { httpStatus: response.status, code: data.code }); return data;
@@ -246,6 +248,25 @@ export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, 
         inputSchema: { series, episode, sceneId: sceneKey, cut: z.string().regex(/^[A-Za-z0-9_-]+\.[1-9][0-9]*$/).max(60), patch: object, dryRun: z.boolean().optional() },
         annotations: { readOnlyHint: false, openWorldHint: false },
     }, args => localResult(() => sceneCutPatch({ ...args, root })));
+    const cutRef = z.string().regex(/^[A-Za-z0-9_-]+\.[1-9][0-9]*$/).max(60);
+    rawTool('scene_cut_options', {
+        description: 'Director Agent V3: after your own review finds no defect, re-shoot ONE weak cut. Give why it is weak and 2–3 options {axis: depth|framing|action|staging, idea, patch} where patch is a JSON merge patch of that cut (as scene_cut_patch). Options that add a guard error are dropped. The current cut and every option are applied and captured through Studio, then returned side by side under shuffled letters (one letter is the current cut). The saved direction and Studio are left as they were. Then look at the frames and call scene_cut_choose. No video render.',
+        inputSchema: { series, episode, sceneId: sceneKey, cut: cutRef, why: z.string().min(1).max(600), options: z.array(z.object({ axis: z.enum(['depth', 'framing', 'action', 'staging']), idea: z.string().min(1).max(300), patch: object }).strict()).min(1).max(3) },
+        annotations: { readOnlyHint: false, openWorldHint: false },
+    }, async args => {
+        try {
+            await requireStudioProtocol(base.origin, { sessionCookie, fetchImpl });
+            const { image, ...value } = await sceneCutOptions({ ...args, root, boundProjectId: projectId, studioBase: base.origin, sessionCookie, fetchImpl });
+            const content = image ? [{ type: 'image', mimeType: 'image/jpeg', data: image }] : [];
+            content.push({ type: 'text', text: JSON.stringify({ value }) });
+            return { content, structuredContent: { value } };
+        } catch (error) { const data = { error: error.message, httpStatus: error.httpStatus ?? error.details?.status, code: error.code }; return { isError: true, content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data }; }
+    });
+    rawTool('scene_cut_choose', {
+        description: 'Keep one letter of the last scene_cut_options board. observations must describe what you SEE in every letter (story read, action, depth, who covers whom, faces); reason says why the kept one tells the story best. Keeping the current cut is a valid choice. A new option is written with the same guard as scene_cut_patch.',
+        inputSchema: { series, episode, sceneId: sceneKey, label: z.string().regex(/^[A-Z]$/), observations: z.record(z.string(), z.string()), reason: z.string().min(1).max(600) },
+        annotations: { readOnlyHint: false, openWorldHint: false },
+    }, args => localResult(() => sceneCutChoose({ ...args, root })));
     rawTool('scene_review_packet', {
         description: 'After scene_plan_apply: capture the middle frame of every cut of the saved scene through Studio, run cheap pixel checks (black/blank frames, near-duplicate cuts, extreme exposure) and return per-cut images with the review checklist, the frame rubric from the ontology and the quote/intent of each cut. Approves nothing: the director must not pass its own scene (A4); the human reviews scene by scene. No render/export.',
         inputSchema: { series, episode, sceneId: sceneKey, maxImages: z.number().int().min(1).max(16).optional() },
@@ -281,7 +302,7 @@ export function createStudioMcp({ baseUrl = 'http://127.0.0.1:3022', projectId, 
         return localResult(() => sceneResourceDecide({ ...args, root, studioBase: base.origin, sessionCookie, fetchImpl }));
     });
     rawTool('scene_next_step', {
-        description: 'Start here for any scene and after every step. Enforces the single-scene sequential lock: returns blocked_previous_scene if an earlier scene has not yet received human approval (scene_label pass). Otherwise reads the scene files only and says the one next action: scene_casting, scene_casting_approval, scene_resources, scene_resource_gate, scene_prepare, scene_brief, scene_guard_check, scene_understanding, scene_apply, scene_review_packet, scene_review_submit, revise_direction, human_label or done. Survives chat restarts; never reconstruct the cursor from chat history.',
+        description: 'Start here for any scene and after every step. Enforces the single-scene sequential lock: returns blocked_previous_scene if an earlier scene has not yet received human approval (scene_label pass). Otherwise reads the scene files only and says the one next action: scene_casting, scene_casting_approval, scene_resources, scene_resource_gate, scene_prepare, scene_brief, scene_guard_check, scene_understanding, scene_apply, scene_review_packet, scene_review_submit, revise_direction, explore_options, human_label or done. Survives chat restarts; never reconstruct the cursor from chat history.',
         inputSchema: { series, episode, sceneId: sceneKey, allowUnapprovedPrevious: z.boolean().optional() },
         annotations: { readOnlyHint: true, openWorldHint: false },
     }, args => localResult(() => sceneNextStep({ ...args, root, studioBase: base.origin, sessionCookie, fetchImpl })));

@@ -164,3 +164,4 @@ asset_browser/exports/
 # --- OS ---
 .DS_Store
 Thumbs.db
+story_workflow_ui/visual-editor/evals/runs/

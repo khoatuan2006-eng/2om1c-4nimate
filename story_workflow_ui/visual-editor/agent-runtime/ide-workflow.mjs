@@ -24,6 +24,7 @@ import { recordHumanDefects } from '../memory/lessons.mjs';
 import { humanApproval } from '../memory/knowledge-rag.mjs';
 import { gateInputsMissing, main as resourceGateMain, sceneResourceGate } from '../pipeline/resource-gate.mjs';
 import { openPsdArchive } from '../pipeline/resource-resolver.mjs';
+import { OPTION_AXES, directionCuts, explorationState, optionBudget, readOptionsLog } from './option-search.mjs';
 
 const quiet = () => {};
 const file = (paths, sceneId, ext) => join(paths.scenesDir, `${sceneId}${ext}`);
@@ -171,6 +172,10 @@ async function nextStepFromFiles({ paths, series, episode, sceneId, root, allowU
   if (g.errors.length) return step('scene_guard_check', `${g.errors.length} lỗi guard chặn apply`, { errors: g.errors.slice(0, 12) });
   const unclear = understandingErrors(direction);
   if (unclear.length) return step('scene_understanding', unclear[0]);
+  // V3 option search in progress: choices change the direction one cut at a time, apply comes after the last one
+  const explore = explorationState(readOptionsLog(paths, sceneId));
+  if (explore.status === 'choose') return step('explore_options', `xem bảng phương án ${explore.pending.cut} và chọn (scene_cut_choose)`, { pending: explore.pending });
+  if (explore.status === 'exploring') return exploreStep(step, explore, readJson(file(paths, sceneId, '.review.json'), null), direction);
   const applied = readJson(file(paths, sceneId, '.applied-doc.json'), null);
   if (!applied || applied.directionSha !== directionSha(direction)) return step('scene_apply', applied ? 'direction đã đổi sau lần apply trước' : 'chưa apply lên Studio', { warnings: g.warnings.slice(0, 12) });
   const approved = humanApproval(paths.episodeDir, sceneId);
@@ -186,9 +191,21 @@ async function nextStepFromFiles({ paths, series, episode, sceneId, root, allowU
   const labelled = labels?.verdict && labels.documentRevision === packet.documentRevision;
   const ownDefects = (review.defects ?? []).filter(d => d.route === 'director' || !d.route);
   if (!labelled && review.verdict === 'revise' && ownDefects.length) return step('revise_direction', `agent tự thấy ${ownDefects.length} lỗi của đạo diễn — sửa trước khi đưa người duyệt`, { defects: ownDefects });
+  if (!labelled && explore.status === 'not-started' && directionCuts(direction).length) return exploreStep(step, { status: 'exploring', explored: 0, budget: null, done: [] }, review, direction);
   if (!labelled) return step('human_label', 'đưa bảng ảnh cho người duyệt, rồi ghi nhận xét bằng scene_label — đạo diễn không tự duyệt (A4)', { board: packet.boards ?? null, storyGaps: (review.storyCoverage ?? []).filter(c => c.cutId === null).map(c => `${c.actionId}: ${c.how}`) });
   if (labels.verdict === 'revise') return step('revise_direction', `người duyệt yêu cầu sửa ${labels.defects.length} lỗi`, { defects: labels.defects });
   return step('done', 'người duyệt đã đạt — chuyển sang cảnh sau');
+}
+
+/** V3: a review with no defect left is not the end — the director re-shoots its weakest cuts and keeps what looks best. */
+function exploreStep(step, explore, review, direction) {
+  const cuts = directionCuts(direction);
+  const budget = explore.budget ?? optionBudget(cuts.length);
+  const open = cuts.filter(c => !(explore.done ?? []).includes(c));
+  return step('explore_options',
+    `bản này không còn lỗi tự thấy, nhưng chưa phải bản tốt nhất: chọn cut yếu nhất chưa thử (${explore.explored}/${budget}) — cut kể chuyện mờ, hành động yếu, bố cục phẳng — viết 2–3 cách quay khác hẳn nhau rồi scene_cut_options; xem bảng ảnh thật và scene_cut_choose`,
+    { explored: explore.explored, budget, cuts: open, axes: OPTION_AXES,
+      yourNotes: (review?.observations ?? []).filter(o => open.includes(o.cutId)).map(o => `${o.cutId}: ${o.seen}`) });
 }
 
 /**
@@ -332,7 +349,7 @@ export function sceneReviewSubmit({ series, episode, sceneId, root, review }) {
     saved: true, round, verdict: full.verdict,
     storyGaps: (full.storyCoverage ?? []).filter(c => c.cutId === null).map(c => `${c.actionId}: ${c.how}`),
     routes: Object.fromEntries(Object.entries(routed).map(([k, v]) => [k, v.map(d => `${d.cutId} [${d.ruleId}]`)])),
-    next: routed.director?.length ? 'revise_direction (lỗi của đạo diễn), rồi scene_guard_check → scene_apply' : 'human_label — đưa bảng ảnh cho người duyệt',
+    next: routed.director?.length ? 'revise_direction (lỗi của đạo diễn), rồi scene_guard_check → scene_apply' : 'scene_next_step — chưa đưa người duyệt: tìm phương án tốt hơn cho các cut yếu nhất (explore_options) nếu cảnh chưa thử',
   };
 }
 

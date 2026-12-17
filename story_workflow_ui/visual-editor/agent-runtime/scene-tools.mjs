@@ -214,3 +214,129 @@ export async function sceneCutPatch({ series, episode, sceneId, root, cut, patch
       : (dryRun ? 'Chạy thử, file không đổi. Gọi lại không có dryRun để giữ.' : 'Bản vá thêm lỗi mới nên đã hoàn lại file như cũ. Sửa lại patch theo newErrors.'),
   };
 }
+
+/**
+ * Director Agent V3 renderer for one cut: apply a direction to Studio, capture that cut's middle frame (and its timed
+ * effect, if any) at QA scale, and return the JPEG bytes. Used for the current cut and every option alike, so the
+ * board compares like with like. The caller restores the saved direction and re-applies it when it is done.
+ */
+export function studioCutRenderer({ series, episode, sceneId, root, projectId, client }) {
+  const paths = episodePaths({ series, episode, root });
+  const render = async (direction, cut) => {
+    writeJson(directionFile(paths, sceneId), direction);
+    const res = await keepExitCode(() => stage4.main({ flags: { ...baseFlags({ series, episode, root }), apply: true, scene: sceneId, project: projectId } }, { client, log: quiet }));
+    const r = res?.[0] ?? {};
+    if (r.errors?.length && !r.documentRevision && !r.applied) throw Error(`apply phương án lỗi: ${r.errors.slice(0, 3).join('; ')}`);
+    const project = await client.project(projectId);
+    const scene = (project.scenes ?? []).find(s => s.id === sceneId || s.id.endsWith('-' + sceneId));
+    if (!scene) throw Error(`Không thấy cảnh ${sceneId} trên Studio sau apply`);
+    const { ref, index } = parseCutRef(cut);
+    const shots = scene.shots ?? [];
+    const shot = shots.find(s => s.label === cut) ?? (index === 0 ? shots.find(s => s.label === ref) : null);
+    if (!shot) throw Error(`Không thấy shot ${cut} trong cảnh đã apply (có: ${shots.map(s => s.label).join(', ')})`);
+    const mid = Math.floor((shot.from + shot.to - 1) / 2);
+    const peek = new Set(stage5.FX_PEEK_KINDS);
+    const fx = (scene.effects ?? []).find(e => peek.has(e.kind) && e.from >= shot.from && e.from < shot.to);
+    const frames = [mid];
+    if (fx) { const f = Math.min(shot.to - 1, fx.from + 4); if (Math.abs(f - mid) >= 6) frames.push(f); }
+    const capture = await client.previewEvidence(projectId, { sceneId: scene.id, documentRevision: scene.document?.revision ?? 0, frames: frames.sort((a, b) => a - b), scale: stage5.QA_CAPTURE_SCALE, format: 'jpeg' });
+    return capture.images;
+  };
+  render.restore = async direction => {
+    writeJson(directionFile(paths, sceneId), direction);
+    await keepExitCode(() => stage4.main({ flags: { ...baseFlags({ series, episode, root }), apply: true, scene: sceneId, project: projectId } }, { client, log: quiet }));
+  };
+  return render;
+}
+
+/**
+ * scene_cut_options (Director Agent V3): try 2–3 different ways to shoot ONE weak cut. Each option is guarded first
+ * (dry run, nothing kept); those that add a guard error are dropped with their errors. The current cut and the
+ * surviving options are rendered through the same renderer and laid side by side under shuffled letters. The saved
+ * direction (and Studio, via a re-apply) are left exactly as they were; nothing is chosen until scene_cut_choose.
+ */
+export async function sceneCutOptions({ series, episode, sceneId, root, cut, why, options, boundProjectId, studioBase, sessionCookie, fetchImpl, client, render, rand }) {
+  const { explorationState, newOptionsLog, readOptionsLog, shuffleLabels, validateOptionsRequest, writeOptionsLog, composeOptionsBoard } = await import('./option-search.mjs');
+  const paths = episodePaths({ series, episode, root });
+  requireScene(paths, sceneId);
+  const original = readJson(directionFile(paths, sceneId), null);
+  if (!original) throw Error(`Chưa có scenes/${sceneId}.json`);
+  parseCutRef(cut);
+  const { directionCuts } = await import('./option-search.mjs');
+  const log = readOptionsLog(paths, sceneId) ?? newOptionsLog(sceneId, directionCuts(original).length);
+  if (explorationState(log).status === 'done') return { done: true, message: `Đã thử đủ ${log.budget} cut yếu cho ${sceneId}.`, next: 'scene_next_step' };
+  const errors = validateOptionsRequest({ cut, why, options, log });
+  if (errors.length) return { rendered: false, errors };
+  const checked = [];
+  for (const o of options) {
+    const dry = await sceneCutPatch({ series, episode, sceneId, root, cut, patch: o.patch, dryRun: true });
+    checked.push({ ...o, newErrors: dry.newErrors });
+  }
+  const viable = checked.filter(o => !o.newErrors.length);
+  const rejected = checked.filter(o => o.newErrors.length).map(o => ({ idea: o.idea, newErrors: o.newErrors.slice(0, 4) }));
+  if (!viable.length) return { rendered: false, rejected, next: 'mọi phương án đều thêm lỗi guard — sửa patch theo newErrors rồi gọi lại' };
+  if (!render) {
+    const projectId = boundProjectId ?? loadEpisodeConfig(paths).projectId;
+    if (!projectId) throw Error('Thiếu projectId để chụp phương án');
+    client ??= new StudioClient({ base: studioBase, cookie: sessionCookie, ...(fetchImpl ? { fetchImpl } : {}) });
+    render = studioCutRenderer({ series, episode, sceneId, root, projectId, client });
+  }
+  const { ref, index } = parseCutRef(cut);
+  // the current cut is rendered last, so Studio ends on the saved direction without an extra apply
+  const variants = [...viable, { idea: 'bản hiện tại', axis: null, patch: null }];
+  const shots = [];
+  const started = Date.now();
+  let endedOnOriginal = false;
+  try {
+    for (const v of variants) {
+      const direction = structuredClone(original);
+      if (v.patch) { const beat = direction.beats.find(b => (b.ref ?? b.id) === ref); beat.cuts[index] = mergePatch(beat.cuts[index], v.patch); }
+      shots.push(await render(direction, cut));
+      endedOnOriginal = !v.patch;
+    }
+  } finally {
+    writeJson(directionFile(paths, sceneId), original);
+    if (!endedOnOriginal && render.restore) await render.restore(original).catch(() => null);
+  }
+  const labels = shuffleLabels(variants.length, rand);
+  const columns = Object.entries(labels).map(([letter, i]) => ({ letter, frames: shots[i] }));
+  const round = log.rounds.length + 1;
+  const boardFile = join(paths.episodeDir, 'boards', `${sceneId}-options-${cut}-r${round}.jpg`);
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  mkdirSync(join(paths.episodeDir, 'boards'), { recursive: true });
+  const board = await composeOptionsBoard(columns, { title: `${sceneId} ${cut} — ${variants.length} phương án, một trong số đó là bản hiện tại` });
+  writeFileSync(boardFile, board);
+  log.pending = { cut, why, round, board: boardFile, renderMs: Date.now() - started, labels: Object.fromEntries(Object.entries(labels).map(([l, i]) => [l, { idea: variants[i].idea, axis: variants[i].axis, patch: variants[i].patch }])), rejected };
+  writeOptionsLog(paths, sceneId, log);
+  return {
+    rendered: true, cut, board: boardFile, letters: Object.keys(labels), rejected,
+    image: board.toString('base64'),
+    next: `Xem bảng: mỗi chữ là một cách quay ${cut}, một trong số đó là bản hiện tại. Tả điều bạn thấy ở từng chữ (kể chuyện, hành động, chiều sâu, ai che ai, mặt có rõ không), rồi scene_cut_choose giữ chữ kể tốt nhất. Giữ bản hiện tại cũng là một lựa chọn đúng.`,
+  };
+}
+
+/** scene_cut_choose: keep the chosen letter. A new option is written with scene_cut_patch (guarded); the current cut stays as is. */
+export async function sceneCutChoose({ series, episode, sceneId, root, label, observations, reason }) {
+  const { explorationState, readOptionsLog, validateChoice, writeOptionsLog } = await import('./option-search.mjs');
+  const paths = episodePaths({ series, episode, root });
+  const log = readOptionsLog(paths, sceneId);
+  const errors = validateChoice({ pending: log?.pending, label, observations, reason });
+  if (errors.length) return { kept: false, errors };
+  const pending = log.pending, picked = pending.labels[label];
+  let patchResult = null;
+  if (picked.patch) {
+    patchResult = await sceneCutPatch({ series, episode, sceneId, root, cut: pending.cut, patch: picked.patch });
+    if (!patchResult.kept) return { kept: false, errors: ['phương án này giờ thêm lỗi guard (direction đã đổi?)'], newErrors: patchResult.newErrors };
+  }
+  const originalLetter = Object.entries(pending.labels).find(([, v]) => !v.patch)?.[0];
+  log.rounds.push({ cut: pending.cut, why: pending.why, round: pending.round, board: pending.board, renderMs: pending.renderMs, options: pending.labels, rejected: pending.rejected, label, chosen: picked.patch ? 'option' : 'original', originalLetter, observations, reason, at: new Date().toISOString() });
+  log.pending = null;
+  const state = explorationState(log);
+  if (state.status === 'done') log.status = 'done';
+  writeOptionsLog(paths, sceneId, log);
+  return {
+    kept: true, cut: pending.cut, chosen: picked.patch ? `phương án mới: ${picked.idea}` : 'giữ bản hiện tại', originalWas: originalLetter,
+    explored: state.explored, budget: state.budget,
+    next: state.status === 'done' ? 'scene_next_step (apply bản đã chọn, chụp lại, tự soi lại rồi đưa người duyệt)' : `chọn cut yếu tiếp theo (${state.explored}/${state.budget}) và gọi scene_cut_options`,
+  };
+}
