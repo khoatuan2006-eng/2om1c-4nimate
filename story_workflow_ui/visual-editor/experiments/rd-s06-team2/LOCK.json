@@ -1,0 +1,151 @@
+{
+ "lockedAt": "2026-12-17T01:32:29.859Z",
+ "commits": {
+  "team1": "2ab9003964a2ecbecddbb4e354b96a4789b0d9b0",
+  "evaluator": "cc10aaf1e494b3b9b52c9198616273f58dc99def"
+ },
+ "branch": "cloud/rd-s06-system-2",
+ "baseline": {
+  "C3": {
+   "path": "scratch/RD-v3-rebuilt/runs/C3/selected-timeline.json",
+   "sha256": "3db5113970c04ce44e8bb6c3f71787ef91af8978c66896ee48522951454551a9",
+   "provenance": "rebuilt"
+  },
+  "E2": {
+   "path": "scratch/RD-v3-rebuilt/runs/E2/selected-timeline.json",
+   "sha256": "88411f3a7d2cfdf34bbde56f8510f38526cf95ae41f73a692ac282d346b947a9",
+   "provenance": "rebuilt"
+  }
+ },
+ "inputs": {
+  "template": "a45afadb3b1780fa02a9c9de98813bdf108c7a7cbd85eebaa8acf4e6f282b87b",
+  "assets": "c353c466d444275d531a205269cc013cc0938dfa93ffb64baf135d848a4509dd",
+  "take3C3": "8fdaf71c88273488c5f0ac914225e3ad540f6883188e9bf0e028467918e94000",
+  "take3E2": "3792470ceb0fd75249d2c21babf9048191414a4b01ee33a85230dfca61fbddfd",
+  "v3C3": "3db5113970c04ce44e8bb6c3f71787ef91af8978c66896ee48522951454551a9",
+  "v3C3Provenance": "rebuilt",
+  "v3E2": "88411f3a7d2cfdf34bbde56f8510f38526cf95ae41f73a692ac282d346b947a9",
+  "v3E2Provenance": "rebuilt"
+ },
+ "v3Reference": {
+  "C3": {
+   "fail": 3,
+   "unknown": 4
+  },
+  "E2": {
+   "fail": 12,
+   "unknown": 0
+  },
+  "note": "số trong đề bài; bản dựng lại cho đúng các số này qua cùng đường chấm makeGrader của cc10aaf"
+ },
+ "realBaselineZip": "S06-RD-baseline.zip KHÔNG có: baseline là bản dựng lại từ 79 phương án Team 1 (2ab9003, candidates.mjs --source all) qua cc10aaf cli-v3 run --images; SHA-256 của V3 thật chưa đối chiếu được",
+ "frames": {
+  "contract": 42,
+  "extra": [
+   {
+    "cutId": "b24.4",
+    "frame": 210,
+    "kind": "fx-onset"
+   },
+   {
+    "cutId": "b25.1",
+    "frame": 282,
+    "kind": "fx-onset"
+   },
+   {
+    "cutId": "b25.2",
+    "frame": 358,
+    "kind": "fx-onset"
+   },
+   {
+    "cutId": "b25.3",
+    "frame": 436,
+    "kind": "fx-onset"
+   },
+   {
+    "cutId": "b25.4",
+    "frame": 516,
+    "kind": "fx-onset"
+   },
+   {
+    "cutId": "b26.1",
+    "frame": 611,
+    "kind": "fx-onset"
+   },
+   {
+    "cutId": "b26.2",
+    "frame": 698,
+    "kind": "fx-onset"
+   },
+   {
+    "cutId": "b27.1",
+    "frame": 785,
+    "kind": "fx-onset"
+   },
+   {
+    "cutId": "b27.1",
+    "frame": 789,
+    "kind": "contact-cue+10"
+   },
+   {
+    "cutId": "b27.2",
+    "frame": 876,
+    "kind": "fx-onset"
+   }
+  ],
+  "total": 52
+ },
+ "budget": {
+  "improvementRounds": 2,
+  "roundDefinition": "một lần xem kết quả trên tập phát triển (C3+E2) rồi sửa giải pháp; sửa lỗi cài đặt ghi riêng",
+  "maxNewStillsPerAgentMain": 400,
+  "ablation": "bắt buộc một lần chạy tắt thành phần cốt lõi trên cả C3 và E2",
+  "captureConcurrency": 1
+ },
+ "holdout": {
+  "count": 8,
+  "seed": 20261217,
+  "labelsSha256": "4d66191196ec29ca0c4cc2dbd6e52c3969df5a9e35eb29469a7e957fc4d543a7",
+  "builderSha256": "04af9db05c18920833addeaa98881c2f1e775292f6de0156d0caa670a543f5a2",
+  "cases": [
+   {
+    "id": "h1",
+    "takeSha256": "a1e8e0c419228a2291f6f8ef6f2d472fe72663bbb070dc45c38c7b96f792b811"
+   },
+   {
+    "id": "h2",
+    "takeSha256": "8ecba2ca7344ae8fd8caa6410af12da7f5b0d44332aaadd398674fc10620ba89"
+   },
+   {
+    "id": "h3",
+    "takeSha256": "b1b73daeec5756d1e9bfa56d13a01a22d953d831d952db85ad93e85422838dd6"
+   },
+   {
+    "id": "h4",
+    "takeSha256": "f418311d62a07d630684c04cf197abba7a94ab1fc3f68dba9c937ba008791ce6"
+   },
+   {
+    "id": "h5",
+    "takeSha256": "be5ae2a5fd7a5b1afdb366013691a9ebe6880ec028080937471b94adc523fe7f"
+   },
+   {
+    "id": "h6",
+    "takeSha256": "43cd877b4948da2dbb4f8dddc42da76f9f7b399b8169a56b1568e0e77fad187f"
+   },
+   {
+    "id": "h7",
+    "takeSha256": "77ad4776b97f3c5a7a39e443de1e8d85d4c9d4810e4cfe17173010eafaf8b76e"
+   },
+   {
+    "id": "h8",
+    "takeSha256": "51b7c87f61f30ce23250b3304a925f7b0e4472883f1a170fee41f080c5d9bec4"
+   }
+  ],
+  "keptAt": "ngoài repo cho tới khi cả ba hướng khóa code"
+ },
+ "solverRules": [
+  "không import audit*.mjs, selector.mjs, continuity.mjs, criteria*.mjs, candidates.mjs, holdout*, fixtures* của s06-evaluation và không import shared/grade.mjs: bộ chấm là trọng tài",
+  "được dùng geometry.mjs, adapter.mjs, render.mjs, visibility-v2.mjs (đo điểm ảnh), Studio compiler/renderer",
+  "không hardcode S06, id cut, tên nhân vật, tọa độ đáp án; mapping/nhãn thủ công đặt riêng và khai báo"
+ ]
+}
