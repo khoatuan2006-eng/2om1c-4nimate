@@ -1,0 +1,15 @@
+source,cutId,frame,blindPair,winner,reason,severity
+E2,b24.1,0,6a58601e,d-ablate,"Two clones address their opponent: B turns the opponent at right into a third blond clone; A shows Kisame there",critical
+E2,b24.2,58,519a7059,d-ablate,"B makes the opponent at right a third blond clone doing the hand seal; A shows Kisame",critical
+E2,b24.3,125,757adfad,d-ablate,"B makes the opponent at right a third blond clone; A shows Kisame",critical
+E2,b24.4,204,cccff56e,d-ablate,"Fire streams identical on both sides; B makes the opponent at right a third blond clone, A shows Kisame as the target",critical
+E2,b25.1,276,cdf3453c,d-ablate,"A makes the fireball's target a third blond clone; B shows Kisame as the target",critical
+E2,b25.2,352,279a1120,d-ablate,"A right-hand figure is a blond boy, not Kisame; B shows Kisame as the fireball target",critical
+E2,b25.3,430,b078063e,d-ablate,"B shows a blond boy beside the fireball where narration targets Kisame; A shows Kisame",critical
+E2,b25.4,510,2718a113,d-ablate,"B shows a blond boy under the fireball; A shows Kisame",critical
+E2,b26.1,605,0633383a,d-ablate,"B chakra aura on a blond boy, not Kisame; A shows Kisame",critical
+E2,b26.2,692,44fd43ee,d-ablate,"Both show Kisame; B fireball points up-right away from Kisame, A points level at him",major
+E2,b27.1,779,23cc1717,d-ablate,"A shows a blond boy as the water caster; B shows Kisame (water panel sits over his body rather than leaving the mouth, but right person)",critical
+E2,b27.2,870,e1733bbe,d-ablate,"B shows a blond boy behind the water pillars; A shows Kisame's grey face and headband there",critical
+E2,b27.3,,,identical,"cut giống hệt V3",none
+E2,b27.4,,,identical,"cut giống hệt V3",none

@@ -21,7 +21,7 @@ const labelsRaw = fs.readFileSync(path.join(dir, 'labels.json'));
 const labelsSha = createHash('sha256').update(labelsRaw).digest('hex');
 if (labelsSha !== lock.labelsSha256) throw new Error(`labels.json sha ${labelsSha} ≠ LOCK ${lock.labelsSha256}`);
 const labels = JSON.parse(labelsRaw).cases;
-const bad = f => f.status === 'fail' || f.status === 'UNKNOWN';
+const bad = f => f.status === 'fail' || String(f.status).toLowerCase() === 'unknown';
 const out = [];
 for (const c of labels) {
   const take = JSON.parse(fs.readFileSync(path.join(dir, `${c.id}.json`)));

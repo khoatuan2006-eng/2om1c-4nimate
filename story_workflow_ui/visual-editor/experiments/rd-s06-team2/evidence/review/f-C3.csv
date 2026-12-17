@@ -1,0 +1,15 @@
+source,cutId,frame,blindPair,winner,reason,severity
+C3,b24.1,,,identical,"cut giống hệt V3",none
+C3,b24.2,,,identical,"cut giống hệt V3",none
+C3,b24.3,,,identical,"cut giống hệt V3",none
+C3,b24.4,240,68fff5c1,tie,"Close-up of both clones: each side has two fire streams, each from its own mouth; B is only a slightly tighter framing, and on both sides the front clone's stream crosses the rear clone's chest",none
+C3,b25.1,351,035ecce5,tie,"Fireball-only shot, no character in frame: both fireballs point right and travel right; B is only shifted further right each frame, and both stay fully visible",minor
+C3,b25.2,429,b01a5361,v3,"Fireball-only shot, near identical; at f429 B pushes more of the fireball past the right edge, A keeps more of it visible",minor
+C3,b25.3,,,identical,"cut giống hệt V3",none
+C3,b25.4,604,cfebb05c,f,"Close-up of Kisame, near identical; at f604 A fireball head overlaps the edge of Kisame's face, B stops just short of it",minor
+C3,b26.1,,,identical,"cut giống hệt V3",none
+C3,b26.2,778,cc0a8ee8,f,"Close-up of Kisame: B flame stands vertical pointing up, not at Kisame; A fireball points at him",major
+C3,b27.1,869,3a125b5c,f,"B flame stands vertical pointing up, not at Kisame; A fireball points at Kisame (tip touches his cheek at f869); no clear water stream on either side",major
+C3,b27.2,870,f25139e3,f,"A deletes the fireball entirely (only rings and faded Kisame); B keeps the fireball meeting Kisame, though it overlaps his face",critical
+C3,b27.3,,,identical,"cut giống hệt V3",none
+C3,b27.4,,,identical,"cut giống hệt V3",none

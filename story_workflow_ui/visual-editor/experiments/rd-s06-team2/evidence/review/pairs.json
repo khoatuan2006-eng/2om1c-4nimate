@@ -1,0 +1,842 @@
+{
+ "seed": 7,
+ "pairs": [
+  {
+   "pairId": "ece0b3c7",
+   "source": "E2",
+   "cutId": "b25.1",
+   "frames": [
+    276,
+    282,
+    314,
+    351
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/ece0b3c7.jpg"
+  },
+  {
+   "pairId": "8886a0a9",
+   "source": "E2",
+   "cutId": "b27.3",
+   "frames": [
+    968,
+    1017,
+    1065
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/8886a0a9.jpg"
+  },
+  {
+   "pairId": "08371768",
+   "source": "E2",
+   "cutId": "b25.2",
+   "frames": [
+    352,
+    358,
+    391,
+    429
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/08371768.jpg"
+  },
+  {
+   "pairId": "893a452e",
+   "source": "E2",
+   "cutId": "b27.2",
+   "frames": [
+    870,
+    876,
+    919,
+    967
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/893a452e.jpg"
+  },
+  {
+   "pairId": "a07d8c58",
+   "source": "E2",
+   "cutId": "b25.2",
+   "frames": [
+    352,
+    358,
+    391,
+    429
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/a07d8c58.jpg"
+  },
+  {
+   "pairId": "592ada6e",
+   "source": "E2",
+   "cutId": "b25.1",
+   "frames": [
+    276,
+    282,
+    314,
+    351
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/592ada6e.jpg"
+  },
+  {
+   "pairId": "8075aa51",
+   "source": "E2",
+   "cutId": "b27.1",
+   "frames": [
+    779,
+    785,
+    789,
+    824,
+    869
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/8075aa51.jpg"
+  },
+  {
+   "pairId": "cdf3453c",
+   "source": "E2",
+   "cutId": "b25.1",
+   "frames": [
+    276,
+    282,
+    314,
+    351
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/cdf3453c.jpg"
+  },
+  {
+   "pairId": "47be993f",
+   "source": "E2",
+   "cutId": "b27.1",
+   "frames": [
+    779,
+    785,
+    789,
+    824,
+    869
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/47be993f.jpg"
+  },
+  {
+   "pairId": "82d65e17",
+   "source": "E2",
+   "cutId": "b26.2",
+   "frames": [
+    692,
+    698,
+    735,
+    778
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/82d65e17.jpg"
+  },
+  {
+   "pairId": "e1733bbe",
+   "source": "E2",
+   "cutId": "b27.2",
+   "frames": [
+    870,
+    876,
+    919,
+    967
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/e1733bbe.jpg"
+  },
+  {
+   "pairId": "f25139e3",
+   "source": "C3",
+   "cutId": "b27.2",
+   "frames": [
+    870,
+    876,
+    919,
+    967
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/f25139e3.jpg"
+  },
+  {
+   "pairId": "bfce01da",
+   "source": "C3",
+   "cutId": "b26.2",
+   "frames": [
+    692,
+    698,
+    735,
+    778
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/bfce01da.jpg"
+  },
+  {
+   "pairId": "52f61ce3",
+   "source": "E2",
+   "cutId": "b24.2",
+   "frames": [
+    58,
+    91,
+    124
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/52f61ce3.jpg"
+  },
+  {
+   "pairId": "c17df66b",
+   "source": "E2",
+   "cutId": "b25.4",
+   "frames": [
+    510,
+    516,
+    557,
+    604
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/c17df66b.jpg"
+  },
+  {
+   "pairId": "da34b6bf",
+   "source": "E2",
+   "cutId": "b27.3",
+   "frames": [
+    968,
+    1017,
+    1065
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/da34b6bf.jpg"
+  },
+  {
+   "pairId": "6a58601e",
+   "source": "E2",
+   "cutId": "b24.1",
+   "frames": [
+    0,
+    29,
+    57
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/6a58601e.jpg"
+  },
+  {
+   "pairId": "519a7059",
+   "source": "E2",
+   "cutId": "b24.2",
+   "frames": [
+    58,
+    91,
+    124
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/519a7059.jpg"
+  },
+  {
+   "pairId": "9c8313f3",
+   "source": "E2",
+   "cutId": "b26.1",
+   "frames": [
+    605,
+    611,
+    648,
+    691
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/9c8313f3.jpg"
+  },
+  {
+   "pairId": "f53434b5",
+   "source": "E2",
+   "cutId": "b27.1",
+   "frames": [
+    779,
+    785,
+    789,
+    824,
+    869
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/f53434b5.jpg"
+  },
+  {
+   "pairId": "65417d92",
+   "source": "C3",
+   "cutId": "b27.1",
+   "frames": [
+    779,
+    785,
+    789,
+    824,
+    869
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/65417d92.jpg"
+  },
+  {
+   "pairId": "175cde04",
+   "source": "E2",
+   "cutId": "b27.2",
+   "frames": [
+    870,
+    876,
+    919,
+    967
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/175cde04.jpg"
+  },
+  {
+   "pairId": "2718a113",
+   "source": "E2",
+   "cutId": "b25.4",
+   "frames": [
+    510,
+    516,
+    557,
+    604
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/2718a113.jpg"
+  },
+  {
+   "pairId": "976c045f",
+   "source": "C3",
+   "cutId": "b27.1",
+   "frames": [
+    779,
+    785,
+    789,
+    824,
+    869
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/976c045f.jpg"
+  },
+  {
+   "pairId": "cccff56e",
+   "source": "E2",
+   "cutId": "b24.4",
+   "frames": [
+    204,
+    210,
+    240,
+    275
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/cccff56e.jpg"
+  },
+  {
+   "pairId": "cc0a8ee8",
+   "source": "C3",
+   "cutId": "b26.2",
+   "frames": [
+    692,
+    698,
+    735,
+    778
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/cc0a8ee8.jpg"
+  },
+  {
+   "pairId": "6076e51a",
+   "source": "E2",
+   "cutId": "b24.1",
+   "frames": [
+    0,
+    29,
+    57
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/6076e51a.jpg"
+  },
+  {
+   "pairId": "7baad5bc",
+   "source": "E2",
+   "cutId": "b24.4",
+   "frames": [
+    204,
+    210,
+    240,
+    275
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/7baad5bc.jpg"
+  },
+  {
+   "pairId": "58511d83",
+   "source": "E2",
+   "cutId": "b24.3",
+   "frames": [
+    125,
+    164,
+    203
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/58511d83.jpg"
+  },
+  {
+   "pairId": "3a125b5c",
+   "source": "C3",
+   "cutId": "b27.1",
+   "frames": [
+    779,
+    785,
+    789,
+    824,
+    869
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/3a125b5c.jpg"
+  },
+  {
+   "pairId": "b078063e",
+   "source": "E2",
+   "cutId": "b25.3",
+   "frames": [
+    430,
+    436,
+    470,
+    509
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/b078063e.jpg"
+  },
+  {
+   "pairId": "0093ed7b",
+   "source": "E2",
+   "cutId": "b24.3",
+   "frames": [
+    125,
+    164,
+    203
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/0093ed7b.jpg"
+  },
+  {
+   "pairId": "503fb513",
+   "source": "E2",
+   "cutId": "b25.3",
+   "frames": [
+    430,
+    436,
+    470,
+    509
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/503fb513.jpg"
+  },
+  {
+   "pairId": "f7c612df",
+   "source": "C3",
+   "cutId": "b26.2",
+   "frames": [
+    692,
+    698,
+    735,
+    778
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/f7c612df.jpg"
+  },
+  {
+   "pairId": "23fa4617",
+   "source": "E2",
+   "cutId": "b24.4",
+   "frames": [
+    204,
+    210,
+    240,
+    275
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/23fa4617.jpg"
+  },
+  {
+   "pairId": "880d20f2",
+   "source": "E2",
+   "cutId": "b24.2",
+   "frames": [
+    58,
+    91,
+    124
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/880d20f2.jpg"
+  },
+  {
+   "pairId": "fabdcd07",
+   "source": "E2",
+   "cutId": "b25.3",
+   "frames": [
+    430,
+    436,
+    470,
+    509
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/fabdcd07.jpg"
+  },
+  {
+   "pairId": "eb4043e0",
+   "source": "E2",
+   "cutId": "b26.1",
+   "frames": [
+    605,
+    611,
+    648,
+    691
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/eb4043e0.jpg"
+  },
+  {
+   "pairId": "df4d400d",
+   "source": "E2",
+   "cutId": "b25.2",
+   "frames": [
+    352,
+    358,
+    391,
+    429
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/df4d400d.jpg"
+  },
+  {
+   "pairId": "cfebb05c",
+   "source": "C3",
+   "cutId": "b25.4",
+   "frames": [
+    510,
+    516,
+    557,
+    604
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/cfebb05c.jpg"
+  },
+  {
+   "pairId": "00bf3c9e",
+   "source": "E2",
+   "cutId": "b24.3",
+   "frames": [
+    125,
+    164,
+    203
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/00bf3c9e.jpg"
+  },
+  {
+   "pairId": "e9883855",
+   "source": "E2",
+   "cutId": "b27.4",
+   "frames": [
+    1066,
+    1115,
+    1164
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/e9883855.jpg"
+  },
+  {
+   "pairId": "23cc1717",
+   "source": "E2",
+   "cutId": "b27.1",
+   "frames": [
+    779,
+    785,
+    789,
+    824,
+    869
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/23cc1717.jpg"
+  },
+  {
+   "pairId": "978799c9",
+   "source": "C3",
+   "cutId": "b26.2",
+   "frames": [
+    692,
+    698,
+    735,
+    778
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/978799c9.jpg"
+  },
+  {
+   "pairId": "465b1620",
+   "source": "E2",
+   "cutId": "b24.1",
+   "frames": [
+    0,
+    29,
+    57
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/465b1620.jpg"
+  },
+  {
+   "pairId": "53cfebc1",
+   "source": "E2",
+   "cutId": "b24.4",
+   "frames": [
+    204,
+    210,
+    240,
+    275
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/53cfebc1.jpg"
+  },
+  {
+   "pairId": "1d3d7455",
+   "source": "E2",
+   "cutId": "b27.4",
+   "frames": [
+    1066,
+    1115,
+    1164
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/1d3d7455.jpg"
+  },
+  {
+   "pairId": "44fd43ee",
+   "source": "E2",
+   "cutId": "b26.2",
+   "frames": [
+    692,
+    698,
+    735,
+    778
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/44fd43ee.jpg"
+  },
+  {
+   "pairId": "6938561f",
+   "source": "E2",
+   "cutId": "b25.4",
+   "frames": [
+    510,
+    516,
+    557,
+    604
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/6938561f.jpg"
+  },
+  {
+   "pairId": "ae146f4a",
+   "source": "E2",
+   "cutId": "b26.1",
+   "frames": [
+    605,
+    611,
+    648,
+    691
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/ae146f4a.jpg"
+  },
+  {
+   "pairId": "b01a5361",
+   "source": "C3",
+   "cutId": "b25.2",
+   "frames": [
+    352,
+    358,
+    391,
+    429
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/b01a5361.jpg"
+  },
+  {
+   "pairId": "035ecce5",
+   "source": "C3",
+   "cutId": "b25.1",
+   "frames": [
+    276,
+    282,
+    314,
+    351
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/035ecce5.jpg"
+  },
+  {
+   "pairId": "782ddea6",
+   "source": "E2",
+   "cutId": "b25.4",
+   "frames": [
+    510,
+    516,
+    557,
+    604
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/782ddea6.jpg"
+  },
+  {
+   "pairId": "0633383a",
+   "source": "E2",
+   "cutId": "b26.1",
+   "frames": [
+    605,
+    611,
+    648,
+    691
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/0633383a.jpg"
+  },
+  {
+   "pairId": "68fff5c1",
+   "source": "C3",
+   "cutId": "b24.4",
+   "frames": [
+    204,
+    210,
+    240,
+    275
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/68fff5c1.jpg"
+  },
+  {
+   "pairId": "cb85b0c9",
+   "source": "E2",
+   "cutId": "b27.2",
+   "frames": [
+    870,
+    876,
+    919,
+    967
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/cb85b0c9.jpg"
+  },
+  {
+   "pairId": "5fb477ed",
+   "source": "E2",
+   "cutId": "b26.2",
+   "frames": [
+    692,
+    698,
+    735,
+    778
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/5fb477ed.jpg"
+  },
+  {
+   "pairId": "0a0374da",
+   "source": "E2",
+   "cutId": "b24.2",
+   "frames": [
+    58,
+    91,
+    124
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/0a0374da.jpg"
+  },
+  {
+   "pairId": "fbebdb98",
+   "source": "E2",
+   "cutId": "b25.3",
+   "frames": [
+    430,
+    436,
+    470,
+    509
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/fbebdb98.jpg"
+  },
+  {
+   "pairId": "8589e5cc",
+   "source": "E2",
+   "cutId": "b24.1",
+   "frames": [
+    0,
+    29,
+    57
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/8589e5cc.jpg"
+  },
+  {
+   "pairId": "91ff6b97",
+   "source": "E2",
+   "cutId": "b25.1",
+   "frames": [
+    276,
+    282,
+    314,
+    351
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/91ff6b97.jpg"
+  },
+  {
+   "pairId": "dfe93d38",
+   "source": "C3",
+   "cutId": "b27.1",
+   "frames": [
+    779,
+    785,
+    789,
+    824,
+    869
+   ],
+   "narration": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra, gào thét lao thẳng tới nghênh đón quả cầu lửa trắng lóa; thủy hỏa tương ngộ, định sẵn không đội trời chung! Một lượng hơi nước khổng lồ trong chớp mắt bùng lên, bao phủ kín mít toàn bộ sườn núi! Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi ở phía bên kia cũng bị cuốn vào màn sương mù dày đặc này.",
+   "board": "boards/dfe93d38.jpg"
+  },
+  {
+   "pairId": "a8ef5fc9",
+   "source": "E2",
+   "cutId": "b26.2",
+   "frames": [
+    692,
+    698,
+    735,
+    778
+   ],
+   "narration": "Hoshigaki Kisame đứng cách đó không xa, sắc mặt nghiêm trọng, chakra trong cơ thể cuộn trào mãnh liệt: \"Thủy Độn: Đại Bạo Thủy Xung Ba!\"",
+   "board": "boards/a8ef5fc9.jpg"
+  },
+  {
+   "pairId": "757adfad",
+   "source": "E2",
+   "cutId": "b24.3",
+   "frames": [
+    125,
+    164,
+    203
+   ],
+   "narration": "\"Nghe nói ngươi rất giỏi hấp thụ chakra!\" Hai phân thân vừa chém đứt thủy lao đồng thời dùng bốn tay kết ấn; hít một hơi thật sâu khiến lồng ngực phồng lớn, thân người ngả hẳn ra sau rồi đột ngột lao về phía trước, từ miệng hai người phun ra một luồng hỏa diễm nóng rực:",
+   "board": "boards/757adfad.jpg"
+  },
+  {
+   "pairId": "279a1120",
+   "source": "E2",
+   "cutId": "b25.2",
+   "frames": [
+    352,
+    358,
+    391,
+    429
+   ],
+   "narration": "\"Hỏa Độn: Siêu Viêm Chiếu Nhật!\" Quả cầu lửa cháy rực đến mức trắng lóa như mũi tên rời cung, lao vút về phía Kisame; hơi nước trong bán kính vài mét xung quanh quả cầu lửa lập tức bốc hơi sạch sẽ như chưa từng tồn tại; sức nóng khủng khiếp nung đốt khiến cả không gian xung quanh dường như cũng bị vặn vẹo biến dạng!",
+   "board": "boards/279a1120.jpg"
+  }
+ ]
+}

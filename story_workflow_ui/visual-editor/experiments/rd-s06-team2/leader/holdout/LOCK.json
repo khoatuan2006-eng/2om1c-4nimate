@@ -1,0 +1,39 @@
+{
+ "seed": 20261217,
+ "labelsSha256": "4d66191196ec29ca0c4cc2dbd6e52c3969df5a9e35eb29469a7e957fc4d543a7",
+ "builderSha256": "04af9db05c18920833addeaa98881c2f1e775292f6de0156d0caa670a543f5a2",
+ "cases": [
+  {
+   "id": "h1",
+   "takeSha256": "a1e8e0c419228a2291f6f8ef6f2d472fe72663bbb070dc45c38c7b96f792b811"
+  },
+  {
+   "id": "h2",
+   "takeSha256": "8ecba2ca7344ae8fd8caa6410af12da7f5b0d44332aaadd398674fc10620ba89"
+  },
+  {
+   "id": "h3",
+   "takeSha256": "b1b73daeec5756d1e9bfa56d13a01a22d953d831d952db85ad93e85422838dd6"
+  },
+  {
+   "id": "h4",
+   "takeSha256": "f418311d62a07d630684c04cf197abba7a94ab1fc3f68dba9c937ba008791ce6"
+  },
+  {
+   "id": "h5",
+   "takeSha256": "be5ae2a5fd7a5b1afdb366013691a9ebe6880ec028080937471b94adc523fe7f"
+  },
+  {
+   "id": "h6",
+   "takeSha256": "43cd877b4948da2dbb4f8dddc42da76f9f7b399b8169a56b1568e0e77fad187f"
+  },
+  {
+   "id": "h7",
+   "takeSha256": "77ad4776b97f3c5a7a39e443de1e8d85d4c9d4810e4cfe17173010eafaf8b76e"
+  },
+  {
+   "id": "h8",
+   "takeSha256": "51b7c87f61f30ce23250b3304a925f7b0e4472883f1a170fee41f080c5d9bec4"
+  }
+ ]
+}

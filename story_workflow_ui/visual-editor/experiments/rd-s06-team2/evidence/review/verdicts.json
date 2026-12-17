@@ -1,0 +1,460 @@
+{
+ "reviewer": "blind subagent",
+ "verdicts": [
+  {
+   "pairId": "ece0b3c7",
+   "winner": "B",
+   "frame": 276,
+   "reason": "A makes the fireball's target a third blond clone; B shows Kisame as the target",
+   "severity": "critical"
+  },
+  {
+   "pairId": "8886a0a9",
+   "winner": "A",
+   "frame": 968,
+   "reason": "B puts a blond boy at Kisame's spot behind the steam; A shows Kisame (headband, grey face) there",
+   "severity": "critical"
+  },
+  {
+   "pairId": "08371768",
+   "winner": "B",
+   "frame": 352,
+   "reason": "A makes the fireball's target a third blond clone; B shows Kisame as the target (fireball reaches his face at f429, but right person)",
+   "severity": "critical"
+  },
+  {
+   "pairId": "893a452e",
+   "winner": "A",
+   "frame": 870,
+   "reason": "B shows a blond boy's face behind the water pillars where Kisame should be; A keeps that figure hidden behind the water swirl (not identifiable, but not the wrong person)",
+   "severity": "critical"
+  },
+  {
+   "pairId": "a07d8c58",
+   "winner": "B",
+   "frame": 352,
+   "reason": "A puts a blond spiky-haired boy at right where Kisame stands; B shows Kisame (blue-grey, headband, Akatsuki cloak) as fireball target",
+   "severity": "critical"
+  },
+  {
+   "pairId": "592ada6e",
+   "winner": "A",
+   "frame": 276,
+   "reason": "B makes the fireball's target a third blond clone; A shows Kisame (fireball reaches his face at f351, but right person)",
+   "severity": "critical"
+  },
+  {
+   "pairId": "8075aa51",
+   "winner": "A",
+   "frame": 779,
+   "reason": "Narration: water from Kisame's mouth. B shows a blond boy with water beside him; A shows Kisame with the water stream starting at his mouth",
+   "severity": "critical"
+  },
+  {
+   "pairId": "cdf3453c",
+   "winner": "B",
+   "frame": 276,
+   "reason": "A makes the fireball's target a third blond clone; B shows Kisame as the target",
+   "severity": "critical"
+  },
+  {
+   "pairId": "47be993f",
+   "winner": "A",
+   "frame": 779,
+   "reason": "B shows a blond boy as the water caster; A shows Kisame (water ribbon drawn over his mouth and body, but right person)",
+   "severity": "critical"
+  },
+  {
+   "pairId": "82d65e17",
+   "winner": "A",
+   "frame": 692,
+   "reason": "Both show Kisame; B fireball tilts up and points skyward away from Kisame, A flies level toward him",
+   "severity": "major"
+  },
+  {
+   "pairId": "e1733bbe",
+   "winner": "A",
+   "frame": 870,
+   "reason": "B shows a blond boy behind the water pillars; A shows Kisame's grey face and headband there",
+   "severity": "critical"
+  },
+  {
+   "pairId": "f25139e3",
+   "winner": "B",
+   "frame": 870,
+   "reason": "A deletes the fireball entirely (only rings and faded Kisame); B keeps the fireball meeting Kisame, though it overlaps his face",
+   "severity": "critical"
+  },
+  {
+   "pairId": "bfce01da",
+   "winner": "B",
+   "frame": 778,
+   "reason": "Close-up of Kisame: A flame stands vertical pointing up, not at Kisame; B fireball points at Kisame (tip grazes his cheek)",
+   "severity": "major"
+  },
+  {
+   "pairId": "52f61ce3",
+   "winner": "A",
+   "frame": 58,
+   "reason": "B makes the opponent at right a third blond clone doing the hand seal (narration says only two clones seal); A shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "c17df66b",
+   "winner": "B",
+   "frame": 510,
+   "reason": "A shows a blond boy engulfed by the fireball; B shows Kisame as the target",
+   "severity": "critical"
+  },
+  {
+   "pairId": "da34b6bf",
+   "winner": "B",
+   "frame": 968,
+   "reason": "A puts a blond boy at Kisame's spot behind the steam; B shows Kisame there",
+   "severity": "critical"
+  },
+  {
+   "pairId": "6a58601e",
+   "winner": "A",
+   "frame": 0,
+   "reason": "Two clones address their opponent: B turns the opponent at right into a third blond clone; A shows Kisame there",
+   "severity": "critical"
+  },
+  {
+   "pairId": "519a7059",
+   "winner": "A",
+   "frame": 58,
+   "reason": "B makes the opponent at right a third blond clone doing the hand seal; A shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "9c8313f3",
+   "winner": "B",
+   "frame": 605,
+   "reason": "Narration names Kisame gathering chakra: A puts the blue chakra aura on a blond boy; B on Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "f53434b5",
+   "winner": "B",
+   "frame": 779,
+   "reason": "A shows a blond boy as the water caster; B shows Kisame with water at his mouth",
+   "severity": "critical"
+  },
+  {
+   "pairId": "65417d92",
+   "winner": "B",
+   "frame": 869,
+   "reason": "Close-up of Kisame, neither side shows a clear water stream from his mouth; A flame stands vertical pointing up, B fireball points level at Kisame",
+   "severity": "major"
+  },
+  {
+   "pairId": "175cde04",
+   "winner": "B",
+   "frame": 870,
+   "reason": "A shows a blond boy behind the water pillars; B shows Kisame there",
+   "severity": "critical"
+  },
+  {
+   "pairId": "2718a113",
+   "winner": "A",
+   "frame": 510,
+   "reason": "B shows a blond boy under the fireball; A shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "976c045f",
+   "winner": "A",
+   "frame": 869,
+   "reason": "Close-up of Kisame, neither side shows a clear water stream from his mouth; B flame stands vertical pointing up, A fireball points level at Kisame",
+   "severity": "major"
+  },
+  {
+   "pairId": "cccff56e",
+   "winner": "A",
+   "frame": 204,
+   "reason": "Fire streams identical on both sides; B makes the opponent at right a third blond clone, A shows Kisame as the target",
+   "severity": "critical"
+  },
+  {
+   "pairId": "cc0a8ee8",
+   "winner": "A",
+   "frame": 778,
+   "reason": "Close-up of Kisame: B flame stands vertical pointing up, not at Kisame; A fireball points at him",
+   "severity": "major"
+  },
+  {
+   "pairId": "6076e51a",
+   "winner": "A",
+   "frame": 0,
+   "reason": "B turns the opponent at right into a third blond clone; A shows Kisame (arms down rather than hand seal, but right person)",
+   "severity": "critical"
+  },
+  {
+   "pairId": "7baad5bc",
+   "winner": "B",
+   "frame": 204,
+   "reason": "Fire streams identical on both sides; A makes the opponent at right a third blond clone, B shows Kisame as the target",
+   "severity": "critical"
+  },
+  {
+   "pairId": "58511d83",
+   "winner": "B",
+   "frame": 125,
+   "reason": "A makes the opponent at right a third blond clone; B shows Kisame (arms-down pose)",
+   "severity": "critical"
+  },
+  {
+   "pairId": "3a125b5c",
+   "winner": "A",
+   "frame": 869,
+   "reason": "B flame stands vertical pointing up, not at Kisame; A fireball points at Kisame (tip touches his cheek at f869); no clear water stream on either side",
+   "severity": "major"
+  },
+  {
+   "pairId": "b078063e",
+   "winner": "A",
+   "frame": 430,
+   "reason": "B shows a blond boy beside the fireball where narration targets Kisame; A shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "0093ed7b",
+   "winner": "B",
+   "frame": 125,
+   "reason": "A makes the opponent at right a third blond clone; B shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "503fb513",
+   "winner": "A",
+   "frame": 430,
+   "reason": "B replaces Kisame with a blond boy; A shows Kisame with the fireball approaching him without covering his face",
+   "severity": "critical"
+  },
+  {
+   "pairId": "f7c612df",
+   "winner": "B",
+   "frame": 778,
+   "reason": "Close-up of Kisame: A flame stands vertical pointing up; B fireball points at Kisame",
+   "severity": "major"
+  },
+  {
+   "pairId": "23fa4617",
+   "winner": "A",
+   "frame": 204,
+   "reason": "Fire streams identical on both sides; B makes the opponent at right a third blond clone, A shows Kisame (arms-down pose)",
+   "severity": "critical"
+  },
+  {
+   "pairId": "880d20f2",
+   "winner": "A",
+   "frame": 58,
+   "reason": "B makes the opponent at right a third blond clone doing the hand seal; A shows Kisame (arms-down pose)",
+   "severity": "critical"
+  },
+  {
+   "pairId": "fabdcd07",
+   "winner": "A",
+   "frame": 430,
+   "reason": "B target is a blond boy; A shows Kisame (fireball overlaps his head at f470/f509, but right person)",
+   "severity": "critical"
+  },
+  {
+   "pairId": "eb4043e0",
+   "winner": "B",
+   "frame": 605,
+   "reason": "A chakra aura is on a blond boy instead of Kisame; B shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "df4d400d",
+   "winner": "B",
+   "frame": 352,
+   "reason": "A right-hand target is a blond boy in swirl coat, not Kisame; B shows Kisame in hand-seal pose with fireball flying at him",
+   "severity": "critical"
+  },
+  {
+   "pairId": "cfebb05c",
+   "winner": "B",
+   "frame": 604,
+   "reason": "Close-up of Kisame, near identical; at f604 A fireball head overlaps the edge of Kisame's face, B stops just short of it",
+   "severity": "minor"
+  },
+  {
+   "pairId": "00bf3c9e",
+   "winner": "A",
+   "frame": 125,
+   "reason": "B makes the opponent at right a third blond clone; A shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "e9883855",
+   "winner": "B",
+   "frame": 1066,
+   "reason": "Faded figure behind the steam at right: A is a blond boy, B is Kisame with headband",
+   "severity": "critical"
+  },
+  {
+   "pairId": "23cc1717",
+   "winner": "B",
+   "frame": 779,
+   "reason": "A shows a blond boy as the water caster; B shows Kisame (water panel sits over his body rather than leaving the mouth, but right person)",
+   "severity": "critical"
+  },
+  {
+   "pairId": "978799c9",
+   "winner": "B",
+   "frame": 778,
+   "reason": "Close-up of Kisame: A flame stands vertical pointing up; B fireball points at Kisame, face mostly clear",
+   "severity": "major"
+  },
+  {
+   "pairId": "465b1620",
+   "winner": "B",
+   "frame": 0,
+   "reason": "A turns the opponent at right into a third blond clone; B shows Kisame there",
+   "severity": "critical"
+  },
+  {
+   "pairId": "53cfebc1",
+   "winner": "B",
+   "frame": 204,
+   "reason": "Fire streams identical on both sides; A makes the opponent at right a third blond clone, B shows Kisame as the target",
+   "severity": "critical"
+  },
+  {
+   "pairId": "1d3d7455",
+   "winner": "B",
+   "frame": 1066,
+   "reason": "Faded figure behind the steam at right: A is a blond boy, B is Kisame with headband",
+   "severity": "critical"
+  },
+  {
+   "pairId": "44fd43ee",
+   "winner": "A",
+   "frame": 692,
+   "reason": "Both show Kisame; B fireball points up-right away from Kisame, A points level at him",
+   "severity": "major"
+  },
+  {
+   "pairId": "6938561f",
+   "winner": "B",
+   "frame": 510,
+   "reason": "A shows a blond boy covered by the fireball; B shows Kisame with the fireball flying at him, face clear",
+   "severity": "critical"
+  },
+  {
+   "pairId": "ae146f4a",
+   "winner": "B",
+   "frame": 605,
+   "reason": "A chakra aura on a blond boy, not Kisame; B shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "b01a5361",
+   "winner": "A",
+   "frame": 429,
+   "reason": "Fireball-only shot, near identical; at f429 B pushes more of the fireball past the right edge, A keeps more of it visible",
+   "severity": "minor"
+  },
+  {
+   "pairId": "035ecce5",
+   "winner": "tie",
+   "frame": 351,
+   "reason": "Fireball-only shot, no character in frame: both fireballs point right and travel right; B is only shifted further right each frame, and both stay fully visible",
+   "severity": "minor"
+  },
+  {
+   "pairId": "782ddea6",
+   "winner": "A",
+   "frame": 510,
+   "reason": "B shows a blond boy; A shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "0633383a",
+   "winner": "A",
+   "frame": 605,
+   "reason": "B chakra aura on a blond boy, not Kisame; A shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "68fff5c1",
+   "winner": "tie",
+   "frame": 240,
+   "reason": "Close-up of both clones: each side has two fire streams, each from its own mouth; B is only a slightly tighter framing, and on both sides the front clone's stream crosses the rear clone's chest",
+   "severity": "none"
+  },
+  {
+   "pairId": "cb85b0c9",
+   "winner": "A",
+   "frame": 870,
+   "reason": "B shows a blond boy behind the water pillars where Kisame stands; A shows Kisame there",
+   "severity": "critical"
+  },
+  {
+   "pairId": "5fb477ed",
+   "winner": "B",
+   "frame": 692,
+   "reason": "Both show Kisame; A fireball points upward away from Kisame, B flies level toward him",
+   "severity": "major"
+  },
+  {
+   "pairId": "0a0374da",
+   "winner": "A",
+   "frame": 58,
+   "reason": "B makes the opponent at right a third blond clone doing the hand seal; A shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "fbebdb98",
+   "winner": "A",
+   "frame": 430,
+   "reason": "B target is a blond boy; A shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "8589e5cc",
+   "winner": "A",
+   "frame": 0,
+   "reason": "B turns the opponent at right into a third blond clone; A shows Kisame there",
+   "severity": "critical"
+  },
+  {
+   "pairId": "91ff6b97",
+   "winner": "B",
+   "frame": 276,
+   "reason": "A makes the fireball's target a third blond clone; B shows Kisame (arms-down pose)",
+   "severity": "critical"
+  },
+  {
+   "pairId": "dfe93d38",
+   "winner": "A",
+   "frame": 869,
+   "reason": "B flame stands vertical pointing up, not at Kisame; A fireball points level at Kisame; no clear water stream on either side",
+   "severity": "major"
+  },
+  {
+   "pairId": "a8ef5fc9",
+   "winner": "B",
+   "frame": 692,
+   "reason": "Both show Kisame; A fireball points upward away from Kisame, B flies level toward him from the clone's mouth",
+   "severity": "major"
+  },
+  {
+   "pairId": "757adfad",
+   "winner": "A",
+   "frame": 125,
+   "reason": "B makes the opponent at right a third blond clone; A shows Kisame",
+   "severity": "critical"
+  },
+  {
+   "pairId": "279a1120",
+   "winner": "B",
+   "frame": 352,
+   "reason": "A right-hand figure is a blond boy, not Kisame; B shows Kisame as the fireball target",
+   "severity": "critical"
+  }
+ ]
+}

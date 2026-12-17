@@ -1,0 +1,15 @@
+source,cutId,frame,blindPair,winner,reason,severity
+E2,b24.1,0,465b1620,f,"A turns the opponent at right into a third blond clone; B shows Kisame there",critical
+E2,b24.2,58,0a0374da,f,"B makes the opponent at right a third blond clone doing the hand seal; A shows Kisame",critical
+E2,b24.3,125,0093ed7b,f,"A makes the opponent at right a third blond clone; B shows Kisame",critical
+E2,b24.4,204,7baad5bc,f,"Fire streams identical on both sides; A makes the opponent at right a third blond clone, B shows Kisame as the target",critical
+E2,b25.1,276,592ada6e,f,"B makes the fireball's target a third blond clone; A shows Kisame (fireball reaches his face at f351, but right person)",critical
+E2,b25.2,352,df4d400d,f,"A right-hand target is a blond boy in swirl coat, not Kisame; B shows Kisame in hand-seal pose with fireball flying at him",critical
+E2,b25.3,430,503fb513,f,"B replaces Kisame with a blond boy; A shows Kisame with the fireball approaching him without covering his face",critical
+E2,b25.4,510,6938561f,f,"A shows a blond boy covered by the fireball; B shows Kisame with the fireball flying at him, face clear",critical
+E2,b26.1,605,ae146f4a,f,"A chakra aura on a blond boy, not Kisame; B shows Kisame",critical
+E2,b26.2,692,5fb477ed,f,"Both show Kisame; A fireball points upward away from Kisame, B flies level toward him",major
+E2,b27.1,779,8075aa51,f,"Narration: water from Kisame's mouth. B shows a blond boy with water beside him; A shows Kisame with the water stream starting at his mouth",critical
+E2,b27.2,870,175cde04,f,"A shows a blond boy behind the water pillars; B shows Kisame there",critical
+E2,b27.3,968,da34b6bf,f,"A puts a blond boy at Kisame's spot behind the steam; B shows Kisame there",critical
+E2,b27.4,1066,1d3d7455,f,"Faded figure behind the steam at right: A is a blond boy, B is Kisame with headband",critical

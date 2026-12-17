@@ -1,0 +1,15 @@
+source,cutId,frame,blindPair,winner,reason,severity
+E2,b24.1,0,6076e51a,e,"B turns the opponent at right into a third blond clone; A shows Kisame (arms down rather than hand seal, but right person)",critical
+E2,b24.2,58,880d20f2,e,"B makes the opponent at right a third blond clone doing the hand seal; A shows Kisame (arms-down pose)",critical
+E2,b24.3,125,58511d83,e,"A makes the opponent at right a third blond clone; B shows Kisame (arms-down pose)",critical
+E2,b24.4,204,23fa4617,e,"Fire streams identical on both sides; B makes the opponent at right a third blond clone, A shows Kisame (arms-down pose)",critical
+E2,b25.1,276,91ff6b97,e,"A makes the fireball's target a third blond clone; B shows Kisame (arms-down pose)",critical
+E2,b25.2,352,a07d8c58,e,"A puts a blond spiky-haired boy at right where Kisame stands; B shows Kisame (blue-grey, headband, Akatsuki cloak) as fireball target",critical
+E2,b25.3,430,fabdcd07,e,"B target is a blond boy; A shows Kisame (fireball overlaps his head at f470/f509, but right person)",critical
+E2,b25.4,510,c17df66b,e,"A shows a blond boy engulfed by the fireball; B shows Kisame as the target",critical
+E2,b26.1,605,9c8313f3,e,"Narration names Kisame gathering chakra: A puts the blue chakra aura on a blond boy; B on Kisame",critical
+E2,b26.2,692,82d65e17,e,"Both show Kisame; B fireball tilts up and points skyward away from Kisame, A flies level toward him",major
+E2,b27.1,779,f53434b5,e,"A shows a blond boy as the water caster; B shows Kisame with water at his mouth",critical
+E2,b27.2,870,893a452e,e,"B shows a blond boy's face behind the water pillars where Kisame should be; A keeps that figure hidden behind the water swirl (not identifiable, but not the wrong person)",critical
+E2,b27.3,968,8886a0a9,e,"B puts a blond boy at Kisame's spot behind the steam; A shows Kisame (headband, grey face) there",critical
+E2,b27.4,1066,e9883855,e,"Faded figure behind the steam at right: A is a blond boy, B is Kisame with headband",critical

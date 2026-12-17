@@ -1,0 +1,846 @@
+[
+ {
+  "source": "C3",
+  "agent": "v3",
+  "provenance": "real",
+  "fail": 3,
+  "unknown": 4,
+  "fixed": [],
+  "new": [],
+  "remaining": [
+   "b26.2 D1",
+   "b26.2 T3",
+   "b26.2 M1",
+   "b27.1 D1",
+   "b27.1 FXV",
+   "b27.1 S1count",
+   "b27.1 T1"
+  ],
+  "failCuts": [
+   "b26.2:3"
+  ],
+  "unkCuts": [
+   "b27.1:4"
+  ],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": []
+  },
+  "cost": {
+   "wallMs": 0,
+   "cpuMs": 3,
+   "peakRssMB": 109,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 0,
+  "unsolvedCuts": [],
+  "outputHash": "7d1fb38530388063765d5653516d436985189c4d3547bea41b85d6191e385a62",
+  "changedCuts": []
+ },
+ {
+  "source": "C3",
+  "agent": "d",
+  "provenance": "real",
+  "fail": 0,
+  "unknown": 3,
+  "fixed": [
+   "b26.2 D1",
+   "b26.2 T3",
+   "b26.2 M1",
+   "b27.1 D1"
+  ],
+  "new": [],
+  "remaining": [
+   "b27.1 FXV",
+   "b27.1 S1count",
+   "b27.1 T1"
+  ],
+  "failCuts": [],
+  "unkCuts": [
+   "b27.1:3"
+  ],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": [
+    "b26.2: bớt 2 hiệu ứng Studio"
+   ]
+  },
+  "cost": {
+   "wallMs": 29500,
+   "cpuMs": 22763,
+   "peakRssMB": 929,
+   "newImages": 37,
+   "cacheHits": 35,
+   "captureMs": 26261,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 1,
+  "unsolvedCuts": [],
+  "outputHash": "4edc0870ddd34da5bdc5ada00a24786eb535911856ac8c42d7098ef5adf980d7",
+  "changedCuts": [
+   "b26.2",
+   "b27.1"
+  ]
+ },
+ {
+  "source": "C3",
+  "agent": "d-ablate",
+  "provenance": "real",
+  "fail": 0,
+  "unknown": 3,
+  "fixed": [
+   "b26.2 D1",
+   "b26.2 T3",
+   "b26.2 M1",
+   "b27.1 D1"
+  ],
+  "new": [],
+  "remaining": [
+   "b27.1 FXV",
+   "b27.1 S1count",
+   "b27.1 T1"
+  ],
+  "failCuts": [],
+  "unkCuts": [
+   "b27.1:3"
+  ],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": [
+    "b26.2: bớt 2 hiệu ứng Studio"
+   ]
+  },
+  "cost": {
+   "wallMs": 1870,
+   "cpuMs": 2498,
+   "peakRssMB": 250,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 1,
+  "unsolvedCuts": [],
+  "outputHash": "189f83afa56e9805c9e433f81b8ab762fad2606596f75c9435bddceedd39a858",
+  "changedCuts": [
+   "b26.2",
+   "b27.1"
+  ]
+ },
+ {
+  "source": "C3",
+  "agent": "e",
+  "provenance": "real",
+  "fail": 0,
+  "unknown": 3,
+  "fixed": [
+   "b26.2 D1",
+   "b26.2 T3",
+   "b26.2 M1",
+   "b27.1 D1"
+  ],
+  "new": [],
+  "remaining": [
+   "b27.1 FXV",
+   "b27.1 S1count",
+   "b27.1 T1"
+  ],
+  "failCuts": [],
+  "unkCuts": [
+   "b27.1:3"
+  ],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": [
+    "b26.2: bớt 2 hiệu ứng Studio"
+   ]
+  },
+  "cost": {
+   "wallMs": 1886,
+   "cpuMs": 2355,
+   "peakRssMB": 248,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 1,
+  "unsolvedCuts": [
+   "b25.1",
+   "b27.1"
+  ],
+  "outputHash": "8f863c3f3c264be5a276ce107fad24244bb97fa803f1ab5affb949526f16dd0a",
+  "changedCuts": [
+   "b26.2",
+   "b27.1"
+  ]
+ },
+ {
+  "source": "C3",
+  "agent": "e-ablate",
+  "provenance": "real",
+  "fail": 4,
+  "unknown": 3,
+  "fixed": [
+   "b26.2 D1",
+   "b26.2 T3",
+   "b26.2 M1",
+   "b27.1 D1"
+  ],
+  "new": [
+   "b24.4 F1",
+   "b24.4 S1",
+   "b24.4 S1count",
+   "b26.2 F1"
+  ],
+  "remaining": [
+   "b27.1 FXV",
+   "b27.1 S1count",
+   "b27.1 T1"
+  ],
+  "failCuts": [
+   "b24.4:3",
+   "b26.2:1"
+  ],
+  "unkCuts": [
+   "b27.1:3"
+  ],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": [
+    "b26.2: bớt 2 hiệu ứng Studio"
+   ]
+  },
+  "cost": {
+   "wallMs": 1828,
+   "cpuMs": 2301,
+   "peakRssMB": 249,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 1,
+  "unsolvedCuts": [
+   "b25.1",
+   "b27.1"
+  ],
+  "outputHash": "588bec81bb7a6f5d75b548d8fbe58b323b98bd7249cf82208decc21aebad7d6d",
+  "changedCuts": [
+   "b24.4",
+   "b25.2",
+   "b25.4",
+   "b26.2",
+   "b27.1"
+  ]
+ },
+ {
+  "source": "C3",
+  "agent": "f",
+  "provenance": "real",
+  "fail": 0,
+  "unknown": 3,
+  "fixed": [
+   "b26.2 D1",
+   "b26.2 T3",
+   "b26.2 M1",
+   "b27.1 D1"
+  ],
+  "new": [],
+  "remaining": [
+   "b27.1 FXV",
+   "b27.1 S1count",
+   "b27.1 T1"
+  ],
+  "failCuts": [],
+  "unkCuts": [
+   "b27.1:3"
+  ],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": [
+    "b26.2: bớt 2 hiệu ứng Studio",
+    "b27.1: bớt 2 hiệu ứng Studio"
+   ]
+  },
+  "cost": {
+   "wallMs": 1508,
+   "cpuMs": 1869,
+   "peakRssMB": 193,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 2,
+  "unsolvedCuts": [],
+  "outputHash": "95188b17bebcb1ef9a0fb5ec8c62e5994399474de667ae1a6c68340b47c2236f",
+  "changedCuts": [
+   "b24.4",
+   "b25.1",
+   "b25.2",
+   "b25.4",
+   "b26.2",
+   "b27.1",
+   "b27.2"
+  ]
+ },
+ {
+  "source": "C3",
+  "agent": "f-ablate",
+  "provenance": "real",
+  "fail": 0,
+  "unknown": 3,
+  "fixed": [
+   "b26.2 D1",
+   "b26.2 T3",
+   "b26.2 M1",
+   "b27.1 D1"
+  ],
+  "new": [],
+  "remaining": [
+   "b27.1 FXV",
+   "b27.1 S1count",
+   "b27.1 T1"
+  ],
+  "failCuts": [],
+  "unkCuts": [
+   "b27.1:3"
+  ],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": [
+    "b26.2: bớt 2 hiệu ứng Studio",
+    "b27.1: bớt 2 hiệu ứng Studio"
+   ]
+  },
+  "cost": {
+   "wallMs": 1535,
+   "cpuMs": 1927,
+   "peakRssMB": 212,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 2,
+  "unsolvedCuts": [],
+  "outputHash": "95188b17bebcb1ef9a0fb5ec8c62e5994399474de667ae1a6c68340b47c2236f",
+  "changedCuts": [
+   "b24.4",
+   "b25.1",
+   "b25.2",
+   "b25.4",
+   "b26.2",
+   "b27.1",
+   "b27.2"
+  ]
+ },
+ {
+  "source": "E2",
+  "agent": "v3",
+  "provenance": "real",
+  "fail": 12,
+  "unknown": 0,
+  "fixed": [],
+  "new": [],
+  "remaining": [
+   "b26.1 A1",
+   "b26.1 D1",
+   "b26.2 D1",
+   "b27.1 A1",
+   "b27.1 S1",
+   "b27.1 S1count",
+   "b27.2 A1",
+   "b27.2 D1",
+   "b27.2 S1",
+   "b27.2 S1count",
+   "b27.1 C1",
+   "b27.1 C2"
+  ],
+  "failCuts": [
+   "b26.1:2",
+   "b26.2:1",
+   "b27.1:5",
+   "b27.2:4"
+  ],
+  "unkCuts": [],
+  "boundary": {
+   "fail": 2,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": []
+  },
+  "cost": {
+   "wallMs": 0,
+   "cpuMs": 0,
+   "peakRssMB": 931,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 0,
+  "unsolvedCuts": [],
+  "outputHash": "2aadfb4068eb3365e17e4f53765a7118a0b58f0ad9a052ed15c9c0bf5e96211e",
+  "changedCuts": []
+ },
+ {
+  "source": "E2",
+  "agent": "d",
+  "provenance": "real",
+  "fail": 4,
+  "unknown": 1,
+  "fixed": [
+   "b26.1 A1",
+   "b26.1 D1",
+   "b26.2 D1",
+   "b27.1 A1",
+   "b27.2 A1",
+   "b27.2 S1",
+   "b27.1 C1",
+   "b27.1 C2"
+  ],
+  "new": [
+   "b27.2 S1behind"
+  ],
+  "remaining": [
+   "b27.1 S1",
+   "b27.1 S1count",
+   "b27.2 D1",
+   "b27.2 S1count"
+  ],
+  "failCuts": [
+   "b27.1:2",
+   "b27.2:2"
+  ],
+  "unkCuts": [
+   "b27.2:1"
+  ],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": []
+  },
+  "cost": {
+   "wallMs": 41004,
+   "cpuMs": 16174,
+   "peakRssMB": 1042,
+   "newImages": 88,
+   "cacheHits": 80,
+   "captureMs": 36281,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 1,
+  "unsolvedCuts": [
+   "b27.2"
+  ],
+  "outputHash": "a49412f268f8e459c97d871e270eacd1a6b8c414c9de99582db0da2b0023b54d",
+  "changedCuts": [
+   "b24.1",
+   "b24.2",
+   "b24.3",
+   "b24.4",
+   "b25.1",
+   "b25.2",
+   "b25.3",
+   "b25.4",
+   "b26.1",
+   "b26.2",
+   "b27.1",
+   "b27.2"
+  ]
+ },
+ {
+  "source": "E2",
+  "agent": "d-ablate",
+  "provenance": "real",
+  "fail": 3,
+  "unknown": 1,
+  "fixed": [
+   "b26.1 A1",
+   "b26.1 D1",
+   "b26.2 D1",
+   "b27.1 A1",
+   "b27.1 S1",
+   "b27.2 A1",
+   "b27.2 S1",
+   "b27.2 S1count",
+   "b27.1 C1",
+   "b27.1 C2"
+  ],
+  "new": [
+   "b27.1 S1behind",
+   "b27.1 S1path"
+  ],
+  "remaining": [
+   "b27.1 S1count",
+   "b27.2 D1"
+  ],
+  "failCuts": [
+   "b27.1:3"
+  ],
+  "unkCuts": [
+   "b27.2:1"
+  ],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": []
+  },
+  "cost": {
+   "wallMs": 2186,
+   "cpuMs": 2773,
+   "peakRssMB": 979,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 1,
+  "unsolvedCuts": [],
+  "outputHash": "12ea368b17baf087801a263607c5b395bb33dc33433e790e5b52355297473054",
+  "changedCuts": [
+   "b24.1",
+   "b24.2",
+   "b24.3",
+   "b24.4",
+   "b25.1",
+   "b25.2",
+   "b25.3",
+   "b25.4",
+   "b26.1",
+   "b26.2",
+   "b27.1",
+   "b27.2"
+  ]
+ },
+ {
+  "source": "E2",
+  "agent": "e",
+  "provenance": "real",
+  "fail": 4,
+  "unknown": 0,
+  "fixed": [
+   "b26.1 A1",
+   "b26.1 D1",
+   "b26.2 D1",
+   "b27.1 A1",
+   "b27.1 S1",
+   "b27.2 A1",
+   "b27.2 D1",
+   "b27.2 S1",
+   "b27.1 C1",
+   "b27.1 C2"
+  ],
+  "new": [
+   "b27.1 S1behind",
+   "b27.2 S1behind"
+  ],
+  "remaining": [
+   "b27.1 S1count",
+   "b27.2 S1count"
+  ],
+  "failCuts": [
+   "b27.1:2",
+   "b27.2:2"
+  ],
+  "unkCuts": [],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": []
+  },
+  "cost": {
+   "wallMs": 1830,
+   "cpuMs": 2397,
+   "peakRssMB": 874,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 1,
+  "unsolvedCuts": [],
+  "outputHash": "95ff595d114cb914e9451c467bd71295da6182b675789c629f7206fe2a4383d7",
+  "changedCuts": [
+   "b24.1",
+   "b24.2",
+   "b24.3",
+   "b24.4",
+   "b25.1",
+   "b25.2",
+   "b25.3",
+   "b25.4",
+   "b26.1",
+   "b26.2",
+   "b27.1",
+   "b27.2",
+   "b27.3",
+   "b27.4"
+  ]
+ },
+ {
+  "source": "E2",
+  "agent": "e-ablate",
+  "provenance": "real",
+  "fail": 7,
+  "unknown": 0,
+  "fixed": [
+   "b26.1 A1",
+   "b26.1 D1",
+   "b26.2 D1",
+   "b27.1 A1",
+   "b27.1 S1",
+   "b27.2 A1",
+   "b27.2 D1",
+   "b27.2 S1",
+   "b27.1 C1",
+   "b27.1 C2"
+  ],
+  "new": [
+   "b24.4 S1behind",
+   "b24.4 S1count",
+   "b24.4 F1",
+   "b27.1 S1behind",
+   "b27.2 S1behind"
+  ],
+  "remaining": [
+   "b27.1 S1count",
+   "b27.2 S1count"
+  ],
+  "failCuts": [
+   "b24.4:3",
+   "b27.1:2",
+   "b27.2:2"
+  ],
+  "unkCuts": [],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": []
+  },
+  "cost": {
+   "wallMs": 1901,
+   "cpuMs": 2490,
+   "peakRssMB": 882,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 1,
+  "unsolvedCuts": [],
+  "outputHash": "db77c669a2e0bc044e30d5114e33f257a0727391633e1db1f2e69dd7ee47c771",
+  "changedCuts": [
+   "b24.1",
+   "b24.2",
+   "b24.3",
+   "b24.4",
+   "b25.1",
+   "b25.2",
+   "b25.3",
+   "b25.4",
+   "b26.1",
+   "b26.2",
+   "b27.1",
+   "b27.2",
+   "b27.3",
+   "b27.4"
+  ]
+ },
+ {
+  "source": "E2",
+  "agent": "f",
+  "provenance": "real",
+  "fail": 1,
+  "unknown": 0,
+  "fixed": [
+   "b26.1 A1",
+   "b26.1 D1",
+   "b26.2 D1",
+   "b27.1 A1",
+   "b27.1 S1",
+   "b27.1 S1count",
+   "b27.2 A1",
+   "b27.2 D1",
+   "b27.2 S1",
+   "b27.2 S1count",
+   "b27.1 C1",
+   "b27.1 C2"
+  ],
+  "new": [
+   "b27.1 F1"
+  ],
+  "remaining": [],
+  "failCuts": [
+   "b27.1:1"
+  ],
+  "unkCuts": [],
+  "boundary": {
+   "fail": 0,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": [
+    "b27.1: FX 102 thu nhỏ còn 0.34×",
+    "b27.2: FX 102 thu nhỏ còn 0.42×"
+   ]
+  },
+  "cost": {
+   "wallMs": 2634,
+   "cpuMs": 3258,
+   "peakRssMB": 883,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 2,
+  "unsolvedCuts": [],
+  "outputHash": "62aae886f23ba7c18dd5f711acde509e4e7db81934f507da9bf8766f55b8cdb6",
+  "changedCuts": [
+   "b24.1",
+   "b24.2",
+   "b24.3",
+   "b24.4",
+   "b25.1",
+   "b25.2",
+   "b25.3",
+   "b25.4",
+   "b26.1",
+   "b26.2",
+   "b27.1",
+   "b27.2",
+   "b27.3",
+   "b27.4"
+  ]
+ },
+ {
+  "source": "E2",
+  "agent": "f-ablate",
+  "provenance": "real",
+  "fail": 9,
+  "unknown": 0,
+  "fixed": [
+   "b26.1 D1",
+   "b26.2 D1",
+   "b27.1 S1",
+   "b27.2 D1",
+   "b27.2 S1"
+  ],
+  "new": [
+   "b27.1 S1actor",
+   "b27.2 S1actor"
+  ],
+  "remaining": [
+   "b26.1 A1",
+   "b27.1 A1",
+   "b27.1 S1count",
+   "b27.2 A1",
+   "b27.2 S1count",
+   "b27.1 C1",
+   "b27.1 C2"
+  ],
+  "failCuts": [
+   "b26.1:1",
+   "b27.1:5",
+   "b27.2:3"
+  ],
+  "unkCuts": [],
+  "boundary": {
+   "fail": 2,
+   "unknown": 0
+  },
+  "integrity": {
+   "ok": true,
+   "errors": [],
+   "flags": [
+    "b27.1: FX 102 thu nhỏ còn 0.33×",
+    "b27.2: FX 102 thu nhỏ còn 0.40×"
+   ]
+  },
+  "cost": {
+   "wallMs": 2545,
+   "cpuMs": 3150,
+   "peakRssMB": 883,
+   "newImages": 0,
+   "cacheHits": 0,
+   "captureMs": 0,
+   "note": "cpuMs là CPU của tiến trình Node; Chromium của Remotion chạy tiến trình riêng, thời gian của nó nằm trong wallMs và captureMs"
+  },
+  "manualEdits": 2,
+  "unsolvedCuts": [],
+  "outputHash": "dd6acd9f7ef4c83b08115729e008722670572a6f77e25f16290e9e1717deff04",
+  "changedCuts": [
+   "b24.4",
+   "b25.1",
+   "b25.2",
+   "b25.3",
+   "b25.4",
+   "b26.1",
+   "b26.2",
+   "b27.1",
+   "b27.2"
+  ]
+ }
+]

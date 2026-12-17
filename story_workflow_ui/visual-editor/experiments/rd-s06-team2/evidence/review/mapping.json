@@ -1,0 +1,696 @@
+{
+ "mapping": {
+  "bfce01da": {
+   "A": "v3",
+   "B": "d",
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b26.2"
+  },
+  "976c045f": {
+   "A": "d",
+   "B": "v3",
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b27.1"
+  },
+  "8589e5cc": {
+   "A": "d",
+   "B": "v3",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b24.1"
+  },
+  "52f61ce3": {
+   "A": "d",
+   "B": "v3",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b24.2"
+  },
+  "00bf3c9e": {
+   "A": "d",
+   "B": "v3",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b24.3"
+  },
+  "53cfebc1": {
+   "A": "v3",
+   "B": "d",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b24.4"
+  },
+  "ece0b3c7": {
+   "A": "v3",
+   "B": "d",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b25.1"
+  },
+  "08371768": {
+   "A": "v3",
+   "B": "d",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b25.2"
+  },
+  "fbebdb98": {
+   "A": "d",
+   "B": "v3",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b25.3"
+  },
+  "782ddea6": {
+   "A": "d",
+   "B": "v3",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b25.4"
+  },
+  "eb4043e0": {
+   "A": "v3",
+   "B": "d",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b26.1"
+  },
+  "a8ef5fc9": {
+   "A": "v3",
+   "B": "d",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b26.2"
+  },
+  "47be993f": {
+   "A": "d",
+   "B": "v3",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b27.1"
+  },
+  "cb85b0c9": {
+   "A": "d",
+   "B": "v3",
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b27.2"
+  },
+  "978799c9": {
+   "A": "v3",
+   "B": "e",
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b26.2"
+  },
+  "dfe93d38": {
+   "A": "e",
+   "B": "v3",
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b27.1"
+  },
+  "6076e51a": {
+   "A": "e",
+   "B": "v3",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b24.1"
+  },
+  "880d20f2": {
+   "A": "e",
+   "B": "v3",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b24.2"
+  },
+  "58511d83": {
+   "A": "v3",
+   "B": "e",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b24.3"
+  },
+  "23fa4617": {
+   "A": "e",
+   "B": "v3",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b24.4"
+  },
+  "91ff6b97": {
+   "A": "v3",
+   "B": "e",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b25.1"
+  },
+  "a07d8c58": {
+   "A": "v3",
+   "B": "e",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b25.2"
+  },
+  "fabdcd07": {
+   "A": "e",
+   "B": "v3",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b25.3"
+  },
+  "c17df66b": {
+   "A": "v3",
+   "B": "e",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b25.4"
+  },
+  "9c8313f3": {
+   "A": "v3",
+   "B": "e",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b26.1"
+  },
+  "82d65e17": {
+   "A": "e",
+   "B": "v3",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b26.2"
+  },
+  "f53434b5": {
+   "A": "v3",
+   "B": "e",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b27.1"
+  },
+  "893a452e": {
+   "A": "e",
+   "B": "v3",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b27.2"
+  },
+  "8886a0a9": {
+   "A": "e",
+   "B": "v3",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b27.3"
+  },
+  "e9883855": {
+   "A": "v3",
+   "B": "e",
+   "agent": "e",
+   "source": "E2",
+   "cutId": "b27.4"
+  },
+  "68fff5c1": {
+   "A": "f",
+   "B": "v3",
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b24.4"
+  },
+  "035ecce5": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b25.1"
+  },
+  "b01a5361": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b25.2"
+  },
+  "cfebb05c": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b25.4"
+  },
+  "cc0a8ee8": {
+   "A": "f",
+   "B": "v3",
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b26.2"
+  },
+  "3a125b5c": {
+   "A": "f",
+   "B": "v3",
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b27.1"
+  },
+  "f25139e3": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b27.2"
+  },
+  "465b1620": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b24.1"
+  },
+  "0a0374da": {
+   "A": "f",
+   "B": "v3",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b24.2"
+  },
+  "0093ed7b": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b24.3"
+  },
+  "7baad5bc": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b24.4"
+  },
+  "592ada6e": {
+   "A": "f",
+   "B": "v3",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b25.1"
+  },
+  "df4d400d": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b25.2"
+  },
+  "503fb513": {
+   "A": "f",
+   "B": "v3",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b25.3"
+  },
+  "6938561f": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b25.4"
+  },
+  "ae146f4a": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b26.1"
+  },
+  "5fb477ed": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b26.2"
+  },
+  "8075aa51": {
+   "A": "f",
+   "B": "v3",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b27.1"
+  },
+  "175cde04": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b27.2"
+  },
+  "da34b6bf": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b27.3"
+  },
+  "1d3d7455": {
+   "A": "v3",
+   "B": "f",
+   "agent": "f",
+   "source": "E2",
+   "cutId": "b27.4"
+  },
+  "f7c612df": {
+   "A": "v3",
+   "B": "d-ablate",
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b26.2"
+  },
+  "65417d92": {
+   "A": "v3",
+   "B": "d-ablate",
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b27.1"
+  },
+  "6a58601e": {
+   "A": "d-ablate",
+   "B": "v3",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b24.1"
+  },
+  "519a7059": {
+   "A": "d-ablate",
+   "B": "v3",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b24.2"
+  },
+  "757adfad": {
+   "A": "d-ablate",
+   "B": "v3",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b24.3"
+  },
+  "cccff56e": {
+   "A": "d-ablate",
+   "B": "v3",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b24.4"
+  },
+  "cdf3453c": {
+   "A": "v3",
+   "B": "d-ablate",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b25.1"
+  },
+  "279a1120": {
+   "A": "v3",
+   "B": "d-ablate",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b25.2"
+  },
+  "b078063e": {
+   "A": "d-ablate",
+   "B": "v3",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b25.3"
+  },
+  "2718a113": {
+   "A": "d-ablate",
+   "B": "v3",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b25.4"
+  },
+  "0633383a": {
+   "A": "d-ablate",
+   "B": "v3",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b26.1"
+  },
+  "44fd43ee": {
+   "A": "d-ablate",
+   "B": "v3",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b26.2"
+  },
+  "23cc1717": {
+   "A": "v3",
+   "B": "d-ablate",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b27.1"
+  },
+  "e1733bbe": {
+   "A": "d-ablate",
+   "B": "v3",
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b27.2"
+  }
+ },
+ "identical": [
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b24.1"
+  },
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b24.2"
+  },
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b24.3"
+  },
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b24.4"
+  },
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b25.1"
+  },
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b25.2"
+  },
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b25.3"
+  },
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b25.4"
+  },
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b26.1"
+  },
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b27.2"
+  },
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b27.3"
+  },
+  {
+   "agent": "d",
+   "source": "C3",
+   "cutId": "b27.4"
+  },
+  {
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b27.3"
+  },
+  {
+   "agent": "d",
+   "source": "E2",
+   "cutId": "b27.4"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b24.1"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b24.2"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b24.3"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b24.4"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b25.1"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b25.2"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b25.3"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b25.4"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b26.1"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b27.2"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b27.3"
+  },
+  {
+   "agent": "e",
+   "source": "C3",
+   "cutId": "b27.4"
+  },
+  {
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b24.1"
+  },
+  {
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b24.2"
+  },
+  {
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b24.3"
+  },
+  {
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b25.3"
+  },
+  {
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b26.1"
+  },
+  {
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b27.3"
+  },
+  {
+   "agent": "f",
+   "source": "C3",
+   "cutId": "b27.4"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b24.1"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b24.2"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b24.3"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b24.4"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b25.1"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b25.2"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b25.3"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b25.4"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b26.1"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b27.2"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b27.3"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "C3",
+   "cutId": "b27.4"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b27.3"
+  },
+  {
+   "agent": "d-ablate",
+   "source": "E2",
+   "cutId": "b27.4"
+  }
+ ]
+}

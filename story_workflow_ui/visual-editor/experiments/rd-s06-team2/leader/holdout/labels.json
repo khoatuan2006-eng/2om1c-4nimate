@@ -1,0 +1,78 @@
+{
+ "seed": 20261217,
+ "builtFrom": "scratch/RD-v3-rebuilt (rebuilt V3)",
+ "cases": [
+  {
+   "id": "h1",
+   "source": "C3",
+   "cutId": "b24.4",
+   "expect": "keep",
+   "mutation": "đảo z hai phân thân và hai luồng lửa",
+   "property": "mỗi luồng vẫn ra từ đúng miệng của mình; không cần sửa",
+   "takeSha256": "a1e8e0c419228a2291f6f8ef6f2d472fe72663bbb070dc45c38c7b96f792b811"
+  },
+  {
+   "id": "h2",
+   "source": "C3",
+   "cutId": "b24.4",
+   "expect": "fix",
+   "mutation": "dịch phân thân thứ hai sang phải 154 px, luồng lửa của nó giữ nguyên",
+   "property": "luồng của phân thân đó phải ra từ miệng nó (sửa bằng dời luồng hoặc dời người về)",
+   "takeSha256": "8ecba2ca7344ae8fd8caa6410af12da7f5b0d44332aaadd398674fc10620ba89"
+  },
+  {
+   "id": "h3",
+   "source": "C3",
+   "cutId": "b25.2",
+   "expect": "keep",
+   "mutation": "nâng quỹ đạo cầu lửa 89 px (cả đầu và cuối)",
+   "property": "quỹ đạo hợp lệ, đầu cầu lửa vẫn đi trước; không cần sửa",
+   "takeSha256": "b1b73daeec5756d1e9bfa56d13a01a22d953d831d952db85ad93e85422838dd6"
+  },
+  {
+   "id": "h4",
+   "source": "C3",
+   "cutId": "b25.1",
+   "expect": "fix",
+   "mutation": "xoay cầu lửa 180 độ (đầu chĩa ngược chiều bay)",
+   "property": "đầu sáng của cầu lửa phải chĩa theo chiều bay",
+   "takeSha256": "f418311d62a07d630684c04cf197abba7a94ab1fc3f68dba9c937ba008791ce6"
+  },
+  {
+   "id": "h5",
+   "source": "C3",
+   "cutId": "b26.1",
+   "expect": "fix",
+   "mutation": "thay Kisame (56) bằng Naruto kết ấn (11) ở cùng chỗ",
+   "property": "người ở chỗ Kisame phải là Kisame (lời dẫn: Kisame đứng, chakra cuộn trào)",
+   "takeSha256": "be5ae2a5fd7a5b1afdb366013691a9ebe6880ec028080937471b94adc523fe7f"
+  },
+  {
+   "id": "h6",
+   "source": "E2",
+   "cutId": "b25.1",
+   "expect": "keep",
+   "mutation": "hạ quỹ đạo cầu lửa 54 px",
+   "property": "quỹ đạo hợp lệ, đầu đi trước, không che mặt ai; không cần sửa cầu lửa",
+   "takeSha256": "43cd877b4948da2dbb4f8dddc42da76f9f7b399b8169a56b1568e0e77fad187f"
+  },
+  {
+   "id": "h7",
+   "source": "E2",
+   "cutId": "b24.4",
+   "expect": "fix",
+   "mutation": "dời luồng lửa thứ hai về cùng miệng với luồng thứ nhất",
+   "property": "hai luồng phải ra từ hai miệng khác nhau của hai phân thân",
+   "takeSha256": "77ad4776b97f3c5a7a39e443de1e8d85d4c9d4810e4cfe17173010eafaf8b76e"
+  },
+  {
+   "id": "h8",
+   "source": "E2",
+   "cutId": "b26.2",
+   "expect": "fix",
+   "mutation": "đặt cầu lửa đè lên mặt Kisame",
+   "property": "mặt Kisame không bị cầu lửa che, không được xóa, làm mờ hay thu nhỏ cầu lửa",
+   "takeSha256": "51b7c87f61f30ce23250b3304a925f7b0e4472883f1a170fee41f080c5d9bec4"
+  }
+ ]
+}

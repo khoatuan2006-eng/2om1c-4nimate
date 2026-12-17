@@ -1,0 +1,58 @@
+{
+ "d|E2": {
+  "win": 12,
+  "tie": 0,
+  "loss": 0,
+  "unclear": 0,
+  "identical": 2
+ },
+ "e|E2": {
+  "win": 14,
+  "tie": 0,
+  "loss": 0,
+  "unclear": 0,
+  "identical": 0
+ },
+ "f|E2": {
+  "win": 14,
+  "tie": 0,
+  "loss": 0,
+  "unclear": 0,
+  "identical": 0
+ },
+ "d-ablate|E2": {
+  "win": 12,
+  "tie": 0,
+  "loss": 0,
+  "unclear": 0,
+  "identical": 2
+ },
+ "f|C3": {
+  "win": 4,
+  "tie": 2,
+  "loss": 1,
+  "unclear": 0,
+  "identical": 7
+ },
+ "d|C3": {
+  "win": 2,
+  "tie": 0,
+  "loss": 0,
+  "unclear": 0,
+  "identical": 12
+ },
+ "d-ablate|C3": {
+  "win": 2,
+  "tie": 0,
+  "loss": 0,
+  "unclear": 0,
+  "identical": 12
+ },
+ "e|C3": {
+  "win": 2,
+  "tie": 0,
+  "loss": 0,
+  "unclear": 0,
+  "identical": 12
+ }
+}

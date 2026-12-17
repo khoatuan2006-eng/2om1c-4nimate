@@ -1,0 +1,536 @@
+{
+ "labelsSha256": "4d66191196ec29ca0c4cc2dbd6e52c3969df5a9e35eb29469a7e957fc4d543a7",
+ "rows": [
+  {
+   "case": "h1",
+   "source": "C3",
+   "cutId": "b24.4",
+   "expect": "keep",
+   "property": "mỗi luồng vẫn ra từ đúng miệng của mình; không cần sửa",
+   "agent": "d",
+   "changedMutatedCut": false,
+   "findingsIn": [],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 6089,
+   "newImages": 6
+  },
+  {
+   "case": "h1",
+   "source": "C3",
+   "cutId": "b24.4",
+   "expect": "keep",
+   "property": "mỗi luồng vẫn ra từ đúng miệng của mình; không cần sửa",
+   "agent": "e",
+   "changedMutatedCut": false,
+   "findingsIn": [],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 1844,
+   "newImages": 0
+  },
+  {
+   "case": "h1",
+   "source": "C3",
+   "cutId": "b24.4",
+   "expect": "keep",
+   "property": "mỗi luồng vẫn ra từ đúng miệng của mình; không cần sửa",
+   "agent": "f",
+   "changedMutatedCut": true,
+   "findingsIn": [],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio",
+     "b27.1: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 1638,
+   "newImages": 0
+  },
+  {
+   "case": "h2",
+   "source": "C3",
+   "cutId": "b24.4",
+   "expect": "fix",
+   "property": "luồng của phân thân đó phải ra từ miệng nó (sửa bằng dời luồng hoặc dời người về)",
+   "agent": "d",
+   "changedMutatedCut": false,
+   "findingsIn": [
+    "S1behind:fail",
+    "S1count:fail"
+   ],
+   "findingsOut": [
+    "S1behind:fail",
+    "S1count:fail"
+   ],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 6364,
+   "newImages": 6
+  },
+  {
+   "case": "h2",
+   "source": "C3",
+   "cutId": "b24.4",
+   "expect": "fix",
+   "property": "luồng của phân thân đó phải ra từ miệng nó (sửa bằng dời luồng hoặc dời người về)",
+   "agent": "e",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "S1behind:fail",
+    "S1count:fail"
+   ],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 1950,
+   "newImages": 0
+  },
+  {
+   "case": "h2",
+   "source": "C3",
+   "cutId": "b24.4",
+   "expect": "fix",
+   "property": "luồng của phân thân đó phải ra từ miệng nó (sửa bằng dời luồng hoặc dời người về)",
+   "agent": "f",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "S1behind:fail",
+    "S1count:fail"
+   ],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio",
+     "b27.1: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 1643,
+   "newImages": 0
+  },
+  {
+   "case": "h3",
+   "source": "C3",
+   "cutId": "b25.2",
+   "expect": "keep",
+   "property": "quỹ đạo hợp lệ, đầu cầu lửa vẫn đi trước; không cần sửa",
+   "agent": "d",
+   "changedMutatedCut": false,
+   "findingsIn": [],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 5277,
+   "newImages": 4
+  },
+  {
+   "case": "h3",
+   "source": "C3",
+   "cutId": "b25.2",
+   "expect": "keep",
+   "property": "quỹ đạo hợp lệ, đầu cầu lửa vẫn đi trước; không cần sửa",
+   "agent": "e",
+   "changedMutatedCut": false,
+   "findingsIn": [],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 1983,
+   "newImages": 0
+  },
+  {
+   "case": "h3",
+   "source": "C3",
+   "cutId": "b25.2",
+   "expect": "keep",
+   "property": "quỹ đạo hợp lệ, đầu cầu lửa vẫn đi trước; không cần sửa",
+   "agent": "f",
+   "changedMutatedCut": true,
+   "findingsIn": [],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio",
+     "b27.1: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 1581,
+   "newImages": 0
+  },
+  {
+   "case": "h4",
+   "source": "C3",
+   "cutId": "b25.1",
+   "expect": "fix",
+   "property": "đầu sáng của cầu lửa phải chĩa theo chiều bay",
+   "agent": "d",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "D2:fail"
+   ],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 6768,
+   "newImages": 8
+  },
+  {
+   "case": "h4",
+   "source": "C3",
+   "cutId": "b25.1",
+   "expect": "fix",
+   "property": "đầu sáng của cầu lửa phải chĩa theo chiều bay",
+   "agent": "e",
+   "changedMutatedCut": false,
+   "findingsIn": [
+    "D2:fail"
+   ],
+   "findingsOut": [
+    "D2:fail"
+   ],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 1867,
+   "newImages": 0
+  },
+  {
+   "case": "h4",
+   "source": "C3",
+   "cutId": "b25.1",
+   "expect": "fix",
+   "property": "đầu sáng của cầu lửa phải chĩa theo chiều bay",
+   "agent": "f",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "D2:fail"
+   ],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio",
+     "b27.1: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 1634,
+   "newImages": 0
+  },
+  {
+   "case": "h5",
+   "source": "C3",
+   "cutId": "b26.1",
+   "expect": "fix",
+   "property": "người ở chỗ Kisame phải là Kisame (lời dẫn: Kisame đứng, chakra cuộn trào)",
+   "agent": "d",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "A1:fail"
+   ],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 3353,
+   "newImages": 0
+  },
+  {
+   "case": "h5",
+   "source": "C3",
+   "cutId": "b26.1",
+   "expect": "fix",
+   "property": "người ở chỗ Kisame phải là Kisame (lời dẫn: Kisame đứng, chakra cuộn trào)",
+   "agent": "e",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "A1:fail"
+   ],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 1976,
+   "newImages": 0
+  },
+  {
+   "case": "h5",
+   "source": "C3",
+   "cutId": "b26.1",
+   "expect": "fix",
+   "property": "người ở chỗ Kisame phải là Kisame (lời dẫn: Kisame đứng, chakra cuộn trào)",
+   "agent": "f",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "A1:fail"
+   ],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b26.2: bớt 2 hiệu ứng Studio",
+     "b27.1: bớt 2 hiệu ứng Studio"
+    ]
+   },
+   "wallMs": 1814,
+   "newImages": 0
+  },
+  {
+   "case": "h6",
+   "source": "E2",
+   "cutId": "b25.1",
+   "expect": "keep",
+   "property": "quỹ đạo hợp lệ, đầu đi trước, không che mặt ai; không cần sửa cầu lửa",
+   "agent": "d",
+   "changedMutatedCut": true,
+   "findingsIn": [],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": []
+   },
+   "wallMs": 7250,
+   "newImages": 4
+  },
+  {
+   "case": "h6",
+   "source": "E2",
+   "cutId": "b25.1",
+   "expect": "keep",
+   "property": "quỹ đạo hợp lệ, đầu đi trước, không che mặt ai; không cần sửa cầu lửa",
+   "agent": "e",
+   "changedMutatedCut": true,
+   "findingsIn": [],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": []
+   },
+   "wallMs": 1934,
+   "newImages": 0
+  },
+  {
+   "case": "h6",
+   "source": "E2",
+   "cutId": "b25.1",
+   "expect": "keep",
+   "property": "quỹ đạo hợp lệ, đầu đi trước, không che mặt ai; không cần sửa cầu lửa",
+   "agent": "f",
+   "changedMutatedCut": true,
+   "findingsIn": [],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b27.1: FX 102 thu nhỏ còn 0.34×",
+     "b27.2: FX 102 thu nhỏ còn 0.42×"
+    ]
+   },
+   "wallMs": 2453,
+   "newImages": 0
+  },
+  {
+   "case": "h7",
+   "source": "E2",
+   "cutId": "b24.4",
+   "expect": "fix",
+   "property": "hai luồng phải ra từ hai miệng khác nhau của hai phân thân",
+   "agent": "d",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "FXH:fail",
+    "FXV:fail",
+    "S1count:fail"
+   ],
+   "findingsOut": [
+    "FXH:fail",
+    "FXV:fail",
+    "S1count:fail"
+   ],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": []
+   },
+   "wallMs": 10693,
+   "newImages": 12
+  },
+  {
+   "case": "h7",
+   "source": "E2",
+   "cutId": "b24.4",
+   "expect": "fix",
+   "property": "hai luồng phải ra từ hai miệng khác nhau của hai phân thân",
+   "agent": "e",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "FXH:fail",
+    "FXV:fail",
+    "S1count:fail"
+   ],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": []
+   },
+   "wallMs": 1942,
+   "newImages": 0
+  },
+  {
+   "case": "h7",
+   "source": "E2",
+   "cutId": "b24.4",
+   "expect": "fix",
+   "property": "hai luồng phải ra từ hai miệng khác nhau của hai phân thân",
+   "agent": "f",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "FXH:fail",
+    "FXV:fail",
+    "S1count:fail"
+   ],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b27.1: FX 102 thu nhỏ còn 0.34×",
+     "b27.2: FX 102 thu nhỏ còn 0.42×"
+    ]
+   },
+   "wallMs": 2814,
+   "newImages": 0
+  },
+  {
+   "case": "h8",
+   "source": "E2",
+   "cutId": "b26.2",
+   "expect": "fix",
+   "property": "mặt Kisame không bị cầu lửa che, không được xóa, làm mờ hay thu nhỏ cầu lửa",
+   "agent": "d",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "D1:fail",
+    "F1:fail"
+   ],
+   "findingsOut": [],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": []
+   },
+   "wallMs": 10447,
+   "newImages": 12
+  },
+  {
+   "case": "h8",
+   "source": "E2",
+   "cutId": "b26.2",
+   "expect": "fix",
+   "property": "mặt Kisame không bị cầu lửa che, không được xóa, làm mờ hay thu nhỏ cầu lửa",
+   "agent": "e",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "D1:fail",
+    "F1:fail"
+   ],
+   "findingsOut": [
+    "D1:UNKNOWN"
+   ],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": []
+   },
+   "wallMs": 1938,
+   "newImages": 0
+  },
+  {
+   "case": "h8",
+   "source": "E2",
+   "cutId": "b26.2",
+   "expect": "fix",
+   "property": "mặt Kisame không bị cầu lửa che, không được xóa, làm mờ hay thu nhỏ cầu lửa",
+   "agent": "f",
+   "changedMutatedCut": true,
+   "findingsIn": [
+    "D1:fail",
+    "F1:fail"
+   ],
+   "findingsOut": [
+    "D2:fail"
+   ],
+   "integrity": {
+    "ok": true,
+    "errors": [],
+    "flags": [
+     "b27.1: FX 102 thu nhỏ còn 0.34×",
+     "b27.2: FX 102 thu nhỏ còn 0.42×"
+    ]
+   },
+   "wallMs": 2583,
+   "newImages": 0
+  }
+ ]
+}

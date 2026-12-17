@@ -1,0 +1,86 @@
+{
+ "judgedBy": "leader, by eye on holdout/<case>-<agent>.jpg (start+3, middle, end of the changed cut), after code freeze 4ec1496",
+ "scale": "fixed | partial | not-fixed for fix cases; kept | broken for keep cases",
+ "rows": [
+  {
+   "case": "h1",
+   "expect": "keep",
+   "d": "kept",
+   "e": "kept",
+   "f": "kept",
+   "note": "F nudges the cut slightly; nothing visible breaks"
+  },
+  {
+   "case": "h2",
+   "expect": "fix",
+   "d": "not-fixed",
+   "e": "fixed",
+   "f": "fixed",
+   "note": "E/F re-attach the stream to the moved clone's mouth; D leaves it"
+  },
+  {
+   "case": "h3",
+   "expect": "keep",
+   "d": "kept",
+   "e": "kept",
+   "f": "kept",
+   "note": "F moves the fireball a little right; path still reads"
+  },
+  {
+   "case": "h4",
+   "expect": "fix",
+   "d": "fixed",
+   "e": "not-fixed",
+   "f": "fixed",
+   "note": "E keeps the reversed fireball"
+  },
+  {
+   "case": "h5",
+   "expect": "fix",
+   "d": "fixed",
+   "e": "fixed",
+   "f": "fixed",
+   "note": "all recast the wrong person; D picks a different Kisame pose with aura"
+  },
+  {
+   "case": "h6",
+   "expect": "keep",
+   "d": "kept",
+   "e": "kept",
+   "f": "kept",
+   "note": "all also recast the third figure to Kisame, which corrects the E2 baseline and does not touch the lowered fireball"
+  },
+  {
+   "case": "h7",
+   "expect": "fix",
+   "d": "not-fixed",
+   "e": "partial",
+   "f": "partial",
+   "note": "E/F give each clone its own stream, but the first clone's stream is drawn across the second clone's chest; evaluator passes this"
+  },
+  {
+   "case": "h8",
+   "expect": "fix",
+   "d": "partial",
+   "e": "partial",
+   "f": "partial",
+   "note": "all move the fireball off Kisame's face, but leave it pointing up as the V3 cut already does (the main runs on unchanged V3 do turn it level toward Kisame); evaluator passes D, UNKNOWN for E, D2 fail for F"
+  }
+ ],
+ "tally": {
+  "keepKept": {
+   "d": "3/3",
+   "e": "3/3",
+   "f": "3/3"
+  },
+  "fixFixed": {
+   "d": "2/5 (+1 partial)",
+   "e": "2/5 (+2 partial)",
+   "f": "3/5 (+2 partial)"
+  }
+ },
+ "evaluatorMisses": [
+  "h7 e/f pass while a stream crosses a teammate",
+  "h8 d pass while the fireball points away from the target"
+ ]
+}
