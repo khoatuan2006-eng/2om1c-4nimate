@@ -7,14 +7,14 @@
  "branch": "cloud/rd-s06-system-2",
  "baseline": {
   "C3": {
-   "path": "scratch/RD-v3-rebuilt/runs/C3/selected-timeline.json",
+   "path": "scratch/RD-v3/runs/C3/selected-timeline.json",
    "sha256": "3db5113970c04ce44e8bb6c3f71787ef91af8978c66896ee48522951454551a9",
-   "provenance": "rebuilt"
+   "provenance": "real"
   },
   "E2": {
-   "path": "scratch/RD-v3-rebuilt/runs/E2/selected-timeline.json",
+   "path": "scratch/RD-v3/runs/E2/selected-timeline.json",
    "sha256": "88411f3a7d2cfdf34bbde56f8510f38526cf95ae41f73a692ac282d346b947a9",
-   "provenance": "rebuilt"
+   "provenance": "real"
   }
  },
  "inputs": {
@@ -38,7 +38,14 @@
   },
   "note": "số trong đề bài; bản dựng lại cho đúng các số này qua cùng đường chấm makeGrader của cc10aaf"
  },
- "realBaselineZip": "S06-RD-baseline.zip KHÔNG có: baseline là bản dựng lại từ 79 phương án Team 1 (2ab9003, candidates.mjs --source all) qua cc10aaf cli-v3 run --images; SHA-256 của V3 thật chưa đối chiếu được",
+ "realBaselineZip": {
+  "file": "S06-RD-baseline.zip",
+  "sha256": "0809e778705a77ed42f5581ef53d484103c48891ecbd05e662daf505a52ea884",
+  "receivedAt": "2026-12-17T02:04Z",
+  "sha256sumsCheck": "43/43 OK",
+  "vsRebuilt": "selected-timeline.json, findings.json, selection.json and all 30 take3/asset inputs are byte-identical to the rebuilt copies (scratch/RD-v3-rebuilt). Only cost.json/report.md (run timing) and board.jpg (caption font rendering, ~1.5% of pixels, images identical) differ.",
+  "lockNote": "Lock was taken on the rebuilt copy at 01:32Z before the zip arrived; because the baseline bytes are identical, frames, budget and holdout stay valid. All final runs are re-done on scratch/RD-v3 (provenance real)."
+ },
  "frames": {
   "contract": 42,
   "extra": [
