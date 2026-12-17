@@ -1,4 +1,5 @@
 import { openPsdArchive } from '../pipeline/resource-resolver.mjs';
+import { exploreCuts } from './director-v3c.mjs';
 import { sceneResourceGate } from '../pipeline/resource-gate.mjs';
 import { agentEventsPath, appendAgentEvent, directionSha } from './events.mjs';
 import { mineDetach } from '../pipeline/detach-mining.mjs';
@@ -18,8 +19,8 @@ import * as stage4 from '../pipeline/stage4-direct.mjs';
 import * as stage5 from '../pipeline/stage5-qa.mjs';
 import { storyboardPath } from '../pipeline/storyboard.mjs';
 import { sceneInputs, selectScene, timingReady } from '../pipeline/scene-scope.mjs';
-import { activeEpisodeScene, previousUnapprovedScene, sceneResources } from './ide-workflow.mjs';
-import { humanApproval } from '../memory/knowledge-rag.mjs';
+import { sceneResources } from './ide-workflow.mjs';
+import { activeEpisodeScene, previousUnapprovedScene, humanApproval } from '../pipeline/scene-cursor.mjs';
 import { BudgetTracker, loadModelRates } from './budget.mjs';
 import { appendMetric } from '../pipeline/metrics.mjs';
 import { castPalettes, resolveProvider } from './providers.mjs';
@@ -306,12 +307,19 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
   let budgetPaused = null;
 
   /** Reserve → call → settle, with an llm_call metric and event. Releases the reservation if the provider throws. */
+  let sceneTokens = 0;
   const callLlm = async ({ role, sceneId, round, attempt, estimateInput, run }) => {
-    const model = role === 'vision-reviewer' ? (activeProvider.reviewerModel ?? activeProvider.model) : role === 'director-repair' ? (activeProvider.repairModel ?? activeProvider.model) : activeProvider.model;
-    const ticket = budget.reserve({ model: model ?? 'default', scene: sceneId, inputTokens: estimateInput, outputTokens: role === 'vision-reviewer' ? 1500 : 4000 });
+    const visual = role === 'vision-reviewer' || role.startsWith('v3c-');
+    const model = visual ? (activeProvider.reviewerModel ?? activeProvider.model) : role === 'director-repair' ? (activeProvider.repairModel ?? activeProvider.model) : activeProvider.model;
+    const outputTokens = options.v3c ? 16000 : role === 'vision-reviewer' ? 1500 : 4000;
+    if (options.v3c && sceneTokens + estimateInput + outputTokens > 117223) {
+      fail('Không đủ ngân sách token dự kiến cho lượt kế tiếp', { code: 'BUDGET_EXCEEDED', details: { reason: 'sceneTokens' } });
+    }
+    const ticket = budget.reserve({ model: model ?? 'default', scene: sceneId, inputTokens: estimateInput, outputTokens });
     let out;
     try { out = await withWatchdog(run(), stepTimeoutMs, `${role} ${sceneId}`); } catch (err) { budget.release(ticket); throw err; }
     const entry = budget.settle(ticket, { role, scene: sceneId, model: out.model ?? model ?? 'default', ...(out.usage ?? {}), durationMs: out.durationMs ?? 0, attempts: out.attempts ?? 1 });
+    sceneTokens += entry.inputTokens + entry.outputTokens;
     appendMetric(paths, { event: 'llm_call', series, episode, ...entry, round, attempt, structured: out.structured ?? null });
     appendAgentEvent(paths, { type: 'llm-call', scene: sceneId, role, round, attempt, structured: out.structured ?? null, schemaLevel: out.schemaLevel ?? null, keyIndex: out.keyIndex ?? null, fallbackFrom: out.fallbackFrom ?? null, model: entry.model, costUsd: entry.costUsd, inputTokens: entry.inputTokens, outputTokens: entry.outputTokens });
     return out;
@@ -324,6 +332,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
     let finalSceneState = { status: 'failed', rounds: 0, documentRevision: null, defects: [] };
     let runDefects = [];          // defects from THIS run only (a review.json from an older run is stale on round 1)
     let reviewValidationErrors = [];
+    let selected = null, guide = '';
     let round = 0;
     const event = (type, extra = {}) => appendAgentEvent(paths, { type, scene: sceneId, round, ...extra });
     // step checkpoint: survives a crash/kill mid-scene; a retry with the same direction skips the paid director call
@@ -360,7 +369,8 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
           const storyboard = readJson(sbFile, null);
           let reviewDefects = round === 1 ? [] : runDefects;
           let preFixed = null;
-          if (round >= 2 && attempt === 1 && reviewDefects.length && currentDirection) {
+          guide = briefRes.systemGuide ?? '';
+          if (!selected && round >= 2 && attempt === 1 && reviewDefects.length && currentDirection) {
             // common defect classes are fixed in code first (free); only what is left goes to the repair model
             const fx = fixReviewDefects(currentDirection, reviewDefects);
             if (fx.fixed.length) {
@@ -376,7 +386,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
           if (resumed) event('resume', { from: prevCheckpoint.step, round: prevCheckpoint.round });
           // every defect of this round was fixed in code: no repair call
           const codeOnly = Boolean(preFixed) && !reviewDefects.length && !guardErrors.length;
-          const dirOut = resumed ? { direction: currentDirection } : codeOnly ? { direction: preFixed } : await callLlm({
+          const dirOut = selected ? { direction: selected } : resumed ? { direction: currentDirection } : codeOnly ? { direction: preFixed } : await callLlm({
             role, sceneId, round, attempt, estimateInput: Math.ceil(promptChars / 3),
             run: () => activeProvider.directScene({
               sceneId,
@@ -394,6 +404,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
               attempt,
             }),
           });
+          selected = null;
           const noop = attempt >= 2 && JSON.stringify(dirOut.direction) === JSON.stringify(preFixed ?? currentDirection);
           let direction = dirOut.direction;
           writeJson(dirFile, direction);
@@ -484,7 +495,7 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
         await withWatchdog(captureQueue.run(() => stage5.main({ flags: makeFlags({ project: projectId, scene: sceneId, 'every-cut': true }) }, { client, log })), stepTimeoutMs, `capture ${sceneId}`);
         checkpoint('captured', { directionSha: directionSha(readJson(dirFile, null)) });
         const packet = readJson(join(paths.scenesDir, `${sceneId}.review-packet.json`));
-        const boardImages = await loadBoardImages(paths, packet);
+        const boardImages = await loadBoardImages(paths, packet, options.v3c ? { maxCuts: 32, cutWidth: 512 } : {});
         event('capture', { documentRevision: packet.documentRevision, images: boardImages.length, pixelFindings: (packet.pixelFindings ?? []).length });
 
         const revOut = await callLlm({
@@ -525,6 +536,36 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
             event('round-reverted', { to: k.best.round, scoreBest: k.best.score, documentRevision: restored });
             finalSceneState = { status: 'needs-human-attention', rounds: round, revertedToRound: k.best.round, documentRevision: restored ?? k.best.documentRevision, defects: k.best.defects, note: `Vòng ${round} tệ hơn vòng ${k.best.round}: đã dựng lại bản tốt nhất` };
             break;
+          }
+        }
+        // Search once after the first validated review. The next round runs the
+        // normal draft guard, apply, Tier-2 review and best-round rollback.
+        if (options.v3c && valid && round === 1 && budget.maxRepairRounds > 0 &&
+            !handOff.length && (runDefects.length || revOut.review.verdict === 'pass') &&
+            budget.sceneCallsInRun(sceneId) + 3 <= budget.maxSceneCalls && budget.totalCalls + 3 <= budget.maxTotalCalls) {
+          const folder = join(paths.scenesDir, '_v3c', sceneId, String(packet.documentRevision));
+          const { direction: choice, ...report } = await exploreCuts({
+            folder, packet, direction: readJson(dirFile), defects: runDefects, quotes: storyQuotes,
+            guide, images: boardImages,
+            maxCuts: options.v3cCuts ?? 4,
+            ask: async (kind, prompt, images) => (await callLlm({
+              role: 'v3c-' + kind, sceneId, round, attempt: 1,
+              estimateInput: Math.ceil(prompt.length / 2) + images.length * 1200,
+              run: () => activeProvider.compareCuts({ prompt, images }),
+            })).json,
+            compile: async candidate => {
+              const [trial] = await stage4.main({ flags: makeFlags({ scene: sceneId }) }, { candidate: structuredClone(candidate), client, log });
+              return trial.errors.length ? null : trial.plan;
+            },
+            preview: async (plan, frames) => {
+              const res = await withWatchdog(client.json('/api/scene-plans/preview', { method: 'POST', body: { plan, frames } }), stepTimeoutMs, 'V3-C preview');
+              return frames.map(frame => Buffer.from(res.frames.find(f => f.frame === frame).pngBase64, 'base64'));
+            },
+          });
+          event('v3c', report);
+          if (report.changed.length) {
+            selected = choice;
+            continue;
           }
         }
         if (valid && revOut.review.verdict === 'pass') {
@@ -573,12 +614,14 @@ export async function runAgentEpisode(options, { client, prepareAudio, provider,
   await directScene(id);
 
   if (budgetPaused) {
-    const reason = budgetPaused.details?.reason === 'maxSceneCalls'
+    const reason = budgetPaused.details?.reason === 'sceneTokens' ? '' : budgetPaused.details?.reason === 'maxSceneCalls'
       ? `--max-scene-calls=${(budget.maxSceneCalls || 12) * 2}`
       : budgetPaused.details?.reason === 'maxTotalCalls'
         ? `--max-calls=${budget.maxTotalCalls * 2}`
         : `--max-cost=${Math.max(1, Math.ceil(budget.maxCostUsd * 2))}`;
-    const nextCommand = `node visual-editor/agent-runtime/orchestrator.mjs --series=${series} --episode=${episode} --scene=${id} --retry-failed ${reason}`;
+    const nextCommand = options.v3c
+      ? `npm.cmd run agent:produce -- --series=${series} --episode=${episode} --scene=${id} --preflight ${reason}`
+      : `node visual-editor/agent-runtime/orchestrator.mjs --series=${series} --episode=${episode} --scene=${id} --retry-failed ${reason}`;
     const paused = saveState({ state: 'paused-budget', projectId, nextCommand });
     appendAgentEvent(paths, { type: 'run-paused', reason: budgetPaused.details?.reason ?? null, costUsd: budget.estimatedCostUsd });
     log(`⏸ Dừng vì ngân sách: ${budgetPaused.message}\n  Tiếp tục khi đồng ý nâng trần: ${nextCommand}`);
@@ -637,9 +680,14 @@ export async function main({ flags }, deps = {}) {
   // IDE-only by default: the autonomous loop calls a paid model only with an explicit --real-api opt-in
   // (keys may still sit in env or ~/.doyin/gemini-keys.txt, so the presence of a key is NOT consent).
   const wanted = String(flags.provider ?? 'mock').toLowerCase();
-  if (wanted !== 'mock' && !flags['real-api'] && !deps.provider) fail(`Provider "${wanted}" gọi model trả phí — cần thêm cờ --real-api để xác nhận. Không dùng API thì dùng chế độ IDE: agent (Antigravity/Claude Code/Codex) gọi MCP scene_next_step, hoặc chạy agent:run -- --next để xem bước kế tiếp từng cảnh.`, { code: 'REAL_API_NOT_ALLOWED' });
+  if (wanted !== 'mock' && flags['real-api'] !== true && !deps.provider) fail(`Provider "${wanted}" gọi model trả phí — cần thêm cờ --real-api để xác nhận. Không dùng API thì dùng chế độ IDE: agent (Antigravity/Claude Code/Codex) gọi MCP scene_next_step, hoặc chạy agent:run -- --next để xem bước kế tiếp từng cảnh.`, { code: 'REAL_API_NOT_ALLOWED' });
   const num = key => flags[key] !== undefined ? Number(flags[key]) : undefined;
+  const v3c = Boolean(flags.v3c);
+  const v3cCuts = num('v3c-cuts') ?? 4;
+  if (v3c && (!Number.isInteger(v3cCuts) || v3cCuts < 1 || v3cCuts > 4)) fail('--v3c-cuts cần từ 1 đến 4');
+  if (v3c && !deps.provider && !['anthropic', 'anthropic-compatible'].includes(wanted)) fail('--v3c cần --provider=anthropic');
   return runAgentEpisode({
+    v3c, v3cCuts,
     series: flags.series,
     episode: flags.episode,
     root: flags.root ? resolve(flags.root) : undefined,
@@ -665,10 +713,10 @@ export async function main({ flags }, deps = {}) {
     maxTotalCalls: num('max-calls'),
     maxSceneCalls: num('max-scene-calls') ?? 12,
     providerName: flags.provider ?? 'mock',
-    model: flags.model,
+    model: flags.model ?? (v3c ? 'deepseek-v4-pro' : undefined),
     directorModel: flags['director-model'],
-    repairModel: flags['repair-model'],
-    reviewerModel: flags['reviewer-model'],
+    repairModel: flags['repair-model'] ?? (v3c ? 'claude-sonnet-4-6' : undefined),
+    reviewerModel: flags['reviewer-model'] ?? (v3c ? 'claude-sonnet-4-6' : undefined),
     baseUrl: flags['base-url'],
     structuredOutput: flags['no-structured'] ? false : undefined,
     fallbackModels: flags['fallback-models'] !== undefined ? String(flags['fallback-models']).split(',').map(s => s.trim()).filter(Boolean) : undefined,

@@ -113,6 +113,9 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
     if (url.pathname === '/api/library/catalog') return send(200, catalog);
     if (url.pathname === '/api/library/sheet' || url.pathname === '/api/library/combo') return send(200, png, 'image/png');
     if (url.pathname === '/api/psd-archive/search') return send(200, { items: [] });
+    if (url.pathname === '/api/scene-plans/preview' && body.frames) {
+      return send(200, { frames: body.frames.map(frame => ({ frame, pngBase64: png.toString('base64') })) });
+    }
     if (url.pathname === '/api/projects' && req.method === 'POST') return send(201, { id: 'proj-3', title: body?.title ?? 'ep01', revision: 0, scenes: [] });
     if (url.pathname === '/api/scene-plans/apply') {
       if (body?.plan?.id === 'EP01-S02') return send(409, { error: 'SCENE_DETACHED', code: 'SCENE_DETACHED' });
@@ -241,6 +244,25 @@ test('Phase 3.3 orchestrator pauses at Human gates, self-heals guard & Vision QA
     assert.match(status, /S01\s+ready-for-human-review/);
     assert.match(status, /S02\s+detached/);
     const prepareAudio = async () => ({ publicPath: 'audio/p.mp3', sha256: 'c'.repeat(64), durationSec: 2.0 });
+
+    // Paid routing is replaced by a mock; stage 4, review packet and budget are real.
+    const beforeApply = () => studioCalls.filter(c => c.path.endsWith('/apply')).length;
+    const count = beforeApply();
+    provider.compareCuts = async ({ images, prompt }) => {
+      assert.ok(images[0].base64);
+      const json = prompt.startsWith('Direct one') ?
+        { cuts: [{ id: 'b1.1', options: [{ axis: 'framing', patch: { shot: 'close' } }] }] } :
+        { choices: [] };
+      return { json, usage: { inputTokens: 100, outputTokens: 50 } };
+    };
+    const v3 = await runAgentEpisode(
+      { series: 'demo-series', episode: 'ep01', root, studio: studioUrl, force: true, scenes: 'S01', v3c: true },
+      { client, prepareAudio, provider, log: out.log },
+    );
+    assert.equal(v3.scenes.S01.status, 'ready-for-human-review', JSON.stringify(v3.scenes.S01));
+    assert.equal(beforeApply() - count, 1, 'blind trials must never be applied');
+    assert.ok(events0().some(e => e.type === 'v3c' && e.boards === 1), JSON.stringify(events0().slice(-5)));
+    assert.ok(events0().some(e => e.role === 'v3c-judge'));
 
     // Step 6+7: a CLI cap given on resume wins over the saved one; running out pauses the run instead of crashing
     const calls0 = readJson(runStatePath(paths)).budget.totalCalls;

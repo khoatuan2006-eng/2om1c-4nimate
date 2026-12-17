@@ -401,9 +401,9 @@ export const formatPlanError = e => `Kế hoạch cảnh: [${e.code}] ${e.path}:
 /** World state at the start of `sceneId`: fold the unbroken run of earlier scenes (story order) that already have a
  *  direction file. If the scene right before is not directed yet there is no trustworthy state, so this returns null. */
 /** Read a scene direction with Shot Recipes expanded into plain cuts (authoring stays compact on disk). */
-export function readDirection(paths, sceneId, { castingLock, storyBeats, prevState, timingLock } = {}, fallback = null) {
+export function readDirection(paths, sceneId, { castingLock, storyBeats, prevState, timingLock, candidate } = {}, fallback = null) {
   const file = join(paths.scenesDir, `${sceneId}.json`);
-  const raw = readJson(file, fallback);
+  const raw = candidate ?? readJson(file, fallback);
   if (!raw || typeof raw !== 'object') return raw;
   const staging = isDslStage(raw)
     ? expandStagedDirection(raw, { castingLock, storyBeats, sceneId, resolveSpeaker: resolveSpeakerAlias })
@@ -936,7 +936,7 @@ const safeRetrieveRag = (paths, { series, episode, sceneStory, direction, castin
   }
 };
 
-export async function main({ flags }, { client, prepareAudio, log = console.log, archive = null } = {}) {
+export async function main({ flags }, { client, prepareAudio, log = console.log, archive = null, candidate } = {}) {
   const base = episodePaths({ series: flags.series, episode: flags.episode, root: flags.root ? resolve(flags.root) : undefined });
   const story = requireApprovedBeats(base, { allowUnapproved: Boolean(flags['allow-unapproved']) });
   if (flags['apply-all']) fail('Chỉ áp dụng một cảnh mỗi lượt. Dùng --scene=<id> --apply.');
@@ -1075,7 +1075,7 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
   for (const file of wanted) {
     const sceneKey = file.replace(/\.json$/, '');
     const prevState = flags['no-world'] ? null : worldStateBefore(paths, { storyBeats: ctx.storyBeats, castingLock: ctx.castingLock, sceneId: sceneKey, series: flags.series, episode: flags.episode });
-    const direction = readDirection(paths, sceneKey, { castingLock: ctx.castingLock, storyBeats: ctx.storyBeats, prevState });
+    const direction = readDirection(paths, sceneKey, { castingLock: ctx.castingLock, storyBeats: ctx.storyBeats, prevState, candidate });
     const recipeErrors = direction?._recipes?.errors ?? [];
     const { plan, errors: composeErrors, warnings: composeWarnings = [], rawMarks, sceneStory } = composePlan({ direction, ...ctx, paths });
     const sbFile = storyboardPath(paths, direction.scene);
@@ -1095,6 +1095,8 @@ export async function main({ flags }, { client, prepareAudio, log = console.log,
     const setc = flags['no-world'] ? { errors: [], warnings: [] } : setContinuityCheck({ seriesDir: paths.seriesDir, episode: flags.episode, sceneId: sceneKey, direction });
     const errors = [...recipeErrors, ...guardDirection(direction).errors, ...composeErrors, ...sbErrors, ...guard.errors, ...world.errors, ...setc.errors];
     const warnings = [...composeWarnings, ...sbWarnings, ...guard.warnings, ...world.warnings, ...setc.warnings];
+    // A V3-C trial is in memory only: no plan, metrics, lessons, or Studio writes.
+    if (candidate) return [{ scene: sceneKey, plan, errors, warnings }];
     if (plan) writeJson(join(paths.scenesDir, '_composed', `${direction.scene}.plan.json`), plan);
     appendMetric(paths, {
       event: 'stage4_guard',
