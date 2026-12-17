@@ -1,0 +1,15 @@
+source,cutId,frame,blindPair,winner,reason,severity
+E2,b24.1,0,P043,win,Y shows Kisame as the opponent while X shows a third Naruto in his place,critical
+E2,b24.2,91,P006,win,Y shows Kisame as the opponent while X shows a third blond Naruto in his place.,critical
+E2,b24.3,164,P082,win,X shows a third Naruto in place of Kisame while Y shows Kisame.,critical
+E2,b24.4,215,P044,win,X shows Kisame facing two flame streams from the clones' mouths while Y shows a third Naruto in his place,critical
+E2,b25.1,314,P026,win,Y shows Kisame as the target while X shows a third blond Naruto in his place.,critical
+E2,b25.2,390,P069,win,Y shows a third Naruto as the opponent while X shows Kisame.,critical
+E2,b25.3,430,P048,win,Y shows Kisame with the fireball approaching while X shows the fireball engulfing a third Naruto,critical
+E2,b25.4,557,P020,win,X sends the fireball at Kisame while Y shows a blond Naruto as the target with the fireball over his head.,critical
+E2,b26.1,648,P077,win,Y turns Kisame into a blond Naruto look-alike and tilts the fireball while X keeps Kisame.,critical
+E2,b26.2,735,P056,win,X's fireball travels horizontally toward Kisame while Y's fireball is tilted with its head pointing upward,major
+E2,b27.1,824,P008,win,Y shows Kisame with the water while X has a blond Naruto standing in Kisame's place.,critical
+E2,b27.2,885,P084,win,X shows a Naruto behind the water instead of Kisame and hides the fireball while Y shows Kisame and the fireball meeting the water.,critical
+E2,b27.3,968,P047,win,Y shows Kisame's grey headbanded head behind the steam while X shows a blond Naruto in that spot,critical
+E2,b27.4,1164,P003,tie,Both show the same water columns and steam cloud with no visible difference.,none

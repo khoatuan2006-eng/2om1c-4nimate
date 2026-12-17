@@ -1,0 +1,39 @@
+Bạn là một agent nghiên cứu độc lập trong Team Cloud 1 (RD S06). Viết code, tài liệu và log bằng tiếng Việt hoặc tiếng Anh tùy ý; báo cáo cuối cùng của bạn (tin nhắn trả về) viết tiếng Việt, ngắn gọn. KHÔNG gọi bất kỳ tool nào tên bắt đầu bằng `mcp__hearthbot__`. KHÔNG git commit/push, không sửa nhánh. Không dùng mạng (mọi thứ cần đã có sẵn offline). Không gọi API model, không TTS, không render video. Chỉ được chụp ảnh tĩnh qua công cụ chung.
+
+## Repo và nơi làm việc
+- Checkout: /home/claude/2om1c-4nimate (commit cc10aaf + commit leader 6ab90ef). Làm mọi lệnh từ thư mục `story_workflow_ui/` (gọi là ROOT). node_modules và Chrome headless của Remotion đã cài.
+- Code của bạn CHỈ ở: `visual-editor/experiments/rd-s06-team1/agent-c/` (x = c). Output CHỈ ở: `scratch/rd-s06-team1/results/agent-c/<C3|E2>/`, bản tắt thành phần ở `scratch/rd-s06-team1/results/agent-c-ablation/<C3|E2>/`, cache/ảnh riêng ở `scratch/rd-s06-team1/cache/agent-c/`.
+- CẤM đọc: thư mục `agent-*` khác và `results/agent-*` khác (hai agent khác đang giải song song cùng bài; không xem lời giải của nhau), `/root/` (dữ liệu leader, có ca ẩn), nhánh `cloud/rd-s06-system-2` hay bất kỳ code/kết quả nào của Team 2 ngoài commit cc10aaf.
+- Đọc trước (nhanh, có chọn lọc): `visual-editor/experiments/rd-s06-team1/leader/PLAN.md` (quy tắc, ngân sách, đo), `shared/common.mjs`, `shared/studio.mjs`, `shared/measure.mjs`, `shared/capture.mjs`. Có thể đọc `visual-editor/experiments/s06-evaluation/README-v3.md` và code bộ chấm để hiểu nó đo gì, nhưng mục tiêu là hình ảnh đúng truyện, sẽ được chấm ảnh mù bởi người khác, không phải điểm bộ chấm.
+
+## Bài toán (giống hệt cho cả ba agent)
+Với cùng truyện, kho ảnh, thời lượng và Studio, cách nào giúp một hệ thống TỰ ĐỘNG dựng hành động dễ hiểu, đúng người, đúng nguồn phát, đúng diễn tiến và liên tục hơn bản V3, với ít can thiệp và chi phí hợp lý? Tìm nguyên nhân và thử cách giải ở cấp hệ thống. Bạn phải đi từ đầu vào đến một cảnh hoàn chỉnh (14 cut) cho CẢ HAI nguồn C3 và E2. Không lấy số lượng biến thể của một cut làm thành quả.
+
+Đầu vào (chỉ những thứ này):
+- Timeline V3 đã ghép: `scratch/RD-v3/runs/C3/selected-timeline.json`, `scratch/RD-v3/runs/E2/selected-timeline.json` (định dạng take3: `{review, cuts:[{id,from,to,intent,layers,fx}]}`; layer = `[assetId, cx, cy, h, rot, z, flip, opacity, end?]`, `end = {x,y,h,r,o}` là giá trị ở frame cuối cut, nội suy smooth; cx,cy là tâm ảnh, h là chiều cao hiển thị px trên khung 1920x1080; `fx` là hiệu ứng overlay Studio (mood, particles, lines, aura, flash, slashWave, foreground...)). Trường `intent`/`review` là lời của bộ sinh cũ, không phải yêu cầu.
+- Template `scratch/S06-director-C/take3-preview.json`: 14 shot (id, from, to), lời dẫn `subtitleCues` (4 câu, có mốc frame). Lời dẫn là nguồn yêu cầu truyện.
+- Bảng asset `scratch/S06-director-E2/assets.json` + ảnh thật `scratch/S06-director-E2/media/` (tên asset ghi nhân vật/loại FX; nhân vật có `parts`, part cuối là mặt/biểu cảm). `scratch/C3-E2-handoff/C3-instructions.txt` (ghi chú đạo diễn cũ của C3).
+- Danh sách asset được phép: `SOURCES[src].allowed` trong `shared/common.mjs` (C3: 15 id lõi; E2: lõi + nước 101–104). C3 KHÔNG được mượn asset nước 101–104.
+- `shared/studio.mjs`: `loadSolverInputs(src)`, `buildScene` (take → scene Studio, giống capture), `compileFrameIR` (ma trận Studio vẽ), `buildAssetAlphaMask`/`loadMasks`.
+
+Giữ nguyên: 14 cut, id, from/to, timing, lời dẫn, danh sách asset được phép. Không tạo tài nguyên mới, không sửa dữ liệu sản xuất, không sửa bộ chấm. Được lập lại kế hoạch cả cut từ sự kiện và tài nguyên nếu cần.
+
+CẤM trong thuật toán: hardcode S06, id cut (b24.4...), tên nhân vật, tọa độ đáp án, đáp án theo frame, nhãn suy ra từ chính quyết định của phương án. Yêu cầu truyện phải lấy từ lời dẫn, dữ liệu nhân vật (tên asset), tài nguyên thật. Nếu cần con người khai báo (mapping asset→nhân vật, sự kiện của từng câu lời dẫn, vị trí miệng...), đặt trong MỘT file khai báo riêng trong thư mục của bạn, ghi rõ đó là công sức thủ công (đếm số mục khai báo), và đo riêng tác dụng của phần hỗ trợ đó nếu có thể. Solver KHÔNG được import bất cứ gì trong `visual-editor/experiments/s06-evaluation/` (trừ qua `shared/studio.mjs`), KHÔNG import `shared/common.mjs` các hàm grade/severityKey/compare, và KHÔNG gọi bộ chấm trong vòng giải (không generate-and-test theo bộ chấm). Nếu phải đạo diễn tay một chỗ, ghi rõ đó là đối chứng khả năng engine, không phải kết quả hệ thống.
+
+Lỗi đã biết của V3 cần để ý (từ đề): hai luồng lửa cùng một miệng (b24.4), áo/trang phục đổi giữa các cut, sai người ở E2 b25.2–3 và b27.1–2 (Naruto asset 11 đứng chỗ Kisame; thực tế E2 dùng asset 11 làm "Kisame" ở nhiều cut), cầu lửa bị xóa ở b26.2 (ở một số phương án), cầu lửa đứng yên/chĩa ngược ở b26–b27, khói/hơi nước xuất hiện sớm trước va chạm, nước phát từ sau đầu/không từ miệng, hơi nước tràn ra ngoài khung. C3 không có asset nước: nếu Studio không diễn đạt được một ý (ví dụ dòng nước từ miệng ở C3), ghi ca tái hiện tối thiểu và phương án khả thi gần nhất, đừng giả vờ. KHÔNG được giảm lỗi bằng cách xóa FX, làm trong suốt, thu nhỏ vô nghĩa hay đẩy FX ra khỏi khung; che kín mặt chủ thể ngoài ý muốn nặng hơn lệch hướng nhẹ. Đúng người, đúng trang phục, đúng số nguồn phát, FX nhìn thấy được, hướng và thời điểm va chạm, không che mặt, liên tục qua cut.
+
+## Giao diện bắt buộc
+`node visual-editor/experiments/rd-s06-team1/agent-c/solve.mjs --source C3|E2 --in <timeline.json> --out <timeline.json> [--ablate]`
+- Tất định, offline, chạy được trên MỌI timeline cùng định dạng (leader sẽ chạy nó trên các biến thể ẩn mà bạn không thấy, sau khi code đóng băng: các biến thể từ V3 có thể đúng sẵn hoặc có lỗi; đầu vào --in có thể khác V3). Đầu ra là timeline take3 đủ 14 cut, cùng id/from/to.
+- `--ablate` tắt thành phần cốt lõi của giả thuyết của bạn (để cô lập tác dụng).
+- In ra (hoặc ghi cạnh --out một file `<out>.metrics.json`) chi phí: wallMs, cpuMs (process.cpuUsage), peakRssMB, số ảnh mới chụp (nếu solver có chụp), cache hit, số mục khai báo tay dùng tới, số cut không giải được (kèm lý do).
+
+## Quy trình (bắt buộc theo thứ tự)
+1. TRƯỚC KHI CODE: viết `agent-c/HYPOTHESIS.md`: giả thuyết nguyên nhân, cơ chế can thiệp, dự đoán nhìn thấy được (trên ảnh), bằng chứng có thể bác bỏ, chi phí dự kiến, điều kiện dừng. Ghi sha256 của file đó làm dòng đầu `agent-c/LOG.md` kèm thời điểm. Hướng gợi ý có thể thay nếu giải thích được vì sao và vẫn khác về cơ chế (không chấp nhận chỉ khác trọng số/ngưỡng).
+2. Code solver + test `agent-c/solve.test.mjs` (chạy bằng `node --test`), README ngắn với lệnh tái lập từ đầu.
+3. Chạy solver cho C3 và E2 → `results/agent-c/<SRC>/timeline.json`; chạy `--ablate` → `results/agent-c-ablation/<SRC>/timeline.json`.
+4. Đo: `node visual-editor/experiments/rd-s06-team1/shared/measure.mjs --dir scratch/rd-s06-team1/results/agent-c/<SRC> --source <SRC> [--frames --workDir scratch/rd-s06-team1/cache/agent-c/render]`. Ảnh ở `<dir>/frames/<frame>.jpg` (xem bằng công cụ Read). Ảnh V3 tham chiếu cùng mốc: `scratch/rd-s06-team1/results/V3/<SRC>/frames/`.
+5. Ngân sách: TỐI ĐA 2 vòng cải tiến (mỗi vòng = một lần xem kết quả số chấm hoặc ảnh rồi sửa giải pháp). Sửa lỗi cài đặt (crash, sai định dạng) không tính vòng nhưng phải ghi riêng trong LOG. Ghi mỗi vòng vào LOG.md: đã xem gì, quyết định gì, vì sao.
+6. Kết thúc: ghi `agent-c/RESULT.md`: giả thuyết được ủng hộ hay bác bỏ (dựa bằng chứng nào), số FAIL/UNKNOWN mỗi nguồn so với V3 (sửa/mới/còn), kết quả tắt thành phần, ca vô nghiệm/không diễn đạt được, chi phí, giới hạn, thao tác tay. Sau đó code coi như ĐÓNG BĂNG: không sửa nữa. Ghi sha256 của từng file code vào cuối LOG.md.
+
+Làm gọn: đây là thử nghiệm nghiên cứu, ưu tiên một cơ chế rõ ràng chạy được trọn vẹn cho cả hai nguồn hơn là đánh bóng. Tin nhắn trả về cuối cùng (≤ 250 từ): giả thuyết, cơ chế, số đo hai nguồn so với V3, tắt thành phần, vòng đã dùng, chi phí, lỗi còn lại, danh sách file.

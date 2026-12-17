@@ -1,0 +1,38 @@
+{
+  "_note": "MANUAL DECLARATIONS (human effort, counted in metrics). Everything else the solver uses is derived from the narration text, asset names and the real alpha masks. Each entry below counts as one manual item; see countItems() in model.mjs.",
+  "roles": {
+    "naruto": ["Naruto"],
+    "kisame": ["干柿鬼鲛", "Kisame"],
+    "itachi": ["Itachi"]
+  },
+  "poseWords": {
+    "大喊": "mouthOpen",
+    "结印": "seal",
+    "严肃": "serious",
+    "认真": "serious",
+    "瞪眼": "serious",
+    "手指向前": "gesture",
+    "右手介绍": "gesture"
+  },
+  "fxClasses": [
+    { "match": "Luồng lửa", "element": "fire", "shape": "stream" },
+    { "match": "Cầu lửa", "element": "fire", "shape": "ball" },
+    { "match": "Biển lửa", "element": "fire", "shape": "sea" },
+    { "match": "hơi nước", "element": "steam", "shape": "burst" },
+    { "match": "Dòng nước", "element": "water", "shape": "stream" },
+    { "match": "Cầu nước", "element": "water", "shape": "ball" },
+    { "match": "Khiên", "element": "water", "shape": "shield" }
+  ],
+  "mouthInFace": 0.74,
+  "events": [
+    { "id": "clones", "quote": "Hai phân thân", "type": "count", "who": "naruto", "count": 2, "scope": "cue" },
+    { "id": "fireJet", "quote": "từ miệng hai người phun ra một luồng hỏa diễm", "type": "emit", "element": "fire", "shape": "stream", "emitter": "naruto", "count": 2, "perEmitterMax": 1, "toward": "kisame", "until": "cutEnd" },
+    { "id": "fireball", "quote": "Quả cầu lửa cháy rực", "type": "fly", "element": "fire", "shape": "ball", "from": "naruto", "toward": "kisame", "start": "cueStart", "until": "meet" },
+    { "id": "kisameReady", "quote": "Hoshigaki Kisame đứng cách đó không xa", "type": "present", "who": "kisame", "pose": ["serious"] },
+    { "id": "kisameCast", "quote": "Thủy Độn: Đại Bạo Thủy Xung Ba!", "type": "present", "who": "kisame", "pose": ["seal", "mouthOpen"] },
+    { "id": "waterJet", "quote": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra", "type": "emit", "element": "water", "shape": "stream", "emitter": "kisame", "count": 1, "perEmitterMax": 1, "toward": "fireball", "until": "steam" },
+    { "id": "meet", "quote": "thủy hỏa tương ngộ", "type": "meet" },
+    { "id": "steam", "quote": "Một lượng hơi nước khổng lồ trong chớp mắt bùng lên", "type": "burst", "element": "steam" },
+    { "id": "sideFight", "quote": "Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi", "type": "present", "who": "itachi", "through": "steam" }
+  ]
+}

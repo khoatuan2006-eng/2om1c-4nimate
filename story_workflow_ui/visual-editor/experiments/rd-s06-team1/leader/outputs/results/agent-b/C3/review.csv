@@ -1,0 +1,15 @@
+source,cutId,frame,blindPair,winner,reason,severity
+C3,b24.1,29,P036,lose,Y's clone points outward toward the opponent while X's finger touches the other clone's shoulder,minor
+C3,b24.2,124,P011,tie,Both show the two clones forming seals in nearly identical frames.,none
+C3,b24.3,203,P076,lose,Y clones collide and overlap at the lunge while X keeps them separate and readable.,minor
+C3,b24.4,240,P037,win,X keeps two clearly separate flame streams one per mouth while Y's two streams merge into one blob running off the frame edge,minor
+C3,b25.1,314,P022,tie,Both show the same fireball launching and flying right.,none
+C3,b25.2,390,P064,tie,Both show the same fireball flying right off frame with near identical placement.,none
+C3,b25.3,470,P034,lose,Y shows Kisame grave and still while X has him already straining with open mouth before his line,minor
+C3,b25.4,604,P025,win,Y keeps the fireball clear of Kisame's face while X's fireball touches the edge of his face.,minor
+C3,b26.1,648,P073,tie,Both show Kisame with the same chakra aura and only slight size difference.,none
+C3,b26.2,735,P041,win,X keeps the fireball flying horizontally toward Kisame while Y's fireball points upward already beside him with a beam coming from the left,critical
+C3,b27.1,810,P005,win,X has the fireball flying horizontally toward Kisame while Y's fireball is turned upright pointing at the sky.,major
+C3,b27.2,885,P066,win,Y has no fireball at all during the water meeting while X keeps the fireball visible.,critical
+C3,b27.3,1017,P045,tie,Both rows show the same misty Naruto and Itachi shot with no visible difference,none
+C3,b27.4,1115,P012,tie,Both show Naruto and Itachi swallowed by mist with no visible difference.,none

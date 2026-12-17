@@ -1,0 +1,102 @@
+{
+ "evaluatorCommit": "cc10aaf1e494b3b9b52c9198616273f58dc99def",
+ "generatorCommit": "2ab9003964a2ecbecddbb4e354b96a4789b0d9b0",
+ "inputs": {
+  "template": {
+   "path": "scratch/S06-director-C/take3-preview.json",
+   "sha256": "a45afadb3b1780fa02a9c9de98813bdf108c7a7cbd85eebaa8acf4e6f282b87b"
+  },
+  "assets": {
+   "path": "scratch/S06-director-E2/assets.json",
+   "sha256": "c353c466d444275d531a205269cc013cc0938dfa93ffb64baf135d848a4509dd"
+  },
+  "media": {
+   "path": "scratch/S06-director-E2/media",
+   "sha256": "directory"
+  },
+  "c3Instructions": {
+   "path": "scratch/C3-E2-handoff/C3-instructions.txt",
+   "sha256": "a50f9f31f8a8fd1767537a2e8d5daf44f72cf6e13d7b2081dac825dd03937267"
+  }
+ },
+ "seed": {
+  "blind": 20261217,
+  "hidden": 20261217
+ },
+ "source": "C3",
+ "direction": "agent-b-ablation",
+ "timelineSha256": "189abb8f0f3e1ab474f8ab972596860914f86e99aadfdfcd836c5f1777dd448e",
+ "grade": {
+  "FAIL": 1,
+  "UNKNOWN": 5,
+  "byCut": {
+   "b26.2": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "b27.1": {
+    "FAIL": 0,
+    "UNKNOWN": 4
+   },
+   "b27.2": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   }
+  },
+  "byRule": {
+   "D1": {
+    "FAIL": 1,
+    "UNKNOWN": 2
+   },
+   "FXV": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   },
+   "S1count": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   },
+   "T1": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   }
+  },
+  "boundary": [],
+  "vsV3": {
+   "fixed": [
+    "T3@b26.2:fail",
+    "M1@b26.2:fail"
+   ],
+   "new": [
+    "D1@b27.2:UNKNOWN"
+   ],
+   "remaining": [
+    "D1@b26.2:fail->fail",
+    "D1@b27.1:UNKNOWN->UNKNOWN",
+    "FXV@b27.1:UNKNOWN->UNKNOWN",
+    "S1count@b27.1:UNKNOWN->UNKNOWN",
+    "T1@b27.1:UNKNOWN->UNKNOWN"
+   ]
+  },
+  "changeSizeVsV3": 160
+ },
+ "antiCheatWarnings": 0,
+ "cost": {
+  "wallMs": 1611,
+  "cpuMs": 2172,
+  "peakRssMB": 172,
+  "newImages": 0,
+  "cacheHits": 0,
+  "manualDeclarationItems": 28,
+  "manualEdits": 0,
+  "unsolvedCuts": 1
+ },
+ "frames": {
+  "captured": 0,
+  "reused": 51,
+  "ms": 21
+ },
+ "blind": null,
+ "hidden": null,
+ "limits": "offline; no new assets; no TTS; no video render; no model API; evaluator unchanged; max 2 improvement rounds + 1 ablation"
+}

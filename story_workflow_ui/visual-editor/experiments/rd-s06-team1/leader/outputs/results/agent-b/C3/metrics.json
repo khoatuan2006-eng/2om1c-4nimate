@@ -1,0 +1,177 @@
+{
+ "evaluatorCommit": "cc10aaf1e494b3b9b52c9198616273f58dc99def",
+ "generatorCommit": "2ab9003964a2ecbecddbb4e354b96a4789b0d9b0",
+ "inputs": {
+  "template": {
+   "path": "scratch/S06-director-C/take3-preview.json",
+   "sha256": "a45afadb3b1780fa02a9c9de98813bdf108c7a7cbd85eebaa8acf4e6f282b87b"
+  },
+  "assets": {
+   "path": "scratch/S06-director-E2/assets.json",
+   "sha256": "c353c466d444275d531a205269cc013cc0938dfa93ffb64baf135d848a4509dd"
+  },
+  "media": {
+   "path": "scratch/S06-director-E2/media",
+   "sha256": "directory"
+  },
+  "c3Instructions": {
+   "path": "scratch/C3-E2-handoff/C3-instructions.txt",
+   "sha256": "a50f9f31f8a8fd1767537a2e8d5daf44f72cf6e13d7b2081dac825dd03937267"
+  }
+ },
+ "seed": {
+  "blind": 20261217,
+  "hidden": 20261217
+ },
+ "source": "C3",
+ "direction": "agent-b",
+ "timelineSha256": "4e8fbda58d1327acbf3a8cd846d1285c55d01fa5928741bd79ef47294ce5714a",
+ "grade": {
+  "FAIL": 0,
+  "UNKNOWN": 3,
+  "byCut": {
+   "b27.1": {
+    "FAIL": 0,
+    "UNKNOWN": 3
+   }
+  },
+  "byRule": {
+   "FXV": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   },
+   "S1count": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   },
+   "T1": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   }
+  },
+  "boundary": [],
+  "vsV3": {
+   "fixed": [
+    "D1@b26.2:fail",
+    "T3@b26.2:fail",
+    "M1@b26.2:fail",
+    "D1@b27.1:UNKNOWN"
+   ],
+   "new": [],
+   "remaining": [
+    "FXV@b27.1:UNKNOWN->UNKNOWN",
+    "S1count@b27.1:UNKNOWN->UNKNOWN",
+    "T1@b27.1:UNKNOWN->UNKNOWN"
+   ]
+  },
+  "changeSizeVsV3": 185
+ },
+ "antiCheatWarnings": 0,
+ "cost": {
+  "wallMs": 1665,
+  "cpuMs": 2458,
+  "peakRssMB": 177,
+  "newImages": 0,
+  "cacheHits": 0,
+  "manualDeclarationItems": 28,
+  "manualEdits": 0,
+  "unsolvedCuts": 0
+ },
+ "frames": {
+  "captured": 0,
+  "reused": 51,
+  "ms": 24
+ },
+ "blind": {
+  "win": 5,
+  "tie": 6,
+  "lose": 3,
+  "unclear": 0,
+  "bySeverity": {
+   "lose:minor": 3,
+   "win:minor": 2,
+   "win:critical": 2,
+   "win:major": 1
+  },
+  "lostCuts": [
+   "b24.1(minor): Y's clone points outward toward the opponent while X's finger touches the other clone's shoulder",
+   "b24.3(minor): Y clones collide and overlap at the lunge while X keeps them separate and readable.",
+   "b25.3(minor): Y shows Kisame grave and still while X has him already straining with open mouth before his line"
+  ]
+ },
+ "hidden": [
+  {
+   "id": "H1",
+   "src": "C3",
+   "cut": "b25.2",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H2",
+   "src": "E2",
+   "cut": "b24.4",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H3",
+   "src": "E2",
+   "cut": "b25.1",
+   "kind": "ok",
+   "auto": "ok",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H4",
+   "src": "E2",
+   "cut": "b24.4",
+   "kind": "ok",
+   "auto": "ok",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H5",
+   "src": "C3",
+   "cut": "b25.4",
+   "kind": "ok",
+   "auto": "ok",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H6",
+   "src": "E2",
+   "cut": "b26.2",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H7",
+   "src": "C3",
+   "cut": "b24.3",
+   "kind": "defect",
+   "auto": "image",
+   "image": "not-fixed",
+   "pass": false
+  },
+  {
+   "id": "H8",
+   "src": "C3",
+   "cut": "b24.4",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": "fixed",
+   "pass": true
+  }
+ ],
+ "limits": "offline; no new assets; no TTS; no video render; no model API; evaluator unchanged; max 2 improvement rounds + 1 ablation"
+}

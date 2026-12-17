@@ -1,0 +1,29 @@
+{
+ "ok": true,
+ "errors": [],
+ "warnings": [
+  "b25.2: FX asset 93 thu nhỏ 350 → 204",
+  "b25.3: FX asset 93 thu nhỏ 460 → 204",
+  "b25.4: FX asset 93 thu nhỏ 530 → 204",
+  "b27.1: FX asset 102 thu nhỏ 330 → 13.7",
+  "b27.1: FX asset 102 thu nhỏ 330 → 15.6",
+  "b27.1: FX asset 102 thu nhỏ 330 → 17.4",
+  "b27.1: FX asset 102 thu nhỏ 330 → 19.3",
+  "b27.1: FX asset 102 thu nhỏ 330 → 21.1",
+  "b27.1: FX asset 102 thu nhỏ 330 → 23",
+  "b27.1: FX asset 102 thu nhỏ 330 → 24.9",
+  "b27.1: FX asset 102 thu nhỏ 330 → 26.7",
+  "b27.1: FX asset 102 thu nhỏ 330 → 28.6",
+  "b27.1: FX asset 102 thu nhỏ 330 → 30.4",
+  "b27.2: FX asset 102 thu nhỏ 460 → 13.7",
+  "b27.2: FX asset 102 thu nhỏ 460 → 15.6",
+  "b27.2: FX asset 102 thu nhỏ 460 → 17.4",
+  "b27.2: FX asset 102 thu nhỏ 460 → 19.3",
+  "b27.2: FX asset 102 thu nhỏ 460 → 21.1",
+  "b27.2: FX asset 102 thu nhỏ 460 → 23",
+  "b27.2: FX asset 102 thu nhỏ 460 → 24.9",
+  "b27.2: FX asset 102 thu nhỏ 460 → 26.7",
+  "b27.2: FX asset 102 thu nhỏ 460 → 28.6",
+  "b27.2: FX asset 102 thu nhỏ 460 → 30.4"
+ ]
+}

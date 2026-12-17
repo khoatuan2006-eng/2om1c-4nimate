@@ -1,0 +1,29 @@
+pair,frame,winner,reason,severity
+P029,314,tie,"Both rows show the same fireball crossing left to right with no visible difference that matters",none
+P030,870,X,"X shows Kisame with the water meeting the fireball while Y has no Kisame and steam already covers the screen around a Naruto",critical
+P031,91,tie,"Both rows show the same two clones forming seals with no visible difference",none
+P032,125,Y,"Y shows Kisame as the opponent while X shows a third Naruto in his place",critical
+P033,790,Y,"Y has the fireball flying toward Kisame with water forming in front of him while X has the fireball already beside him and the water beam coming from the left",critical
+P034,470,Y,"Y shows Kisame grave and still while X has him already straining with open mouth before his line",minor
+P035,276,X,"X shows Kisame as the target while Y shows a third Naruto in his place",critical
+P036,29,Y,"Y's clone points outward toward the opponent while X's finger touches the other clone's shoulder",minor
+P037,240,X,"X keeps two clearly separate flame streams one per mouth while Y's two streams merge into one blob running off the frame edge",minor
+P038,58,X,"X shows Kisame as the opponent while Y shows a third Naruto in his place",critical
+P039,648,X,"X shows Kisame's chakra surging as narrated while Y shows no chakra and a fireball frozen in mid-air",major
+P040,203,X,"X shows the clones leaning back and lunging forward while Y's clones stay static",major
+P041,735,X,"X keeps the fireball flying horizontally toward Kisame while Y's fireball points upward already beside him with a beam coming from the left",critical
+P042,352,Y,"Y shows Kisame as the target while X shows a third Naruto in his place",critical
+P043,0,Y,"Y shows Kisame as the opponent while X shows a third Naruto in his place",critical
+P044,215,X,"X shows Kisame facing two flame streams from the clones' mouths while Y shows a third Naruto in his place",critical
+P045,1017,tie,"Both rows show the same misty Naruto and Itachi shot with no visible difference",none
+P046,605,X,"X shows Kisame while Y shows a third Naruto with the chakra aura in his place",critical
+P047,968,Y,"Y shows Kisame's grey headbanded head behind the steam while X shows a blond Naruto in that spot",critical
+P048,430,Y,"Y shows Kisame with the fireball approaching while X shows the fireball engulfing a third Naruto",critical
+P049,557,Y,"Y's fireball advances toward Kisame while X's fireball stays stuck half cut off at the left edge",major
+P050,1115,tie,"Both rows show the same misty Naruto and Itachi shot with no visible difference",none
+P051,885,Y,"Y shows the fireball meeting the water stream before Kisame while X has no fireball and no water just faded rings",critical
+P052,1115,tie,"Both rows show the same water pillars and steam cloud with no visible difference",none
+P053,557,Y,"Y shows Kisame as the target while X shows the fireball engulfing a third Naruto",critical
+P054,810,Y,"Y shows water coming from Kisame's mouth toward the fireball while X shows the water coming from a Naruto",critical
+P055,390,Y,"Y's fireball flies across the frame toward Kisame while X's fireball barely moves at the left",major
+P056,735,X,"X's fireball travels horizontally toward Kisame while Y's fireball is tilted with its head pointing upward",major

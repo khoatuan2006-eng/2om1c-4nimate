@@ -1,0 +1,44 @@
+{
+  "_about": "Khai báo THỦ CÔNG của Agent A (công sức con người). Không chứa id cut, tọa độ hay frame. Sự kiện neo vào cụm từ trích nguyên văn trong lời dẫn; solver tự tìm cụm từ và suy ra thời điểm. Số mục được đếm tự động trong metrics (aliases + nativeFacing + poseLexicon + fxLexicon + events).",
+  "aliases": {
+    "Naruto": "Naruto",
+    "干柿鬼鲛": "Kisame",
+    "Uchiha Itachi": "Itachi"
+  },
+  "nativeFacing": 1,
+  "poseLexicon": {
+    "结印": ["seal"],
+    "大喊": ["mouthOpen", "shout"],
+    "站立": ["stand"],
+    "严肃": ["serious"],
+    "认真": ["serious"],
+    "瞪眼": ["glare"],
+    "冥想": ["calm"],
+    "自信": ["confident"],
+    "手指向前": ["point"],
+    "右手介绍": ["gesture"]
+  },
+  "fxLexicon": [
+    { "match": "Luồng lửa", "element": "fire", "form": "stream" },
+    { "match": "Cầu lửa", "element": "fire", "form": "projectile" },
+    { "match": "Biển lửa", "element": "fire", "form": "field" },
+    { "match": "Cầu nước", "element": "water", "form": "ball" },
+    { "match": "Dòng nước", "element": "water", "form": "strip" },
+    { "match": "mây hơi nước", "element": "steam", "form": "burst" },
+    { "match": "Khiên", "element": "water", "form": "shield" }
+  ],
+  "events": [
+    { "verb": "address", "phrase": "Nghe nói ngươi rất giỏi hấp thụ chakra!", "actor": { "char": "Naruto", "count": 2 }, "organ": "mouth", "target": { "char": "Kisame" } },
+    { "verb": "seal", "phrase": "dùng bốn tay kết ấn", "actor": { "char": "Naruto", "count": 2 }, "organ": "hands", "target": { "char": "Kisame" } },
+    { "verb": "leanBack", "phrase": "thân người ngả hẳn ra sau", "actor": { "char": "Naruto", "count": 2 }, "organ": "body" },
+    { "verb": "lunge", "phrase": "đột ngột lao về phía trước", "actor": { "char": "Naruto", "count": 2 }, "organ": "body" },
+    { "verb": "emit", "phrase": "từ miệng hai người phun ra một luồng hỏa diễm", "actor": { "char": "Naruto", "count": 2 }, "organ": "mouth", "object": { "element": "fire", "form": "stream" }, "target": { "char": "Kisame" } },
+    { "verb": "travel", "phrase": "Quả cầu lửa cháy rực", "actor": { "char": "Naruto", "count": 2 }, "object": { "element": "fire", "form": "projectile" }, "target": { "char": "Kisame" } },
+    { "verb": "chakra", "phrase": "chakra trong cơ thể cuộn trào", "actor": { "char": "Kisame", "count": 1 }, "organ": "body" },
+    { "verb": "seal", "phrase": "Thủy Độn: Đại Bạo Thủy Xung Ba!", "actor": { "char": "Kisame", "count": 1 }, "organ": "hands" },
+    { "verb": "emit", "phrase": "Dòng nước cuồn cuộn không dứt từ miệng Kisame phun ra", "actor": { "char": "Kisame", "count": 1 }, "organ": "mouth", "object": { "element": "water", "form": "stream" }, "target": { "object": { "element": "fire", "form": "projectile" } } },
+    { "verb": "collide", "phrase": "thủy hỏa tương ngộ", "objects": [{ "element": "water", "form": "stream" }, { "element": "fire", "form": "projectile" }] },
+    { "verb": "burst", "phrase": "Một lượng hơi nước khổng lồ trong chớp mắt bùng lên", "object": { "element": "steam", "form": "burst" }, "cover": "scene" },
+    { "verb": "present", "phrase": "Cuộc chiến giữa nhóm phân thân còn lại của Naruto và Uchiha Itachi", "actors": [{ "char": "Naruto", "count": null }, { "char": "Itachi", "count": 1 }], "obscuredBy": "steam" }
+  ]
+}

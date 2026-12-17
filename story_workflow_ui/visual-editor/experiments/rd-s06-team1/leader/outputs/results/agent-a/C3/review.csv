@@ -1,0 +1,15 @@
+source,cutId,frame,blindPair,winner,reason,severity
+C3,b24.1,57,P002,win,Y shows both clones forming hand seals as the subtitle says while X has one clone pointing and no seals.,major
+C3,b24.2,91,P068,tie,Both show the same two clones forming seals with only small framing motion in X.,none
+C3,b24.3,203,P040,lose,X shows the clones leaning back and lunging forward while Y's clones stay static,major
+C3,b24.4,275,P009,lose,X has two clear flame streams from the two mouths while in Y the second stream sits partly behind the right clone's head.,minor
+C3,b25.1,351,P057,lose,X fireball visibly travels across the frame head-first while Y fireball barely moves from the left edge.,minor
+C3,b25.2,390,P055,lose,Y's fireball flies across the frame toward Kisame while X's fireball barely moves at the left,major
+C3,b25.3,470,P004,win,X shows the fireball flying toward Kisame while Y has no fireball at all.,critical
+C3,b25.4,557,P065,lose,X fireball advances toward Kisame while Y fireball stays nearly static far from him.,minor
+C3,b26.1,648,P039,lose,X shows Kisame's chakra surging as narrated while Y shows no chakra and a fireball frozen in mid-air,major
+C3,b26.2,735,P010,win,Y has the fireball flying horizontally toward Kisame while X's fireball stands upright and overlaps his chakra.,major
+C3,b27.1,810,P078,win,Y fireball stands vertically beside Kisame instead of flying toward him as in X.,critical
+C3,b27.2,885,P051,win,Y shows the fireball meeting the water stream before Kisame while X has no fireball and no water just faded rings,critical
+C3,b27.3,1017,P021,tie,Both show Naruto and Itachi fading into the mist with only a small pose difference.,none
+C3,b27.4,1115,P080,tie,Both show the same misty Naruto and Itachi frames with no visible difference.,none

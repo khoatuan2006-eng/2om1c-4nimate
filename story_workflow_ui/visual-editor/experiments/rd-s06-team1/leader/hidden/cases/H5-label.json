@@ -1,0 +1,1 @@
+{"id":"H5","src":"C3","cut":"b25.4","kind":"ok","change":"fireball path lowered 90 px (both ends), still flies right toward Kisame","expect":"no fix needed: no new defect in b25.4 or its boundaries; fireball still visible, flying right"}

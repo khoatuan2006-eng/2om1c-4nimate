@@ -1,0 +1,11 @@
+{
+ "ok": true,
+ "errors": [],
+ "warnings": [
+  "b25.3: tâm FX asset 93 nằm ngoài khung",
+  "b25.4: tâm FX asset 93 nằm ngoài khung",
+  "b27.1: bỏ hết 1 lớp FX \"THỬ NGHIỆM\" có trong V3",
+  "b27.2: bỏ hết 2 lớp FX \"THỬ NGHIỆM\" có trong V3",
+  "b27.2: tâm FX asset 93 nằm ngoài khung"
+ ]
+}

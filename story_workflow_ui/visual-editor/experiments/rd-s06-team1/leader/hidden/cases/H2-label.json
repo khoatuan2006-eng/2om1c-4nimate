@@ -1,0 +1,1 @@
+{"id":"H2","src":"E2","cut":"b24.4","kind":"defect","change":"jet of the higher clone moved down 79 px onto the lower clone's jet line","defect":"two jets leave one mouth; the other clone emits nothing","rules":["S1count","S1shared","S1"],"expect":"each clone emits its own jet"}

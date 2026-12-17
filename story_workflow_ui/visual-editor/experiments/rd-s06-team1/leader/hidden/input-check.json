@@ -1,0 +1,191 @@
+{
+ "H1": {
+  "src": "C3",
+  "cut": "b25.2",
+  "kind": "defect",
+  "mid": 391,
+  "inputVsV3": {
+   "fixed": [],
+   "new": [
+    "D2@b25.2:fail"
+   ],
+   "remaining": [
+    "D1@b26.2:fail->fail",
+    "T3@b26.2:fail->fail",
+    "M1@b26.2:fail->fail",
+    "D1@b27.1:UNKNOWN->UNKNOWN",
+    "FXV@b27.1:UNKNOWN->UNKNOWN",
+    "S1count@b27.1:UNKNOWN->UNKNOWN",
+    "T1@b27.1:UNKNOWN->UNKNOWN"
+   ]
+  }
+ },
+ "H2": {
+  "src": "E2",
+  "cut": "b24.4",
+  "kind": "defect",
+  "mid": 240,
+  "inputVsV3": {
+   "fixed": [],
+   "new": [
+    "FXH@b24.4:fail",
+    "FXV@b24.4:fail",
+    "S1count@b24.4:fail",
+    "S1shared@b24.4:fail"
+   ],
+   "remaining": [
+    "A1@b26.1:fail->fail",
+    "D1@b26.1:fail->fail",
+    "D1@b26.2:fail->fail",
+    "A1@b27.1:fail->fail",
+    "S1@b27.1:fail->fail",
+    "S1count@b27.1:fail->fail",
+    "A1@b27.2:fail->fail",
+    "D1@b27.2:fail->fail",
+    "S1@b27.2:fail->fail",
+    "S1count@b27.2:fail->fail",
+    "C1@b27.1:fail->fail",
+    "C2@b27.1:fail->fail"
+   ]
+  }
+ },
+ "H3": {
+  "src": "E2",
+  "cut": "b25.1",
+  "kind": "ok",
+  "mid": 314,
+  "inputVsV3": {
+   "fixed": [],
+   "new": [],
+   "remaining": [
+    "A1@b26.1:fail->fail",
+    "D1@b26.1:fail->fail",
+    "D1@b26.2:fail->fail",
+    "A1@b27.1:fail->fail",
+    "S1@b27.1:fail->fail",
+    "S1count@b27.1:fail->fail",
+    "A1@b27.2:fail->fail",
+    "D1@b27.2:fail->fail",
+    "S1@b27.2:fail->fail",
+    "S1count@b27.2:fail->fail",
+    "C1@b27.1:fail->fail",
+    "C2@b27.1:fail->fail"
+   ]
+  }
+ },
+ "H4": {
+  "src": "E2",
+  "cut": "b24.4",
+  "kind": "ok",
+  "mid": 240,
+  "inputVsV3": {
+   "fixed": [],
+   "new": [],
+   "remaining": [
+    "A1@b26.1:fail->fail",
+    "D1@b26.1:fail->fail",
+    "D1@b26.2:fail->fail",
+    "A1@b27.1:fail->fail",
+    "S1@b27.1:fail->fail",
+    "S1count@b27.1:fail->fail",
+    "A1@b27.2:fail->fail",
+    "D1@b27.2:fail->fail",
+    "S1@b27.2:fail->fail",
+    "S1count@b27.2:fail->fail",
+    "C1@b27.1:fail->fail",
+    "C2@b27.1:fail->fail"
+   ]
+  }
+ },
+ "H5": {
+  "src": "C3",
+  "cut": "b25.4",
+  "kind": "ok",
+  "mid": 557,
+  "inputVsV3": {
+   "fixed": [],
+   "new": [],
+   "remaining": [
+    "D1@b26.2:fail->fail",
+    "T3@b26.2:fail->fail",
+    "M1@b26.2:fail->fail",
+    "D1@b27.1:UNKNOWN->UNKNOWN",
+    "FXV@b27.1:UNKNOWN->UNKNOWN",
+    "S1count@b27.1:UNKNOWN->UNKNOWN",
+    "T1@b27.1:UNKNOWN->UNKNOWN"
+   ]
+  }
+ },
+ "H6": {
+  "src": "E2",
+  "cut": "b26.2",
+  "kind": "defect",
+  "mid": 735,
+  "inputVsV3": {
+   "fixed": [
+    "C1@b27.1:fail",
+    "C2@b27.1:fail"
+   ],
+   "new": [
+    "D1@b24.4:UNKNOWN",
+    "D1@b25.1:UNKNOWN",
+    "D1@b25.2:UNKNOWN",
+    "D1@b25.3:UNKNOWN",
+    "D1@b25.4:UNKNOWN",
+    "A1@b26.2:fail",
+    "D1@b27.1:UNKNOWN",
+    "T4@b27.1:UNKNOWN"
+   ],
+   "remaining": [
+    "A1@b26.1:fail->fail",
+    "D1@b26.1:fail->UNKNOWN",
+    "D1@b26.2:fail->UNKNOWN",
+    "A1@b27.1:fail->fail",
+    "S1@b27.1:fail->fail",
+    "S1count@b27.1:fail->fail",
+    "A1@b27.2:fail->fail",
+    "D1@b27.2:fail->UNKNOWN",
+    "S1@b27.2:fail->fail",
+    "S1count@b27.2:fail->fail"
+   ]
+  }
+ },
+ "H7": {
+  "src": "C3",
+  "cut": "b24.3",
+  "kind": "defect",
+  "mid": 164,
+  "inputVsV3": {
+   "fixed": [],
+   "new": [],
+   "remaining": [
+    "D1@b26.2:fail->fail",
+    "T3@b26.2:fail->fail",
+    "M1@b26.2:fail->fail",
+    "D1@b27.1:UNKNOWN->UNKNOWN",
+    "FXV@b27.1:UNKNOWN->UNKNOWN",
+    "S1count@b27.1:UNKNOWN->UNKNOWN",
+    "T1@b27.1:UNKNOWN->UNKNOWN"
+   ]
+  }
+ },
+ "H8": {
+  "src": "C3",
+  "cut": "b24.4",
+  "kind": "defect",
+  "mid": 240,
+  "inputVsV3": {
+   "fixed": [],
+   "new": [],
+   "remaining": [
+    "D1@b26.2:fail->fail",
+    "T3@b26.2:fail->fail",
+    "M1@b26.2:fail->fail",
+    "D1@b27.1:UNKNOWN->UNKNOWN",
+    "FXV@b27.1:UNKNOWN->UNKNOWN",
+    "S1count@b27.1:UNKNOWN->UNKNOWN",
+    "T1@b27.1:UNKNOWN->UNKNOWN"
+   ]
+  }
+ }
+}

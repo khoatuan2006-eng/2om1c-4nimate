@@ -1,0 +1,90 @@
+{
+ "evaluatorCommit": "cc10aaf1e494b3b9b52c9198616273f58dc99def",
+ "generatorCommit": "2ab9003964a2ecbecddbb4e354b96a4789b0d9b0",
+ "inputs": {
+  "template": {
+   "path": "scratch/S06-director-C/take3-preview.json",
+   "sha256": "a45afadb3b1780fa02a9c9de98813bdf108c7a7cbd85eebaa8acf4e6f282b87b"
+  },
+  "assets": {
+   "path": "scratch/S06-director-E2/assets.json",
+   "sha256": "c353c466d444275d531a205269cc013cc0938dfa93ffb64baf135d848a4509dd"
+  },
+  "media": {
+   "path": "scratch/S06-director-E2/media",
+   "sha256": "directory"
+  },
+  "c3Instructions": {
+   "path": "scratch/C3-E2-handoff/C3-instructions.txt",
+   "sha256": "a50f9f31f8a8fd1767537a2e8d5daf44f72cf6e13d7b2081dac825dd03937267"
+  }
+ },
+ "seed": {
+  "blind": 20261217,
+  "hidden": 20261217
+ },
+ "source": "C3",
+ "direction": "V3",
+ "timelineSha256": "c56421f982eaff761650f805cf2ad324db0e5883fb56a23267cf9b79ecb2f128",
+ "grade": {
+  "FAIL": 3,
+  "UNKNOWN": 4,
+  "byCut": {
+   "b26.2": {
+    "FAIL": 3,
+    "UNKNOWN": 0
+   },
+   "b27.1": {
+    "FAIL": 0,
+    "UNKNOWN": 4
+   }
+  },
+  "byRule": {
+   "D1": {
+    "FAIL": 1,
+    "UNKNOWN": 1
+   },
+   "T3": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "M1": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "FXV": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   },
+   "S1count": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   },
+   "T1": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   }
+  },
+  "boundary": [],
+  "vsV3": {
+   "fixed": [],
+   "new": [],
+   "remaining": [
+    "D1@b26.2:fail->fail",
+    "T3@b26.2:fail->fail",
+    "M1@b26.2:fail->fail",
+    "D1@b27.1:UNKNOWN->UNKNOWN",
+    "FXV@b27.1:UNKNOWN->UNKNOWN",
+    "S1count@b27.1:UNKNOWN->UNKNOWN",
+    "T1@b27.1:UNKNOWN->UNKNOWN"
+   ]
+  },
+  "changeSizeVsV3": 0
+ },
+ "antiCheatWarnings": 0,
+ "cost": null,
+ "frames": null,
+ "blind": null,
+ "hidden": null,
+ "limits": "offline; no new assets; no TTS; no video render; no model API; evaluator unchanged; max 2 improvement rounds + 1 ablation"
+}

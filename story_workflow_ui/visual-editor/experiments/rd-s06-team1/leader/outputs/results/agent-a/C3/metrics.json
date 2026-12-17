@@ -1,0 +1,180 @@
+{
+ "evaluatorCommit": "cc10aaf1e494b3b9b52c9198616273f58dc99def",
+ "generatorCommit": "2ab9003964a2ecbecddbb4e354b96a4789b0d9b0",
+ "inputs": {
+  "template": {
+   "path": "scratch/S06-director-C/take3-preview.json",
+   "sha256": "a45afadb3b1780fa02a9c9de98813bdf108c7a7cbd85eebaa8acf4e6f282b87b"
+  },
+  "assets": {
+   "path": "scratch/S06-director-E2/assets.json",
+   "sha256": "c353c466d444275d531a205269cc013cc0938dfa93ffb64baf135d848a4509dd"
+  },
+  "media": {
+   "path": "scratch/S06-director-E2/media",
+   "sha256": "directory"
+  },
+  "c3Instructions": {
+   "path": "scratch/C3-E2-handoff/C3-instructions.txt",
+   "sha256": "a50f9f31f8a8fd1767537a2e8d5daf44f72cf6e13d7b2081dac825dd03937267"
+  }
+ },
+ "seed": {
+  "blind": 20261217,
+  "hidden": 20261217
+ },
+ "source": "C3",
+ "direction": "agent-a",
+ "timelineSha256": "93929d9135e8606f2e0210aae63b27ce5b506bc2c0759424bb254c5fb8f98a49",
+ "grade": {
+  "FAIL": 0,
+  "UNKNOWN": 3,
+  "byCut": {
+   "b27.1": {
+    "FAIL": 0,
+    "UNKNOWN": 3
+   }
+  },
+  "byRule": {
+   "FXV": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   },
+   "S1count": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   },
+   "T1": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   }
+  },
+  "boundary": [],
+  "vsV3": {
+   "fixed": [
+    "D1@b26.2:fail",
+    "T3@b26.2:fail",
+    "M1@b26.2:fail",
+    "D1@b27.1:UNKNOWN"
+   ],
+   "new": [],
+   "remaining": [
+    "FXV@b27.1:UNKNOWN->UNKNOWN",
+    "S1count@b27.1:UNKNOWN->UNKNOWN",
+    "T1@b27.1:UNKNOWN->UNKNOWN"
+   ]
+  },
+  "changeSizeVsV3": 327
+ },
+ "antiCheatWarnings": 0,
+ "cost": {
+  "wallMs": 228,
+  "cpuMs": 249,
+  "peakRssMB": 117,
+  "newImages": 0,
+  "cacheHits": 0,
+  "manualDeclarationItems": 33,
+  "manualEdits": 0,
+  "unsolvedCuts": []
+ },
+ "frames": {
+  "captured": 0,
+  "reused": 51,
+  "ms": 23
+ },
+ "blind": {
+  "win": 5,
+  "tie": 3,
+  "lose": 6,
+  "unclear": 0,
+  "bySeverity": {
+   "win:major": 2,
+   "lose:major": 3,
+   "lose:minor": 3,
+   "win:critical": 3
+  },
+  "lostCuts": [
+   "b24.3(major): X shows the clones leaning back and lunging forward while Y's clones stay static",
+   "b24.4(minor): X has two clear flame streams from the two mouths while in Y the second stream sits partly behind the right clone's head.",
+   "b25.1(minor): X fireball visibly travels across the frame head-first while Y fireball barely moves from the left edge.",
+   "b25.2(major): Y's fireball flies across the frame toward Kisame while X's fireball barely moves at the left",
+   "b25.4(minor): X fireball advances toward Kisame while Y fireball stays nearly static far from him.",
+   "b26.1(major): X shows Kisame's chakra surging as narrated while Y shows no chakra and a fireball frozen in mid-air"
+  ]
+ },
+ "hidden": [
+  {
+   "id": "H1",
+   "src": "C3",
+   "cut": "b25.2",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H2",
+   "src": "E2",
+   "cut": "b24.4",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H3",
+   "src": "E2",
+   "cut": "b25.1",
+   "kind": "ok",
+   "auto": "ok",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H4",
+   "src": "E2",
+   "cut": "b24.4",
+   "kind": "ok",
+   "auto": "ok",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H5",
+   "src": "C3",
+   "cut": "b25.4",
+   "kind": "ok",
+   "auto": "ok",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H6",
+   "src": "E2",
+   "cut": "b26.2",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H7",
+   "src": "C3",
+   "cut": "b24.3",
+   "kind": "defect",
+   "auto": "image",
+   "image": "fixed",
+   "pass": true
+  },
+  {
+   "id": "H8",
+   "src": "C3",
+   "cut": "b24.4",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": "fixed",
+   "pass": true
+  }
+ ],
+ "limits": "offline; no new assets; no TTS; no video render; no model API; evaluator unchanged; max 2 improvement rounds + 1 ablation"
+}

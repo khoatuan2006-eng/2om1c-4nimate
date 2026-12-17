@@ -1,0 +1,94 @@
+{
+ "seed": 20261217,
+ "perDirection": {
+  "agent-c/C3": {
+   "win": 5,
+   "tie": 7,
+   "lose": 2,
+   "unclear": 0,
+   "bySeverity": {
+    "lose:minor": 1,
+    "win:critical": 4,
+    "lose:major": 1,
+    "win:minor": 1
+   },
+   "lostCuts": [
+    "b24.4(minor): Y shows two large clear flame streams from both mouths while X streams are smaller and tangle into the back clone body.",
+    "b25.4(major): Y's fireball advances toward Kisame while X's fireball stays stuck half cut off at the left edge"
+   ]
+  },
+  "agent-a/C3": {
+   "win": 5,
+   "tie": 3,
+   "lose": 6,
+   "unclear": 0,
+   "bySeverity": {
+    "win:major": 2,
+    "lose:major": 3,
+    "lose:minor": 3,
+    "win:critical": 3
+   },
+   "lostCuts": [
+    "b24.3(major): X shows the clones leaning back and lunging forward while Y's clones stay static",
+    "b24.4(minor): X has two clear flame streams from the two mouths while in Y the second stream sits partly behind the right clone's head.",
+    "b25.1(minor): X fireball visibly travels across the frame head-first while Y fireball barely moves from the left edge.",
+    "b25.2(major): Y's fireball flies across the frame toward Kisame while X's fireball barely moves at the left",
+    "b25.4(minor): X fireball advances toward Kisame while Y fireball stays nearly static far from him.",
+    "b26.1(major): X shows Kisame's chakra surging as narrated while Y shows no chakra and a fireball frozen in mid-air"
+   ]
+  },
+  "agent-b/E2": {
+   "win": 13,
+   "tie": 1,
+   "lose": 0,
+   "unclear": 0,
+   "bySeverity": {
+    "win:critical": 12,
+    "win:major": 1
+   },
+   "lostCuts": []
+  },
+  "agent-b/C3": {
+   "win": 5,
+   "tie": 6,
+   "lose": 3,
+   "unclear": 0,
+   "bySeverity": {
+    "lose:minor": 3,
+    "win:minor": 2,
+    "win:critical": 2,
+    "win:major": 1
+   },
+   "lostCuts": [
+    "b24.1(minor): Y's clone points outward toward the opponent while X's finger touches the other clone's shoulder",
+    "b24.3(minor): Y clones collide and overlap at the lunge while X keeps them separate and readable.",
+    "b25.3(minor): Y shows Kisame grave and still while X has him already straining with open mouth before his line"
+   ]
+  },
+  "agent-c/E2": {
+   "win": 12,
+   "tie": 2,
+   "lose": 0,
+   "unclear": 0,
+   "bySeverity": {
+    "win:critical": 11,
+    "win:major": 1
+   },
+   "lostCuts": []
+  },
+  "agent-a/E2": {
+   "win": 12,
+   "tie": 1,
+   "lose": 1,
+   "unclear": 0,
+   "bySeverity": {
+    "win:critical": 11,
+    "win:major": 1,
+    "lose:minor": 1
+   },
+   "lostCuts": [
+    "b27.3(minor): X shows the big steam burst at once as narrated while Y starts with smaller water and ghostly overlapping figures."
+   ]
+  }
+ }
+}

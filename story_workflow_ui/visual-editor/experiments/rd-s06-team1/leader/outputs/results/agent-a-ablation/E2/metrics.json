@@ -1,0 +1,138 @@
+{
+ "evaluatorCommit": "cc10aaf1e494b3b9b52c9198616273f58dc99def",
+ "generatorCommit": "2ab9003964a2ecbecddbb4e354b96a4789b0d9b0",
+ "inputs": {
+  "template": {
+   "path": "scratch/S06-director-C/take3-preview.json",
+   "sha256": "a45afadb3b1780fa02a9c9de98813bdf108c7a7cbd85eebaa8acf4e6f282b87b"
+  },
+  "assets": {
+   "path": "scratch/S06-director-E2/assets.json",
+   "sha256": "c353c466d444275d531a205269cc013cc0938dfa93ffb64baf135d848a4509dd"
+  },
+  "media": {
+   "path": "scratch/S06-director-E2/media",
+   "sha256": "directory"
+  },
+  "c3Instructions": {
+   "path": "scratch/C3-E2-handoff/C3-instructions.txt",
+   "sha256": "a50f9f31f8a8fd1767537a2e8d5daf44f72cf6e13d7b2081dac825dd03937267"
+  }
+ },
+ "seed": {
+  "blind": 20261217,
+  "hidden": 20261217
+ },
+ "source": "E2",
+ "direction": "agent-a-ablation",
+ "timelineSha256": "34359f9371d83880d317494a4950e87d6dbf6961cf63a91fcdcc437a5e1a833b",
+ "grade": {
+  "FAIL": 9,
+  "UNKNOWN": 1,
+  "byCut": {
+   "b25.3": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "b25.4": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "b26.1": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "b27.1": {
+    "FAIL": 6,
+    "UNKNOWN": 1
+   }
+  },
+  "byRule": {
+   "FXH": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "A1": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "FXV": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "S1count": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "T1": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   },
+   "C1": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "C2": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   }
+  },
+  "boundary": [
+   "C1@b27.1:fail",
+   "C2@b27.1:fail"
+  ],
+  "vsV3": {
+   "fixed": [
+    "D1@b26.1:fail",
+    "D1@b26.2:fail",
+    "S1@b27.1:fail",
+    "A1@b27.2:fail",
+    "D1@b27.2:fail",
+    "S1@b27.2:fail",
+    "S1count@b27.2:fail"
+   ],
+   "new": [
+    "FXH@b25.3:fail",
+    "FXH@b25.4:fail",
+    "FXV@b27.1:fail",
+    "T1@b27.1:UNKNOWN"
+   ],
+   "remaining": [
+    "A1@b26.1:fail->fail",
+    "A1@b27.1:fail->fail",
+    "S1count@b27.1:fail->fail",
+    "C1@b27.1:fail->fail",
+    "C2@b27.1:fail->fail"
+   ]
+  },
+  "changeSizeVsV3": 314
+ },
+ "antiCheatWarnings": 5,
+ "cost": {
+  "wallMs": 434,
+  "cpuMs": 545,
+  "peakRssMB": 128,
+  "newImages": 0,
+  "cacheHits": 0,
+  "manualDeclarationItems": 33,
+  "manualEdits": 0,
+  "unsolvedCuts": [
+   {
+    "cut": "b27.1",
+    "why": "không có Kisame trên hình để phát water"
+   },
+   {
+    "cut": "b27.2",
+    "why": "không có Kisame trên hình để phát water"
+   }
+  ]
+ },
+ "frames": {
+  "captured": 0,
+  "reused": 51,
+  "ms": 27
+ },
+ "blind": null,
+ "hidden": null,
+ "limits": "offline; no new assets; no TTS; no video render; no model API; evaluator unchanged; max 2 improvement rounds + 1 ablation"
+}

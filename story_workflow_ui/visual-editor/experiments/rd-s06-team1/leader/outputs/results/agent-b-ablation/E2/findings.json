@@ -1,0 +1,3053 @@
+{
+ "evaluatorCommit": "cc10aaf1e494b3b9b52c9198616273f58dc99def",
+ "source": "E2",
+ "timelineSha256": "9787876a7d725421a5c47d0937f343178b0214b52d6c3b6a4420f10841e64e73",
+ "summary": {
+  "FAIL": 13,
+  "UNKNOWN": 0,
+  "key": {
+   "1": 3,
+   "2": 0,
+   "3": 6,
+   "4": 0,
+   "5": 4,
+   "6": 0
+  },
+  "byCut": {
+   "b24.4": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "b26.1": {
+    "FAIL": 3,
+    "UNKNOWN": 0
+   },
+   "b27.1": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "b27.2": {
+    "FAIL": 4,
+    "UNKNOWN": 0
+   },
+   "b26.2": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   }
+  },
+  "byRule": {
+   "S1count": {
+    "FAIL": 3,
+    "UNKNOWN": 0
+   },
+   "S1facing": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "D1": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "S1behind": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "T5": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "C1": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "C2": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   }
+  },
+  "boundary": [
+   "C1@b26.1:fail",
+   "C2@b26.1:fail",
+   "C1@b26.2:fail",
+   "C2@b26.2:fail"
+  ]
+ },
+ "v3": {
+  "FAIL": 12,
+  "UNKNOWN": 0,
+  "key": {
+   "1": 5,
+   "2": 0,
+   "3": 5,
+   "4": 0,
+   "5": 2,
+   "6": 0
+  }
+ },
+ "vsV3": {
+  "fixed": [
+   "A1@b26.1:fail",
+   "D1@b26.2:fail",
+   "A1@b27.1:fail",
+   "S1@b27.1:fail",
+   "A1@b27.2:fail",
+   "S1@b27.2:fail",
+   "C1@b27.1:fail",
+   "C2@b27.1:fail"
+  ],
+  "new": [
+   "S1count@b24.4:fail",
+   "S1facing@b24.4:fail",
+   "S1behind@b27.1:fail",
+   "S1behind@b27.2:fail",
+   "T5@b27.2:fail",
+   "C1@b26.1:fail",
+   "C2@b26.1:fail",
+   "C1@b26.2:fail",
+   "C2@b26.2:fail"
+  ],
+  "remaining": [
+   "D1@b26.1:fail->fail",
+   "S1count@b27.1:fail->fail",
+   "D1@b27.2:fail->fail",
+   "S1count@b27.2:fail->fail"
+  ]
+ },
+ "changeSizeVsV3": 208,
+ "warnings": [],
+ "gradeMs": 3082,
+ "composed": [
+  {
+   "cutId": "b24.1",
+   "frame": 0,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 1,
+    "faceAsset": 87,
+    "occluder": 2,
+    "occluderAsset": 87,
+    "covered": 0,
+    "limit": 0.35,
+    "checkedFrames": [
+     0,
+     29,
+     57
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b24.1",
+   "frame": 0,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 87,
+    "face": [
+     559,
+     473,
+     619,
+     540
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 650,
+    "checkedFrames": [
+     0,
+     29,
+     57
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b24.2",
+   "frame": 58,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 1,
+    "faceAsset": 1,
+    "occluder": 2,
+    "occluderAsset": 1,
+    "covered": 0,
+    "limit": 0.35,
+    "checkedFrames": [
+     58,
+     91,
+     124
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b24.2",
+   "frame": 58,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 1,
+    "face": [
+     447,
+     475,
+     519,
+     532
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 660,
+    "checkedFrames": [
+     58,
+     91,
+     124
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b24.3",
+   "frame": 125,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 1,
+    "faceAsset": 78,
+    "occluder": 2,
+    "occluderAsset": 78,
+    "covered": 0,
+    "limit": 0.35,
+    "checkedFrames": [
+     125,
+     164,
+     203
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b24.3",
+   "frame": 125,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 78,
+    "face": [
+     448,
+     462,
+     533,
+     528
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 700,
+    "checkedFrames": [
+     125,
+     164,
+     203
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "A1",
+   "status": "pass",
+   "observed": "có 2 naruto nhìn thấy ở 100% frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "need": {
+     "who": "naruto",
+     "count": 2
+    },
+    "share": 1
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "D1",
+   "status": "pass",
+   "observed": "fire (asset 92) hướng về đúng phía",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 3,
+    "asset": 92,
+    "motion": [
+     0,
+     0
+    ],
+    "front": [
+     0.99,
+     0.14
+    ],
+    "ambiguousShape": false,
+    "expectedSide": 1,
+    "sides": {
+     "naruto": 760,
+     "kisame": 1450
+    },
+    "checkedFrames": [
+     204
+    ],
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 1,
+    "faceAsset": 87,
+    "occluder": 5,
+    "occluderAsset": 92,
+    "covered": 0.037,
+    "limit": 0.35,
+    "checkedFrames": [
+     204,
+     240,
+     275
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 87,
+    "face": [
+     580,
+     469,
+     641,
+     537
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 660,
+    "checkedFrames": [
+     204,
+     240,
+     275
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "FXH",
+   "status": "pass",
+   "observed": "mọi layer FX hành động đều nhìn thấy ở ít nhất một frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "hidden": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "S1",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 2,
+    "checkedFrames": 19,
+    "failFrames": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "S1actor",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 2,
+    "checkedFrames": 19,
+    "failFrames": []
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "S1behind",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 2,
+    "checkedFrames": 19,
+    "failFrames": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "S1count",
+   "status": "fail",
+   "observed": "chỉ 0/2 naruto thật sự phát fire",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 2,
+    "continuations": 0,
+    "streams": 2,
+    "emittingInstances": 0,
+    "expected": 2,
+    "capacity": 1,
+    "links": [],
+    "checkedFrames": 19,
+    "failFrames": [
+     204,
+     208,
+     212,
+     216,
+     220,
+     224,
+     228,
+     232,
+     236,
+     240,
+     244,
+     248
+    ]
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "S1facing",
+   "status": "fail",
+   "observed": "fire (layer 3) bay ngược hướng mặt của naruto (layer 2)",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 3,
+    "asset": 92,
+    "source": [
+     728,
+     443
+    ],
+    "ambiguousShape": false,
+    "mouth": [
+     720,
+     439
+    ],
+    "emitterLayer": 2,
+    "emitterAsset": 87,
+    "distFaceH": 0.12,
+    "alongFaceH": 0.12,
+    "limitFaceH": 0.8,
+    "checkedFrames": 19,
+    "failFrames": [
+     204,
+     204,
+     208,
+     208,
+     212,
+     212,
+     216,
+     216,
+     220,
+     220,
+     224,
+     224
+    ]
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "S1path",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 2,
+    "checkedFrames": 19,
+    "failFrames": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "S1shared",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 2,
+    "checkedFrames": 19,
+    "failFrames": []
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "S1unstable",
+   "status": "pass",
+   "observed": "mỗi luồng giữ cùng một người phát qua các frame",
+   "evidence": {
+    "kind": "geometry",
+    "history": {}
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 240,
+   "rule": "FXV",
+   "status": "pass",
+   "observed": "fire nhìn thấy đủ 2 instance ở 100% frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "required": {
+     "element": "fire",
+     "shape": "stream",
+     "minVisibleInstances": 2
+    },
+    "visibleShare": 1,
+    "limit": 0.5,
+    "sample": 19,
+    "worst": null,
+    "frameRows": [
+     {
+      "f": 204,
+      "n": 2,
+      "of": 2
+     },
+     {
+      "f": 216,
+      "n": 2,
+      "of": 2
+     },
+     {
+      "f": 228,
+      "n": 2,
+      "of": 2
+     },
+     {
+      "f": 240,
+      "n": 2,
+      "of": 2
+     },
+     {
+      "f": 252,
+      "n": 2,
+      "of": 2
+     },
+     {
+      "f": 264,
+      "n": 2,
+      "of": 2
+     },
+     {
+      "f": 275,
+      "n": 2,
+      "of": 2
+     }
+    ]
+   },
+   "tier": 2
+  },
+  {
+   "cutId": "b25.1",
+   "frame": 276,
+   "rule": "D1",
+   "status": "pass",
+   "observed": "fire (asset 93) hướng về đúng phía",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 2,
+    "asset": 93,
+    "motion": [
+     197,
+     2
+    ],
+    "front": [
+     0.99,
+     0.15
+    ],
+    "ambiguousShape": false,
+    "expectedSide": 1,
+    "sides": {
+     "naruto": 760,
+     "kisame": 1450
+    },
+    "checkedFrames": [
+     276
+    ],
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b25.1",
+   "frame": 276,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 1,
+    "faceAsset": 87,
+    "occluder": 2,
+    "occluderAsset": 93,
+    "covered": 0,
+    "limit": 0.35,
+    "checkedFrames": [
+     276,
+     314,
+     351
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b25.1",
+   "frame": 276,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 87,
+    "face": [
+     391,
+     473,
+     451,
+     540
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 650,
+    "checkedFrames": [
+     276,
+     314,
+     351
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b25.1",
+   "frame": 276,
+   "rule": "FXH",
+   "status": "pass",
+   "observed": "mọi layer FX hành động đều nhìn thấy ở ít nhất một frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "hidden": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b25.1",
+   "frame": 276,
+   "rule": "FXV",
+   "status": "pass",
+   "observed": "cầu lửa nhìn thấy trong 4 cut của b25",
+   "evidence": {
+    "kind": "geometry",
+    "beat": "b25",
+    "perCut": [
+     {
+      "cut": "b25.1",
+      "share": 1
+     },
+     {
+      "cut": "b25.2",
+      "share": 1
+     },
+     {
+      "cut": "b25.3",
+      "share": 1
+     },
+     {
+      "cut": "b25.4",
+      "share": 1
+     }
+    ]
+   },
+   "tier": 2
+  },
+  {
+   "cutId": "b25.2",
+   "frame": 352,
+   "rule": "D1",
+   "status": "pass",
+   "observed": "fire (asset 93) hướng về đúng phía",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 4,
+    "asset": 93,
+    "motion": [
+     123,
+     2
+    ],
+    "front": [
+     0.99,
+     0.15
+    ],
+    "ambiguousShape": false,
+    "expectedSide": 1,
+    "sides": {
+     "naruto": 760,
+     "kisame": 1450
+    },
+    "checkedFrames": [
+     352
+    ],
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b25.2",
+   "frame": 352,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 1,
+    "faceAsset": 87,
+    "occluder": 2,
+    "occluderAsset": 87,
+    "covered": 0,
+    "limit": 0.35,
+    "checkedFrames": [
+     352,
+     391,
+     429
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b25.2",
+   "frame": 352,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 87,
+    "face": [
+     321,
+     473,
+     381,
+     540
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 650,
+    "checkedFrames": [
+     352,
+     391,
+     429
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b25.2",
+   "frame": 352,
+   "rule": "FXH",
+   "status": "pass",
+   "observed": "mọi layer FX hành động đều nhìn thấy ở ít nhất một frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "hidden": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b25.3",
+   "frame": 430,
+   "rule": "D1",
+   "status": "pass",
+   "observed": "fire (asset 93) hướng về đúng phía",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 93,
+    "motion": [
+     136,
+     2
+    ],
+    "front": [
+     0.99,
+     0.15
+    ],
+    "ambiguousShape": false,
+    "expectedSide": 1,
+    "sides": {
+     "naruto": 760,
+     "kisame": 1450
+    },
+    "checkedFrames": [
+     430
+    ],
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b25.3",
+   "frame": 430,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 2,
+    "faceAsset": 56,
+    "occluder": null,
+    "occluderAsset": null,
+    "covered": 0,
+    "limit": 0.35,
+    "checkedFrames": [
+     430,
+     470,
+     509
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b25.3",
+   "frame": 430,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 2,
+    "asset": 56,
+    "face": [
+     1634,
+     488,
+     1698,
+     564
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 680,
+    "checkedFrames": [
+     430,
+     470,
+     509
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b25.3",
+   "frame": 430,
+   "rule": "FXH",
+   "status": "pass",
+   "observed": "mọi layer FX hành động đều nhìn thấy ở ít nhất một frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "hidden": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b25.4",
+   "frame": 510,
+   "rule": "D1",
+   "status": "pass",
+   "observed": "fire (asset 93) hướng về đúng phía",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 93,
+    "motion": [
+     173,
+     2
+    ],
+    "front": [
+     0.99,
+     0.15
+    ],
+    "ambiguousShape": false,
+    "expectedSide": 1,
+    "sides": {
+     "naruto": 760,
+     "kisame": 1450
+    },
+    "checkedFrames": [
+     510
+    ],
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b25.4",
+   "frame": 510,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 2,
+    "faceAsset": 56,
+    "occluder": null,
+    "occluderAsset": null,
+    "covered": 0,
+    "limit": 0.35,
+    "checkedFrames": [
+     510,
+     557,
+     604
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b25.4",
+   "frame": 510,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 2,
+    "asset": 56,
+    "face": [
+     1634,
+     488,
+     1698,
+     564
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 680,
+    "checkedFrames": [
+     510,
+     557,
+     604
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b25.4",
+   "frame": 510,
+   "rule": "FXH",
+   "status": "pass",
+   "observed": "mọi layer FX hành động đều nhìn thấy ở ít nhất một frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "hidden": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b26.1",
+   "frame": 605,
+   "rule": "A1",
+   "status": "pass",
+   "observed": "có 1 kisame nhìn thấy ở 100% frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "need": {
+     "who": "kisame",
+     "count": 1
+    },
+    "share": 1
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b26.1",
+   "frame": 605,
+   "rule": "D1",
+   "status": "fail",
+   "observed": "fire (asset 93) bay sang trái 142 px, ngược phía Kisame",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 3,
+    "asset": 93,
+    "motion": [
+     -142,
+     0
+    ],
+    "front": [
+     -0.99,
+     -0.15
+    ],
+    "ambiguousShape": false,
+    "expectedSide": 1,
+    "sides": {
+     "naruto": 760,
+     "kisame": 1450
+    },
+    "checkedFrames": [
+     605
+    ],
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b26.1",
+   "frame": 605,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 1,
+    "faceAsset": 49,
+    "occluder": 2,
+    "occluderAsset": 11,
+    "covered": 0,
+    "limit": 0.35,
+    "checkedFrames": [
+     605,
+     648,
+     691
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b26.1",
+   "frame": 605,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 49,
+    "face": [
+     397,
+     513,
+     465,
+     569
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 620,
+    "checkedFrames": [
+     605,
+     648,
+     691
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b26.1",
+   "frame": 605,
+   "rule": "FXH",
+   "status": "pass",
+   "observed": "mọi layer FX hành động đều nhìn thấy ở ít nhất một frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "hidden": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b26.2",
+   "frame": 692,
+   "rule": "A1",
+   "status": "pass",
+   "observed": "có 1 kisame nhìn thấy ở 100% frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "need": {
+     "who": "kisame",
+     "count": 1
+    },
+    "share": 1
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b26.2",
+   "frame": 692,
+   "rule": "D1",
+   "status": "pass",
+   "observed": "fire (asset 93) hướng về đúng phía",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 3,
+    "asset": 93,
+    "motion": [
+     213,
+     0
+    ],
+    "front": [
+     0.99,
+     0.15
+    ],
+    "ambiguousShape": false,
+    "expectedSide": 1,
+    "sides": {
+     "naruto": 760,
+     "kisame": 1450
+    },
+    "checkedFrames": [
+     692
+    ],
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b26.2",
+   "frame": 692,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 1,
+    "faceAsset": 87,
+    "occluder": 2,
+    "occluderAsset": 56,
+    "covered": 0,
+    "limit": 0.35,
+    "checkedFrames": [
+     692,
+     735,
+     778
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b26.2",
+   "frame": 692,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 87,
+    "face": [
+     176,
+     483,
+     233,
+     547
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 620,
+    "checkedFrames": [
+     692,
+     735,
+     778
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b26.2",
+   "frame": 692,
+   "rule": "FXH",
+   "status": "pass",
+   "observed": "mọi layer FX hành động đều nhìn thấy ở ít nhất một frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "hidden": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "A1",
+   "status": "pass",
+   "observed": "có 1 kisame nhìn thấy ở 100% frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "need": {
+     "who": "kisame",
+     "count": 1
+    },
+    "share": 1
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "D1",
+   "status": "pass",
+   "observed": "water (asset 102) hướng về đúng phía",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 2,
+    "asset": 102,
+    "motion": [
+     -72,
+     -33
+    ],
+    "front": [
+     0.05,
+     -1
+    ],
+    "ambiguousShape": true,
+    "expectedSide": -1,
+    "sides": {
+     "naruto": 760,
+     "kisame": 1450
+    },
+    "checkedFrames": [
+     779
+    ],
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 1,
+    "faceAsset": 56,
+    "occluder": 2,
+    "occluderAsset": 102,
+    "covered": 0.063,
+    "limit": 0.35,
+    "checkedFrames": [
+     779,
+     824,
+     869
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 56,
+    "face": [
+     1381,
+     469,
+     1452,
+     552
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 740,
+    "checkedFrames": [
+     779,
+     824,
+     869
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "S1",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "checkedFrames": 25,
+    "failFrames": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "S1actor",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "checkedFrames": 25,
+    "failFrames": []
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "S1behind",
+   "status": "fail",
+   "observed": "đầu water (layer 2) nằm sau miệng kisame (layer 1) 1.81 lần cao mặt theo hướng bay: phát từ phía sau đầu",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 2,
+    "asset": 102,
+    "source": [
+     1281,
+     673
+    ],
+    "ambiguousShape": true,
+    "mouth": [
+     1416,
+     529
+    ],
+    "emitterLayer": 1,
+    "emitterAsset": 56,
+    "distFaceH": 2.38,
+    "alongFaceH": -1.81,
+    "limitFaceH": 0.8,
+    "checkedFrames": 25,
+    "failFrames": [
+     779,
+     783,
+     787,
+     791,
+     795,
+     799,
+     803,
+     807,
+     811,
+     815,
+     819,
+     823
+    ]
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "S1count",
+   "status": "fail",
+   "observed": "chỉ 0/1 kisame thật sự phát water",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "continuations": 0,
+    "streams": 1,
+    "emittingInstances": 0,
+    "expected": 1,
+    "capacity": null,
+    "links": [],
+    "checkedFrames": 25,
+    "failFrames": [
+     779,
+     783,
+     787,
+     791,
+     795,
+     799,
+     803,
+     807,
+     811,
+     815,
+     819,
+     823
+    ]
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "S1facing",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "checkedFrames": 25,
+    "failFrames": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "S1path",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "checkedFrames": 25,
+    "failFrames": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "S1shared",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "checkedFrames": 25,
+    "failFrames": []
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "S1unstable",
+   "status": "pass",
+   "observed": "mỗi luồng giữ cùng một người phát qua các frame",
+   "evidence": {
+    "kind": "geometry",
+    "history": {}
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 824,
+   "rule": "FXV",
+   "status": "pass",
+   "observed": "water nhìn thấy đủ 1 instance ở 100% frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "required": {
+     "element": "water",
+     "minVisibleInstances": 1,
+     "cyanFxCountsAs": "UNKNOWN"
+    },
+    "visibleShare": 1,
+    "limit": 0.5,
+    "sample": 25,
+    "worst": null,
+    "frameRows": [
+     {
+      "f": 779,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 791,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 803,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 815,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 824,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 835,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 847,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 859,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 869,
+      "n": 1,
+      "of": 1
+     }
+    ]
+   },
+   "tier": 2
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 824,
+   "rule": "FXV",
+   "status": "pass",
+   "observed": "fire nhìn thấy đủ 1 instance ở 100% frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "required": {
+     "element": "fire",
+     "shape": "ball",
+     "minVisibleInstances": 1
+    },
+    "visibleShare": 1,
+    "limit": 0.5,
+    "sample": 25,
+    "worst": null,
+    "frameRows": [
+     {
+      "f": 779,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 791,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 803,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 815,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 824,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 835,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 847,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 859,
+      "n": 1,
+      "of": 1
+     },
+     {
+      "f": 869,
+      "n": 1,
+      "of": 1
+     }
+    ]
+   },
+   "tier": 2
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 856,
+   "rule": "M1",
+   "status": "pass",
+   "observed": "không có sương trước frame 857",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": 857,
+    "boundaryFromImpact": true,
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 856,
+   "rule": "T3",
+   "status": "pass",
+   "observed": "không có hiệu ứng va chạm trước frame 857",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": 857
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 857,
+   "rule": "T1",
+   "status": "pass",
+   "observed": "lửa và nước nhìn thấy chạm nhau ở frame 857",
+   "evidence": {
+    "kind": "geometry",
+    "impact": {
+     "f": 857,
+     "at": [
+      985,
+      415
+     ],
+     "fire": "EP09-S06/shot-779/op-V2-4",
+     "water": "EP09-S06/shot-779/op-V2-3"
+    },
+    "window": [
+     779,
+     968
+    ]
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 857,
+   "rule": "T4",
+   "status": "pass",
+   "observed": "điểm va chạm x 985 nằm giữa phía lửa (x 587) và phía nước (x 1416)",
+   "evidence": {
+    "kind": "geometry",
+    "impact": [
+     985,
+     415
+    ],
+    "fireSide": 586.9,
+    "waterSide": 1416.4750000000001,
+    "by": "kisame-mouth"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 857,
+   "rule": "T6",
+   "status": "pass",
+   "observed": "nước xuất hiện từ frame 779, chạm lửa ở 857",
+   "evidence": {
+    "kind": "geometry",
+    "waterFirst": 779,
+    "impact": 857
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "A1",
+   "status": "pass",
+   "observed": "có 1 kisame nhìn thấy ở 100% frame mẫu",
+   "evidence": {
+    "kind": "geometry",
+    "need": {
+     "who": "kisame",
+     "count": 1
+    },
+    "share": 1
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "D1",
+   "status": "fail",
+   "observed": "fire (asset 93) bay sang trái 45 px, ngược phía Kisame",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 4,
+    "asset": 93,
+    "motion": [
+     -45,
+     6
+    ],
+    "front": [
+     -0.99,
+     -0.15
+    ],
+    "ambiguousShape": false,
+    "expectedSide": 1,
+    "sides": {
+     "naruto": 760,
+     "kisame": 1450
+    },
+    "checkedFrames": [
+     870
+    ],
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "F1",
+   "status": "pass",
+   "observed": "mặt không bị che quá ngưỡng",
+   "evidence": {
+    "kind": "geometry",
+    "face": 1,
+    "faceAsset": 56,
+    "occluder": 3,
+    "occluderAsset": 102,
+    "covered": 0.028,
+    "limit": 0.35,
+    "checkedFrames": [
+     870,
+     919,
+     967
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "F2",
+   "status": "pass",
+   "observed": "mặt trong khung",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 1,
+    "asset": 56,
+    "face": [
+     1001,
+     469,
+     1072,
+     552
+    ],
+    "hOut": 0,
+    "topOut": 0,
+    "botOut": 0,
+    "screenH": 740,
+    "checkedFrames": [
+     870,
+     919,
+     967
+    ],
+    "from": "V1"
+   },
+   "tier": 4
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "S1",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "checkedFrames": 27,
+    "failFrames": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "S1actor",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "checkedFrames": 27,
+    "failFrames": []
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "S1behind",
+   "status": "fail",
+   "observed": "đầu water (layer 3) nằm sau miệng kisame (layer 1) 3.26 lần cao mặt theo hướng bay: phát từ phía sau đầu",
+   "evidence": {
+    "kind": "geometry",
+    "layer": 3,
+    "asset": 102,
+    "source": [
+     1267,
+     245
+    ],
+    "ambiguousShape": true,
+    "mouth": [
+     1036,
+     529
+    ],
+    "emitterLayer": 1,
+    "emitterAsset": 56,
+    "distFaceH": 4.39,
+    "alongFaceH": -3.26,
+    "limitFaceH": 0.8,
+    "checkedFrames": 27,
+    "failFrames": [
+     870,
+     874,
+     878,
+     882,
+     886,
+     890,
+     894,
+     898,
+     902,
+     906,
+     910,
+     914
+    ]
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "S1count",
+   "status": "fail",
+   "observed": "chỉ 0/1 kisame thật sự phát water",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "continuations": 0,
+    "streams": 1,
+    "emittingInstances": 0,
+    "expected": 1,
+    "capacity": null,
+    "links": [],
+    "checkedFrames": 27,
+    "failFrames": [
+     870,
+     874,
+     878,
+     882,
+     886,
+     890,
+     894,
+     898,
+     902,
+     906,
+     910,
+     914
+    ]
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "S1facing",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "checkedFrames": 27,
+    "failFrames": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "S1path",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "checkedFrames": 27,
+    "failFrames": []
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "S1shared",
+   "status": "pass",
+   "observed": "đạt",
+   "evidence": {
+    "kind": "geometry",
+    "realSources": 1,
+    "checkedFrames": 27,
+    "failFrames": []
+   },
+   "tier": 1
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "S1unstable",
+   "status": "pass",
+   "observed": "mỗi luồng giữ cùng một người phát qua các frame",
+   "evidence": {
+    "kind": "geometry",
+    "history": {}
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "T5",
+   "status": "fail",
+   "observed": "sau va chạm, tâm lửa (x 1740) đã vượt qua đầu nguồn nước (x 1480): lửa xuyên qua nước",
+   "evidence": {
+    "kind": "geometry",
+    "impact": 857,
+    "f": 870,
+    "fireX": 1740,
+    "waterEndX": 1480
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.3",
+   "frame": 1017,
+   "rule": "M2",
+   "status": "pass",
+   "observed": "sương dày (điểm 1.28)",
+   "evidence": {
+    "kind": "geometry",
+    "mist": {
+     "present": true,
+     "density": 1.28,
+     "mistLow": true,
+     "smoke": 0.9,
+     "steamCov": 0.729
+    },
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.3",
+   "frame": 1017,
+   "rule": "M3",
+   "status": "pass",
+   "observed": "Naruto và Itachi còn thấy mờ qua sương",
+   "evidence": {
+    "kind": "geometry",
+    "ghosts": [
+     {
+      "who": "naruto",
+      "opacity": 0.48
+     },
+     {
+      "who": "itachi",
+      "opacity": 0.48
+     }
+    ],
+    "mistDensity": 1.28,
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.4",
+   "frame": 1115,
+   "rule": "M2",
+   "status": "pass",
+   "observed": "sương dày (điểm 1.3)",
+   "evidence": {
+    "kind": "geometry",
+    "mist": {
+     "present": true,
+     "density": 1.3,
+     "mistLow": true,
+     "smoke": 1,
+     "steamCov": 0.713
+    },
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b27.4",
+   "frame": 1115,
+   "rule": "M3",
+   "status": "pass",
+   "observed": "Naruto và Itachi còn thấy mờ qua sương",
+   "evidence": {
+    "kind": "geometry",
+    "ghosts": [
+     {
+      "who": "naruto",
+      "opacity": 0.22
+     },
+     {
+      "who": "itachi",
+      "opacity": 0.22
+     }
+    ],
+    "mistDensity": 1.3,
+    "from": "V1"
+   },
+   "tier": 3
+  },
+  {
+   "cutId": "b24.2",
+   "frame": 58,
+   "rule": "C1",
+   "status": "pass",
+   "observed": "giữ phía nhân vật",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.1",
+     "b24.2"
+    ],
+    "frames": [
+     57,
+     58
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b24.2",
+   "frame": 58,
+   "rule": "C2",
+   "status": "pass",
+   "observed": "giữ hướng nhìn",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.1",
+     "b24.2"
+    ],
+    "frames": [
+     57,
+     58
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b24.2",
+   "frame": 58,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.1",
+     "b24.2"
+    ],
+    "frames": [
+     57,
+     58
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b24.2",
+   "frame": 58,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.1",
+     "b24.2"
+    ],
+    "frames": [
+     57,
+     58
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b24.3",
+   "frame": 125,
+   "rule": "C1",
+   "status": "pass",
+   "observed": "giữ phía nhân vật",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.2",
+     "b24.3"
+    ],
+    "frames": [
+     124,
+     125
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b24.3",
+   "frame": 125,
+   "rule": "C2",
+   "status": "pass",
+   "observed": "giữ hướng nhìn",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.2",
+     "b24.3"
+    ],
+    "frames": [
+     124,
+     125
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b24.3",
+   "frame": 125,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.2",
+     "b24.3"
+    ],
+    "frames": [
+     124,
+     125
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b24.3",
+   "frame": 125,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.2",
+     "b24.3"
+    ],
+    "frames": [
+     124,
+     125
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "C1",
+   "status": "pass",
+   "observed": "giữ phía nhân vật",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.3",
+     "b24.4"
+    ],
+    "frames": [
+     203,
+     204
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "C2",
+   "status": "pass",
+   "observed": "giữ hướng nhìn",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.3",
+     "b24.4"
+    ],
+    "frames": [
+     203,
+     204
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.3",
+     "b24.4"
+    ],
+    "frames": [
+     203,
+     204
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b24.4",
+   "frame": 204,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.3",
+     "b24.4"
+    ],
+    "frames": [
+     203,
+     204
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.1",
+   "frame": 276,
+   "rule": "C1",
+   "status": "pass",
+   "observed": "giữ phía nhân vật",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.4",
+     "b25.1"
+    ],
+    "frames": [
+     275,
+     276
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.1",
+   "frame": 276,
+   "rule": "C2",
+   "status": "pass",
+   "observed": "giữ hướng nhìn",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.4",
+     "b25.1"
+    ],
+    "frames": [
+     275,
+     276
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.1",
+   "frame": 276,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.4",
+     "b25.1"
+    ],
+    "frames": [
+     275,
+     276
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.1",
+   "frame": 276,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b24.4",
+     "b25.1"
+    ],
+    "frames": [
+     275,
+     276
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.2",
+   "frame": 352,
+   "rule": "C1",
+   "status": "pass",
+   "observed": "giữ phía nhân vật",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.1",
+     "b25.2"
+    ],
+    "frames": [
+     351,
+     352
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.2",
+   "frame": 352,
+   "rule": "C2",
+   "status": "pass",
+   "observed": "giữ hướng nhìn",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.1",
+     "b25.2"
+    ],
+    "frames": [
+     351,
+     352
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.2",
+   "frame": 352,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.1",
+     "b25.2"
+    ],
+    "frames": [
+     351,
+     352
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.2",
+   "frame": 352,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.1",
+     "b25.2"
+    ],
+    "frames": [
+     351,
+     352
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.3",
+   "frame": 430,
+   "rule": "C1",
+   "status": "pass",
+   "observed": "giữ phía nhân vật",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.2",
+     "b25.3"
+    ],
+    "frames": [
+     429,
+     430
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.3",
+   "frame": 430,
+   "rule": "C2",
+   "status": "pass",
+   "observed": "giữ hướng nhìn",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.2",
+     "b25.3"
+    ],
+    "frames": [
+     429,
+     430
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.3",
+   "frame": 430,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.2",
+     "b25.3"
+    ],
+    "frames": [
+     429,
+     430
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.3",
+   "frame": 430,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.2",
+     "b25.3"
+    ],
+    "frames": [
+     429,
+     430
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.4",
+   "frame": 510,
+   "rule": "C1",
+   "status": "pass",
+   "observed": "giữ phía nhân vật",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.3",
+     "b25.4"
+    ],
+    "frames": [
+     509,
+     510
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.4",
+   "frame": 510,
+   "rule": "C2",
+   "status": "pass",
+   "observed": "giữ hướng nhìn",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.3",
+     "b25.4"
+    ],
+    "frames": [
+     509,
+     510
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.4",
+   "frame": 510,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.3",
+     "b25.4"
+    ],
+    "frames": [
+     509,
+     510
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b25.4",
+   "frame": 510,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.3",
+     "b25.4"
+    ],
+    "frames": [
+     509,
+     510
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b26.1",
+   "frame": 605,
+   "rule": "C1",
+   "status": "fail",
+   "observed": "qua ranh b25.4|b26.1: kisame nhảy từ x 1660 sang x 430",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.4",
+     "b26.1"
+    ],
+    "frames": [
+     604,
+     605
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b26.1",
+   "frame": 605,
+   "rule": "C2",
+   "status": "fail",
+   "observed": "qua ranh b25.4|b26.1: kisame quay mặt ngược lại (layer 2 → 1)",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.4",
+     "b26.1"
+    ],
+    "frames": [
+     604,
+     605
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b26.1",
+   "frame": 605,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.4",
+     "b26.1"
+    ],
+    "frames": [
+     604,
+     605
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b26.1",
+   "frame": 605,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b25.4",
+     "b26.1"
+    ],
+    "frames": [
+     604,
+     605
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b26.2",
+   "frame": 692,
+   "rule": "C1",
+   "status": "fail",
+   "observed": "qua ranh b26.1|b26.2: kisame nhảy từ x 430 sang x 1410; naruto nhảy từ x 1410 sang x 270",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b26.1",
+     "b26.2"
+    ],
+    "frames": [
+     691,
+     692
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b26.2",
+   "frame": 692,
+   "rule": "C2",
+   "status": "fail",
+   "observed": "qua ranh b26.1|b26.2: kisame quay mặt ngược lại (layer 1 → 2)",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b26.1",
+     "b26.2"
+    ],
+    "frames": [
+     691,
+     692
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b26.2",
+   "frame": 692,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b26.1",
+     "b26.2"
+    ],
+    "frames": [
+     691,
+     692
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b26.2",
+   "frame": 692,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b26.1",
+     "b26.2"
+    ],
+    "frames": [
+     691,
+     692
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "C1",
+   "status": "pass",
+   "observed": "giữ phía nhân vật",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b26.2",
+     "b27.1"
+    ],
+    "frames": [
+     778,
+     779
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "C2",
+   "status": "pass",
+   "observed": "giữ hướng nhìn",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b26.2",
+     "b27.1"
+    ],
+    "frames": [
+     778,
+     779
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b26.2",
+     "b27.1"
+    ],
+    "frames": [
+     778,
+     779
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.1",
+   "frame": 779,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b26.2",
+     "b27.1"
+    ],
+    "frames": [
+     778,
+     779
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "C1",
+   "status": "pass",
+   "observed": "giữ phía nhân vật",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.1",
+     "b27.2"
+    ],
+    "frames": [
+     869,
+     870
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "C2",
+   "status": "pass",
+   "observed": "giữ hướng nhìn",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.1",
+     "b27.2"
+    ],
+    "frames": [
+     869,
+     870
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.1",
+     "b27.2"
+    ],
+    "frames": [
+     869,
+     870
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.2",
+   "frame": 870,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.1",
+     "b27.2"
+    ],
+    "frames": [
+     869,
+     870
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.3",
+   "frame": 968,
+   "rule": "C1",
+   "status": "pass",
+   "observed": "giữ phía nhân vật",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.2",
+     "b27.3"
+    ],
+    "frames": [
+     967,
+     968
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.3",
+   "frame": 968,
+   "rule": "C2",
+   "status": "pass",
+   "observed": "giữ hướng nhìn",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.2",
+     "b27.3"
+    ],
+    "frames": [
+     967,
+     968
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.3",
+   "frame": 968,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.2",
+     "b27.3"
+    ],
+    "frames": [
+     967,
+     968
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.3",
+   "frame": 968,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.2",
+     "b27.3"
+    ],
+    "frames": [
+     967,
+     968
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.4",
+   "frame": 1066,
+   "rule": "C1",
+   "status": "pass",
+   "observed": "giữ phía nhân vật",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.3",
+     "b27.4"
+    ],
+    "frames": [
+     1065,
+     1066
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.4",
+   "frame": 1066,
+   "rule": "C2",
+   "status": "pass",
+   "observed": "giữ hướng nhìn",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.3",
+     "b27.4"
+    ],
+    "frames": [
+     1065,
+     1066
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.4",
+   "frame": 1066,
+   "rule": "C3",
+   "status": "pass",
+   "observed": "giữ hướng bay",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.3",
+     "b27.4"
+    ],
+    "frames": [
+     1065,
+     1066
+    ]
+   },
+   "tier": 5
+  },
+  {
+   "cutId": "b27.4",
+   "frame": 1066,
+   "rule": "C4",
+   "status": "pass",
+   "observed": "trạng thái FX liền mạch",
+   "evidence": {
+    "kind": "geometry",
+    "boundary": [
+     "b27.3",
+     "b27.4"
+    ],
+    "frames": [
+     1065,
+     1066
+    ]
+   },
+   "tier": 5
+  }
+ ],
+ "frames": {
+  "captured": 0,
+  "reused": 51,
+  "ms": 28
+ }
+}

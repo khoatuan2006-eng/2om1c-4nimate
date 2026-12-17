@@ -1,0 +1,31 @@
+{
+  "_note": "Khai báo THỦ CÔNG duy nhất của Agent C (công sức người). Không chứa id cut, tọa độ hay frame. Mỗi khóa lá trong roleAliases, poseTags, poseWords, fxKinds, lexicon.* là một mục; solve.mjs đếm và in số mục đã dùng.",
+  "roleAliases": { "干柿鬼鲛": "Kisame" },
+  "poseTags": {
+    "结印": "seal", "大喊": "shout", "站立": "stand", "严肃": "serious", "认真": "earnest",
+    "瞪眼": "stare", "冥想": "meditate", "手指向前": "point", "右手介绍": "present"
+  },
+  "poseWords": { "kết ấn": "seal", "nghiêm trọng": "serious", "độn:": "shout", "phun": "shout" },
+  "fxKinds": [
+    { "pattern": "luồng lửa", "kind": "jet", "element": "fire" },
+    { "pattern": "cầu lửa", "kind": "projectile", "element": "fire" },
+    { "pattern": "biển lửa", "kind": "sea", "element": "fire" },
+    { "pattern": "dòng nước|vòi rồng nước", "kind": "stream", "element": "water" },
+    { "pattern": "cầu nước", "kind": "ball", "element": "water" },
+    { "pattern": "hơi nước", "kind": "steam", "element": "steam" },
+    { "pattern": "khiên", "kind": "shield", "element": "water" }
+  ],
+  "lexicon": {
+    "fire": ["hỏa diễm", "lửa", "hỏa"],
+    "water": ["dòng nước", "thủy", "nước"],
+    "notWater": ["hơi nước"],
+    "emit": ["phun ra", "phun", "nhả ra"],
+    "projectile": ["lao vút về phía", "lao về phía", "bay về phía"],
+    "contact": ["tương ngộ", "va chạm", "gặp nhau"],
+    "reactionNoun": ["hơi nước", "sương mù", "khói"],
+    "reactionVerb": ["bùng lên", "bao phủ", "cuốn vào"],
+    "prepare": ["kết ấn", "chakra"],
+    "numbers": { "một": 1, "hai": 2, "ba": 3, "bốn": 4 },
+    "groupNouns": ["người", "phân thân"]
+  }
+}

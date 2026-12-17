@@ -1,0 +1,13 @@
+{
+ "note": "Leader's own image verdicts for the hidden cases the evaluator cannot judge (H7, H8), made from scratch/rd-s06-team1/hidden/<H>/{input,agent-x}/frames after the run. Manual judgement, declared.",
+ "H7": {
+  "agent-a": {"verdict": "fixed", "frame": 164, "why": "right clone drawn with the same asset as b24.2 and b24.4 (no badge drawing)"},
+  "agent-b": {"verdict": "not-fixed", "frame": 164, "why": "keeps asset 87 (different drawing with the red swirl badge) for the right clone in b24.3 only"},
+  "agent-c": {"verdict": "not-fixed", "frame": 164, "why": "keeps asset 87 for the right clone in b24.3 only"}
+ },
+ "H8": {
+  "agent-a": {"verdict": "fixed", "frame": 240, "why": "both jets leave the mouths; the left clone's jet passes behind the right clone's body (same as its own V3 output)"},
+  "agent-b": {"verdict": "fixed", "frame": 240, "why": "two separate jets from the two mouths, in front of the bodies"},
+  "agent-c": {"verdict": "fixed", "frame": 240, "why": "jets in front and out of the mouths; the left jet covers the right clone's body at 275 (same as its own V3 output)"}
+ }
+}

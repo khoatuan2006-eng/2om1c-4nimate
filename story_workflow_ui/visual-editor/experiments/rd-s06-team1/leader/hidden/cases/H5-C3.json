@@ -1,0 +1,799 @@
+{
+ "review": "Rebuilt the edit around close, readable actions: synchronized seals, a backward lean and forward exhale from both clones, a rightward fireball, Kisame’s preparation, and a cyan water-like surge moving left into the still-visible fireball. The collision then produces expanding layered mist, with the other fight partly visible through it. The timeline retains all 14 IDs and exact frame ranges.",
+ "cuts": [
+  {
+   "id": "b24.1",
+   "from": 0,
+   "to": 58,
+   "intent": "Close view of the two clones; one points right to establish the threat’s direction.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1400,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     1,
+     520,
+     900,
+     1400,
+     0,
+     2,
+     0,
+     1
+    ],
+    [
+     90,
+     1160,
+     900,
+     1400,
+     0,
+     3,
+     0,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "tension"
+    }
+   ]
+  },
+  {
+   "id": "b24.2",
+   "from": 58,
+   "to": 125,
+   "intent": "Both clones bring their hands together to seal, leaning back in unison.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1400,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     11,
+     520,
+     900,
+     1500,
+     0,
+     2,
+     0,
+     1,
+     {
+      "x": 520,
+      "y": 1020,
+      "h": 1500,
+      "r": -8,
+      "o": 1
+     }
+    ],
+    [
+     11,
+     1160,
+     900,
+     1500,
+     0,
+     3,
+     0,
+     1,
+     {
+      "x": 1160,
+      "y": 1020,
+      "h": 1500,
+      "r": 8,
+      "o": 1
+     }
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "action"
+    }
+   ]
+  },
+  {
+   "id": "b24.3",
+   "from": 125,
+   "to": 204,
+   "intent": "Their bodies lean farther back as they draw a deep breath, then begin to pitch forward.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1400,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     11,
+     520,
+     1020,
+     1500,
+     -8,
+     2,
+     0,
+     1,
+     {
+      "x": 520,
+      "y": 900,
+      "h": 1500,
+      "r": 12,
+      "o": 1
+     }
+    ],
+    [
+     11,
+     1160,
+     1020,
+     1500,
+     8,
+     3,
+     0,
+     1,
+     {
+      "x": 1160,
+      "y": 900,
+      "h": 1500,
+      "r": -12,
+      "o": 1
+     }
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "action"
+    }
+   ]
+  },
+  {
+   "id": "b24.4",
+   "from": 204,
+   "to": 276,
+   "intent": "Both snap forward and exhale separate jets from mouths at different heights, aimed right.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1400,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     11,
+     520,
+     985,
+     1500,
+     12,
+     2,
+     0,
+     1
+    ],
+    [
+     11,
+     1160,
+     815,
+     1500,
+     -12,
+     3,
+     0,
+     1
+    ],
+    [
+     92,
+     1146.9,
+     612.8,
+     500,
+     0,
+     4,
+     0,
+     1
+    ],
+    [
+     92,
+     1615.3,
+     430.3,
+     500,
+     0,
+     5,
+     0,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "particles",
+     "preset": "embers",
+     "opacity": 0.75
+    },
+    {
+     "kind": "lines",
+     "preset": "speed-horiz"
+    }
+   ]
+  },
+  {
+   "id": "b25.1",
+   "from": 276,
+   "to": 352,
+   "intent": "The twin jets merge into a bright fireball that accelerates right across the slope.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     93,
+     560,
+     510,
+     340,
+     -141.7,
+     4,
+     0,
+     1,
+     {
+      "x": 1290,
+      "y": 510,
+      "h": 400,
+      "r": -141.7,
+      "o": 1
+     }
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "action"
+    },
+    {
+     "kind": "lines",
+     "preset": "speed-horiz"
+    },
+    {
+     "kind": "particles",
+     "preset": "embers",
+     "opacity": 0.8
+    }
+   ]
+  },
+  {
+   "id": "b25.2",
+   "from": 352,
+   "to": 430,
+   "intent": "The fireball keeps flying right, its bright head leading and its tail trailing behind.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     93,
+     1290,
+     510,
+     400,
+     -141.7,
+     4,
+     0,
+     1,
+     {
+      "x": 1830,
+      "y": 510,
+      "h": 470,
+      "r": -141.7,
+      "o": 1
+     }
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "lines",
+     "preset": "speed-horiz"
+    },
+    {
+     "kind": "flash",
+     "color": "gold",
+     "from": 352,
+     "to": 363
+    },
+    {
+     "kind": "particles",
+     "preset": "embers",
+     "opacity": 0.8
+    }
+   ]
+  },
+  {
+   "id": "b25.3",
+   "from": 430,
+   "to": 510,
+   "intent": "Close on Kisame facing left; his tense expression tracks the incoming attack.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     49,
+     1450,
+     920,
+     1500,
+     0,
+     3,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "danger"
+    }
+   ]
+  },
+  {
+   "id": "b25.4",
+   "from": 510,
+   "to": 605,
+   "intent": "Kisame braces and gathers chakra as the fireball closes in from the left.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     49,
+     1450,
+     920,
+     1500,
+     0,
+     3,
+     1,
+     1
+    ],
+    [
+     93,
+     500,
+     600,
+     380,
+     -143.3,
+     4,
+     0,
+     1,
+     {
+      "x": 1100,
+      "y": 600,
+      "h": 450,
+      "r": -143.3,
+      "o": 1
+     }
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "lines",
+     "preset": "speed-horiz"
+    },
+    {
+     "kind": "aura",
+     "preset": "cyan",
+     "x": 1450,
+     "y": 1040,
+     "height": 600,
+     "intensity": 0.65
+    },
+    {
+     "kind": "mood",
+     "preset": "tension"
+    }
+   ]
+  },
+  {
+   "id": "b26.1",
+   "from": 605,
+   "to": 692,
+   "intent": "Close on Kisame holding his seal, gathering power before releasing the water attack.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     56,
+     1450,
+     920,
+     1500,
+     0,
+     3,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "aura",
+     "preset": "cyan",
+     "x": 1450,
+     "y": 1040,
+     "height": 650,
+     "intensity": 0.9
+    },
+    {
+     "kind": "mood",
+     "preset": "action"
+    }
+   ]
+  },
+  {
+   "id": "b26.2",
+   "from": 692,
+   "to": 779,
+   "intent": "Kisame opens his mouth and releases a cyan surge leftward; it reaches the fireball.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     56,
+     1450,
+     920,
+     1500,
+     0,
+     3,
+     1,
+     1
+    ],
+    [
+     93,
+     1150,
+     510,
+     450,
+     -45,
+     4,
+     0,
+     1,
+     {
+      "x": 1020,
+      "y": 510,
+      "h": 450,
+      "r": -45,
+      "o": 1
+     }
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "aura",
+     "preset": "cyan",
+     "x": 1450,
+     "y": 1040,
+     "height": 720,
+     "intensity": 1
+    },
+    {
+     "kind": "aura",
+     "preset": "cyan",
+     "x": 1180,
+     "y": 560,
+     "height": 430,
+     "intensity": 0.85
+    },
+    {
+     "kind": "aura",
+     "preset": "cyan",
+     "x": 930,
+     "y": 560,
+     "height": 390,
+     "intensity": 0.75
+    },
+    {
+     "kind": "slashWave",
+     "style": "diagonal-slash",
+     "color": "cyan",
+     "x": -110,
+     "y": 540,
+     "angle": 180
+    },
+    {
+     "kind": "slashWave",
+     "style": "shockwave",
+     "color": "cyan",
+     "x": 1010,
+     "y": 520,
+     "angle": 0
+    },
+    {
+     "kind": "flash",
+     "color": "white",
+     "from": 692,
+     "to": 704
+    },
+    {
+     "kind": "particles",
+     "preset": "smoke",
+     "opacity": 0.7
+    }
+   ]
+  },
+  {
+   "id": "b27.1",
+   "from": 779,
+   "to": 870,
+   "intent": "The water-like surge continues left into the visible fireball as the first billows of steam erupt.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     56,
+     1450,
+     920,
+     1500,
+     0,
+     3,
+     1,
+     1
+    ],
+    [
+     93,
+     1010,
+     510,
+     450,
+     -45,
+     4,
+     0,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "aura",
+     "preset": "cyan",
+     "x": 1450,
+     "y": 1040,
+     "height": 680,
+     "intensity": 0.75
+    },
+    {
+     "kind": "aura",
+     "preset": "cyan",
+     "x": 1190,
+     "y": 560,
+     "height": 440,
+     "intensity": 0.65
+    },
+    {
+     "kind": "aura",
+     "preset": "cyan",
+     "x": 940,
+     "y": 560,
+     "height": 400,
+     "intensity": 0.55
+    },
+    {
+     "kind": "slashWave",
+     "style": "diagonal-slash",
+     "color": "cyan",
+     "x": -110,
+     "y": 540,
+     "angle": 180
+    },
+    {
+     "kind": "particles",
+     "preset": "smoke",
+     "opacity": 0.8
+    },
+    {
+     "kind": "foreground",
+     "preset": "mist-low"
+    }
+   ]
+  },
+  {
+   "id": "b27.2",
+   "from": 870,
+   "to": 968,
+   "intent": "The collision’s steam expands across the slope, obscuring the fireball and Kisame in stages.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     56,
+     1450,
+     920,
+     1500,
+     0,
+     3,
+     1,
+     0.3
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "slashWave",
+     "style": "shockwave",
+     "color": "cyan",
+     "x": 1000,
+     "y": 520,
+     "angle": 0
+    },
+    {
+     "kind": "particles",
+     "preset": "smoke",
+     "opacity": 1
+    },
+    {
+     "kind": "foreground",
+     "preset": "mist-low"
+    }
+   ]
+  },
+  {
+   "id": "b27.3",
+   "from": 968,
+   "to": 1066,
+   "intent": "The dense vapor spreads farther along the hillside; the fighters on the other side remain faintly visible.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     90,
+     450,
+     900,
+     1400,
+     0,
+     2,
+     0,
+     0.45
+    ],
+    [
+     91,
+     1450,
+     900,
+     1400,
+     0,
+     3,
+     1,
+     0.45
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "particles",
+     "preset": "smoke",
+     "opacity": 1
+    },
+    {
+     "kind": "foreground",
+     "preset": "mist-low"
+    }
+   ]
+  },
+  {
+   "id": "b27.4",
+   "from": 1066,
+   "to": 1165,
+   "intent": "Hold on the smoke-covered slope with the secondary fight barely visible through layered mist.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     90,
+     450,
+     900,
+     1400,
+     0,
+     2,
+     0,
+     0.2
+    ],
+    [
+     91,
+     1450,
+     900,
+     1400,
+     0,
+     3,
+     1,
+     0.2
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "particles",
+     "preset": "smoke",
+     "opacity": 1
+    },
+    {
+     "kind": "foreground",
+     "preset": "mist-low"
+    }
+   ]
+  }
+ ]
+}

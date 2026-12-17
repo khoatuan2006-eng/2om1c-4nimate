@@ -1,0 +1,29 @@
+pair,frame,winner,reason,severity
+P057,351,X,"X fireball visibly travels across the frame head-first while Y fireball barely moves from the left edge.",minor
+P058,1017,tie,"Both show the same water columns and steam cloud with only a slight zoom difference.",none
+P059,1017,tie,"Both rows show the same misty Naruto and Itachi frames with no visible difference.",none
+P060,29,Y,"X shows a third Naruto where Kisame should stand while Y shows Kisame.",critical
+P061,275,Y,"X replaces Kisame with a third Naruto while Y keeps Kisame and shows flame from both clone mouths.",critical
+P062,1115,tie,"Both show the same water columns and steam with only slight framing difference.",none
+P063,735,X,"Y fireball stands vertically beside Kisame instead of flying toward him as in X.",critical
+P064,390,tie,"Both show the same fireball flying right off frame with near identical placement.",none
+P065,557,X,"X fireball advances toward Kisame while Y fireball stays nearly static far from him.",minor
+P066,885,X,"Y has no fireball at all during the water meeting while X keeps the fireball visible.",critical
+P067,240,Y,"Y shows two large clear flame streams from both mouths while X streams are smaller and tangle into the back clone body.",minor
+P068,91,tie,"Both show the same two clones forming seals with only small framing motion in X.",none
+P069,390,X,"Y shows a third Naruto as the opponent while X shows Kisame.",critical
+P070,735,X,"Y fireball is tilted with its bright head pointing back toward Naruto while X fireball flies head-first toward Kisame.",critical
+P071,810,Y,"X shows Naruto emitting the water instead of Kisame while Y keeps Kisame at the water source.",critical
+P072,91,X,"Y shows a third Naruto in place of Kisame while X shows Kisame.",critical
+P073,648,tie,"Both show Kisame with the same chakra aura and only slight size difference.",none
+P074,470,X,"Y has no fireball approaching Kisame while X shows it flying in from the left.",critical
+P075,470,Y,"X replaces Kisame with a third Naruto whose face the fireball covers while Y shows Kisame.",critical
+P076,203,X,"Y clones collide and overlap at the lunge while X keeps them separate and readable.",minor
+P077,648,X,"Y turns Kisame into a blond Naruto look-alike and tilts the fireball while X keeps Kisame.",critical
+P078,810,X,"Y fireball stands vertically beside Kisame instead of flying toward him as in X.",critical
+P079,300,X,"Y shows a third Naruto as the opponent while X shows Kisame.",critical
+P080,1115,tie,"Both show the same misty Naruto and Itachi frames with no visible difference.",none
+P081,29,tie,"Both rows are identical shots of the two clones.",none
+P082,164,Y,"X shows a third Naruto in place of Kisame while Y shows Kisame.",critical
+P083,557,X,"Y replaces Kisame with a Naruto covered by the fireball while X shows Kisame with the fireball approaching.",critical
+P084,885,Y,"X shows a Naruto behind the water instead of Kisame and hides the fireball while Y shows Kisame and the fireball meeting the water.",critical

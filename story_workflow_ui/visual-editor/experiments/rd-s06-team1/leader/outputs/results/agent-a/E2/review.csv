@@ -1,0 +1,15 @@
+source,cutId,frame,blindPair,winner,reason,severity
+E2,b24.1,29,P028,win,Y shows Kisame as the opponent while X shows a third blond Naruto in his place.,critical
+E2,b24.2,91,P072,win,Y shows a third Naruto in place of Kisame while X shows Kisame.,critical
+E2,b24.3,125,P032,win,Y shows Kisame as the opponent while X shows a third Naruto in his place,critical
+E2,b24.4,240,P023,win,Y shows Kisame as the opponent and two mouth flames while X has a third blond Naruto in Kisame's place.,critical
+E2,b25.1,300,P079,win,Y shows a third Naruto as the opponent while X shows Kisame.,critical
+E2,b25.2,352,P042,win,Y shows Kisame as the target while X shows a third Naruto in his place,critical
+E2,b25.3,470,P024,win,Y shows Kisame facing the fireball while X shows a blond Naruto with the fireball covering his face.,critical
+E2,b25.4,557,P083,win,Y replaces Kisame with a Naruto covered by the fireball while X shows Kisame with the fireball approaching.,critical
+E2,b26.1,605,P046,win,X shows Kisame while Y shows a third Naruto with the chakra aura in his place,critical
+E2,b26.2,735,P017,win,Y's fireball points its head at Kisame while X's fireball is tilted with its head toward the clone.,major
+E2,b27.1,810,P071,win,X shows Naruto emitting the water instead of Kisame while Y keeps Kisame at the water source.,critical
+E2,b27.2,870,P030,win,X shows Kisame with the water meeting the fireball while Y has no Kisame and steam already covers the screen around a Naruto,critical
+E2,b27.3,968,P019,lose,X shows the big steam burst at once as narrated while Y starts with smaller water and ghostly overlapping figures.,minor
+E2,b27.4,1115,P062,tie,Both show the same water columns and steam with only slight framing difference.,none

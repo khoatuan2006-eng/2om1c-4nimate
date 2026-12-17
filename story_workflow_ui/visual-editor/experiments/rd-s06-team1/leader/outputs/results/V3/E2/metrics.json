@@ -1,0 +1,106 @@
+{
+ "evaluatorCommit": "cc10aaf1e494b3b9b52c9198616273f58dc99def",
+ "generatorCommit": "2ab9003964a2ecbecddbb4e354b96a4789b0d9b0",
+ "inputs": {
+  "template": {
+   "path": "scratch/S06-director-C/take3-preview.json",
+   "sha256": "a45afadb3b1780fa02a9c9de98813bdf108c7a7cbd85eebaa8acf4e6f282b87b"
+  },
+  "assets": {
+   "path": "scratch/S06-director-E2/assets.json",
+   "sha256": "c353c466d444275d531a205269cc013cc0938dfa93ffb64baf135d848a4509dd"
+  },
+  "media": {
+   "path": "scratch/S06-director-E2/media",
+   "sha256": "directory"
+  },
+  "c3Instructions": {
+   "path": "scratch/C3-E2-handoff/C3-instructions.txt",
+   "sha256": "a50f9f31f8a8fd1767537a2e8d5daf44f72cf6e13d7b2081dac825dd03937267"
+  }
+ },
+ "seed": {
+  "blind": 20261217,
+  "hidden": 20261217
+ },
+ "source": "E2",
+ "direction": "V3",
+ "timelineSha256": "0a53ac9c75d71751abb096c75da61c0e09eec937a58c8843042eb46027f23de2",
+ "grade": {
+  "FAIL": 12,
+  "UNKNOWN": 0,
+  "byCut": {
+   "b26.1": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "b26.2": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "b27.1": {
+    "FAIL": 5,
+    "UNKNOWN": 0
+   },
+   "b27.2": {
+    "FAIL": 4,
+    "UNKNOWN": 0
+   }
+  },
+  "byRule": {
+   "A1": {
+    "FAIL": 3,
+    "UNKNOWN": 0
+   },
+   "D1": {
+    "FAIL": 3,
+    "UNKNOWN": 0
+   },
+   "S1": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "S1count": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "C1": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "C2": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   }
+  },
+  "boundary": [
+   "C1@b27.1:fail",
+   "C2@b27.1:fail"
+  ],
+  "vsV3": {
+   "fixed": [],
+   "new": [],
+   "remaining": [
+    "A1@b26.1:fail->fail",
+    "D1@b26.1:fail->fail",
+    "D1@b26.2:fail->fail",
+    "A1@b27.1:fail->fail",
+    "S1@b27.1:fail->fail",
+    "S1count@b27.1:fail->fail",
+    "A1@b27.2:fail->fail",
+    "D1@b27.2:fail->fail",
+    "S1@b27.2:fail->fail",
+    "S1count@b27.2:fail->fail",
+    "C1@b27.1:fail->fail",
+    "C2@b27.1:fail->fail"
+   ]
+  },
+  "changeSizeVsV3": 0
+ },
+ "antiCheatWarnings": 0,
+ "cost": null,
+ "frames": null,
+ "blind": null,
+ "hidden": null,
+ "limits": "offline; no new assets; no TTS; no video render; no model API; evaluator unchanged; max 2 improvement rounds + 1 ablation"
+}

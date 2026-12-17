@@ -1,0 +1,1064 @@
+{
+ "review": "Take 2 chưa thể hiện đúng nhịp: các phân thân gần như đứng yên, hỏa cầu cam xuất hiện sớm thay cho luồng lửa phun từ miệng, và ở b26 Kisame bị đặt lệch phía sau lửa nên không đọc được phản ứng của ông. Luồng nước cũng không nối rõ từ miệng Kisame tới điểm va chạm; hơi nước cuối cảnh bị minh họa bằng mảng nước xanh quá lớn, chưa tạo cảm giác sương mù dày phủ toàn sườn núi. Take 3 dùng các tư thế nhân vật phù hợp hơn theo từng hành động, giữ Naruto bên trái và Kisame bên phải, cho lửa rồi nước bay ngược chiều rõ ràng, và tăng dần màn hơi trắng cho tới khi che mờ cả nhóm chiến đấu ở phía xa.",
+ "cuts": [
+  {
+   "id": "b24.1",
+   "from": 0,
+   "to": 58,
+   "intent": "Toàn cảnh sườn núi mưa gió: hai phân thân Naruto bên trái đối đáp, Kisame đứng xa bên phải.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     87,
+     520,
+     700,
+     650,
+     0,
+     2,
+     0,
+     1
+    ],
+    [
+     87,
+     790,
+     700,
+     650,
+     0,
+     2,
+     0,
+     1
+    ],
+    [
+     11,
+     1450,
+     700,
+     680,
+     0,
+     2,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "tension"
+    },
+    {
+     "kind": "particles",
+     "preset": "rain",
+     "opacity": 0.35
+    }
+   ]
+  },
+  {
+   "id": "b24.2",
+   "from": 58,
+   "to": 125,
+   "intent": "Cả hai phân thân đồng thời kết ấn bằng tay; giữ Kisame đối diện ở xa.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     1,
+     520,
+     700,
+     660,
+     0,
+     2,
+     0,
+     1
+    ],
+    [
+     1,
+     790,
+     700,
+     660,
+     0,
+     2,
+     0,
+     1
+    ],
+    [
+     11,
+     1450,
+     700,
+     680,
+     0,
+     2,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "action"
+    },
+    {
+     "kind": "particles",
+     "preset": "rain",
+     "opacity": 0.28
+    }
+   ]
+  },
+  {
+   "id": "b24.3",
+   "from": 125,
+   "to": 204,
+   "intent": "Hai phân thân cùng hít sâu, ngả người ra sau lấy đà; chuyển động dồn lực thể hiện qua đường tốc độ nhẹ.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     78,
+     520,
+     700,
+     700,
+     -10,
+     2,
+     0,
+     1,
+     {
+      "x": 510,
+      "y": 700,
+      "h": 720,
+      "r": -17,
+      "o": 1
+     }
+    ],
+    [
+     78,
+     790,
+     700,
+     700,
+     -10,
+     2,
+     0,
+     1,
+     {
+      "x": 780,
+      "y": 700,
+      "h": 720,
+      "r": -17,
+      "o": 1
+     }
+    ],
+    [
+     11,
+     1450,
+     700,
+     680,
+     0,
+     2,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "action"
+    },
+    {
+     "kind": "particles",
+     "preset": "rain",
+     "opacity": 0.2
+    }
+   ]
+  },
+  {
+   "id": "b24.4",
+   "from": 204,
+   "to": 276,
+   "intent": "Hai luồng hỏa diễm phun từ miệng hai phân thân sang phải; Kisame vẫn ở xa phía trước.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     87,
+     520,
+     700,
+     660,
+     0,
+     2,
+     0,
+     1
+    ],
+    [
+     87,
+     790,
+     620.8,
+     660,
+     0,
+     2,
+     0,
+     1
+    ],
+    [
+     92,
+     742.8,
+     529.3,
+     150,
+     0,
+     4,
+     0,
+     1,
+     {
+      "x": 783.8,
+      "y": 531.3,
+      "h": 190,
+      "r": 0,
+      "o": 1
+     }
+    ],
+    [
+     92,
+     1012.8,
+     450.1,
+     150,
+     0,
+     4,
+     0,
+     1,
+     {
+      "x": 1053.8,
+      "y": 452.1,
+      "h": 190,
+      "r": 0,
+      "o": 1
+     }
+    ],
+    [
+     11,
+     1450,
+     700,
+     680,
+     0,
+     2,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "danger"
+    },
+    {
+     "kind": "lines",
+     "preset": "speed-horiz"
+    },
+    {
+     "kind": "particles",
+     "preset": "sparks",
+     "opacity": 0.3
+    }
+   ]
+  },
+  {
+   "id": "b25.1",
+   "from": 276,
+   "to": 352,
+   "intent": "Hai luồng lửa hội tụ thành hỏa cầu trắng-nóng, rời khỏi hai phân thân và bay sang phải.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     87,
+     490,
+     700,
+     650,
+     0,
+     1,
+     0,
+     1
+    ],
+    [
+     87,
+     760,
+     700,
+     650,
+     0,
+     3,
+     0,
+     1
+    ],
+    [
+     93,
+     920,
+     535,
+     250,
+     -148.1,
+     2,
+     0,
+     1,
+     {
+      "x": 1120,
+      "y": 535,
+      "h": 330,
+      "r": -148.1,
+      "o": 1
+     }
+    ],
+    [
+     11,
+     1450,
+     700,
+     680,
+     0,
+     4,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "danger"
+    },
+    {
+     "kind": "lines",
+     "preset": "speed"
+    },
+    {
+     "kind": "aura",
+     "preset": "rage",
+     "x": 950,
+     "y": 535,
+     "height": 320,
+     "intensity": 0.7
+    },
+    {
+     "kind": "flash",
+     "color": "gold",
+     "from": 278,
+     "to": 286
+    }
+   ]
+  },
+  {
+   "id": "b25.2",
+   "from": 352,
+   "to": 430,
+   "intent": "Hỏa cầu lao nhanh về phía Kisame, lớn dần; vùng sát quanh nó không còn mưa hơi nước.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     87,
+     420,
+     700,
+     650,
+     0,
+     2,
+     0,
+     1
+    ],
+    [
+     87,
+     690,
+     700,
+     650,
+     0,
+     2,
+     0,
+     1
+    ],
+    [
+     93,
+     1120,
+     535,
+     350,
+     -150.4,
+     5,
+     0,
+     1,
+     {
+      "x": 1216.5,
+      "y": 535,
+      "h": 450,
+      "r": -150.4,
+      "o": 1
+     }
+    ],
+    [
+     11,
+     1510,
+     700,
+     680,
+     0,
+     2,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "danger"
+    },
+    {
+     "kind": "lines",
+     "preset": "speed"
+    },
+    {
+     "kind": "aura",
+     "preset": "rage",
+     "x": 1190,
+     "y": 535,
+     "height": 450,
+     "intensity": 0.8
+    },
+    {
+     "kind": "flash",
+     "color": "white",
+     "from": 374,
+     "to": 382
+    }
+   ]
+  },
+  {
+   "id": "b25.3",
+   "from": 430,
+   "to": 510,
+   "intent": "Nhấn vào hỏa cầu chói trắng đang phóng tới, không khí quanh nó rung méo vì sức nóng.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1,
+     {
+      "x": 960,
+      "y": 540,
+      "h": 1120,
+      "r": 0,
+      "o": 1
+     }
+    ],
+    [
+     93,
+     1320,
+     535,
+     460,
+     -151.7,
+     1,
+     0,
+     1,
+     {
+      "x": 1510,
+      "y": 535,
+      "h": 540,
+      "r": -151.7,
+      "o": 1
+     }
+    ],
+    [
+     11,
+     1660,
+     700,
+     680,
+     0,
+     2,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "danger"
+    },
+    {
+     "kind": "lines",
+     "preset": "focus"
+    },
+    {
+     "kind": "aura",
+     "preset": "rage",
+     "x": 1370,
+     "y": 535,
+     "height": 540,
+     "intensity": 0.95
+    },
+    {
+     "kind": "particles",
+     "preset": "sparks",
+     "opacity": 0.35
+    }
+   ]
+  },
+  {
+   "id": "b25.4",
+   "from": 510,
+   "to": 605,
+   "intent": "Hỏa cầu tiếp tục áp sát Kisame, lớn ở tiền cảnh; dùng vệt tốc độ để nhấn lực bay.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     93,
+     1510,
+     535,
+     530,
+     -163.3,
+     1,
+     0,
+     1,
+     {
+      "x": 1670,
+      "y": 535,
+      "h": 600,
+      "r": -163.3,
+      "o": 1
+     }
+    ],
+    [
+     11,
+     1660,
+     700,
+     680,
+     0,
+     2,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "danger"
+    },
+    {
+     "kind": "lines",
+     "preset": "speed"
+    },
+    {
+     "kind": "aura",
+     "preset": "rage",
+     "x": 1510,
+     "y": 535,
+     "height": 600,
+     "intensity": 0.85
+    },
+    {
+     "kind": "particles",
+     "preset": "sparks",
+     "opacity": 0.3
+    }
+   ]
+  },
+  {
+   "id": "b26.1",
+   "from": 605,
+   "to": 692,
+   "intent": "Kisame nghiêm mặt đối diện hỏa cầu đang tới; chakra xanh cuộn quanh người, Naruto ở xa bên trái.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     87,
+     430,
+     700,
+     620,
+     0,
+     2,
+     0,
+     1
+    ],
+    [
+     93,
+     850,
+     535,
+     340,
+     0,
+     4,
+     0,
+     1
+    ],
+    [
+     11,
+     1410,
+     700,
+     740,
+     0,
+     3,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "tension"
+    },
+    {
+     "kind": "aura",
+     "preset": "cyan",
+     "x": 1410,
+     "y": 600,
+     "height": 740,
+     "intensity": 0.7
+    },
+    {
+     "kind": "particles",
+     "preset": "rain",
+     "opacity": 0.18
+    }
+   ]
+  },
+  {
+   "id": "b26.2",
+   "from": 692,
+   "to": 779,
+   "intent": "Kisame chắp ấn, chakra dâng mạnh; hỏa cầu còn ở phía trái, hai bên chuẩn bị tung chiêu.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     87,
+     430,
+     700,
+     620,
+     0,
+     2,
+     0,
+     1
+    ],
+    [
+     93,
+     820,
+     535,
+     320,
+     0,
+     4,
+     0,
+     1
+    ],
+    [
+     56,
+     1410,
+     700,
+     740,
+     0,
+     3,
+     1,
+     1
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "action"
+    },
+    {
+     "kind": "aura",
+     "preset": "cyan",
+     "x": 1410,
+     "y": 600,
+     "height": 820,
+     "intensity": 0.95
+    }
+   ]
+  },
+  {
+   "id": "b27.1",
+   "from": 779,
+   "to": 870,
+   "intent": "Từ miệng Kisame bên phải, dòng nước phóng ngang sang trái nghênh đón hỏa cầu đang bay từ trái sang phải.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     11,
+     1410,
+     700,
+     740,
+     0,
+     3,
+     1,
+     1
+    ],
+    [
+     102,
+     1180,
+     575,
+     330,
+     90,
+     4,
+     1,
+     1,
+     {
+      "x": 920,
+      "y": 575,
+      "h": 470,
+      "r": 90,
+      "o": 1
+     }
+    ],
+    [
+     93,
+     780,
+     535,
+     330,
+     -145.3,
+     5,
+     0,
+     1,
+     {
+      "x": 930,
+      "y": 535,
+      "h": 390,
+      "r": -145.3,
+      "o": 1
+     }
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "action"
+    },
+    {
+     "kind": "lines",
+     "preset": "speed-horiz"
+    },
+    {
+     "kind": "aura",
+     "preset": "cyan",
+     "x": 1130,
+     "y": 570,
+     "height": 450,
+     "intensity": 0.65
+    }
+   ]
+  },
+  {
+   "id": "b27.2",
+   "from": 870,
+   "to": 968,
+   "intent": "Nước và lửa va chạm giữa hai bên; một màn hơi trắng dày bùng lên tại điểm giao nhau.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     11,
+     1410,
+     700,
+     740,
+     0,
+     3,
+     1,
+     1
+    ],
+    [
+     102,
+     1080,
+     575,
+     460,
+     90,
+     4,
+     1,
+     1
+    ],
+    [
+     93,
+     900,
+     535,
+     360,
+     0,
+     5,
+     0,
+     0.9
+    ],
+    [
+     103,
+     1000,
+     590,
+     850,
+     0,
+     6,
+     0,
+     0.96
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "danger"
+    },
+    {
+     "kind": "flash",
+     "color": "white",
+     "from": 880,
+     "to": 892
+    },
+    {
+     "kind": "particles",
+     "preset": "smoke",
+     "opacity": 0.75
+    }
+   ]
+  },
+  {
+   "id": "b27.3",
+   "from": 968,
+   "to": 1066,
+   "intent": "Hơi nước trắng lan nhanh, phủ gần kín sườn núi; các chiến binh ở hai phía chỉ còn thấp thoáng.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1080,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     79,
+     300,
+     700,
+     620,
+     0,
+     2,
+     0,
+     0.48
+    ],
+    [
+     89,
+     520,
+     700,
+     600,
+     0,
+     2,
+     0,
+     0.48
+    ],
+    [
+     90,
+     750,
+     700,
+     600,
+     0,
+     2,
+     0,
+     0.48
+    ],
+    [
+     11,
+     1380,
+     700,
+     680,
+     0,
+     2,
+     1,
+     0.48
+    ],
+    [
+     103,
+     960,
+     620,
+     1180,
+     0,
+     6,
+     0,
+     0.98
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "tension"
+    },
+    {
+     "kind": "particles",
+     "preset": "smoke",
+     "opacity": 0.9
+    },
+    {
+     "kind": "foreground",
+     "preset": "mist-low"
+    }
+   ]
+  },
+  {
+   "id": "b27.4",
+   "from": 1066,
+   "to": 1165,
+   "intent": "Màn hơi nước dày đặc trùm kín sườn núi và cuốn cả trận chiến phía bên kia; chỉ còn bóng nhân vật mờ sau sương.",
+   "layers": [
+    [
+     0,
+     960,
+     540,
+     1120,
+     0,
+     0,
+     0,
+     1
+    ],
+    [
+     79,
+     300,
+     710,
+     630,
+     0,
+     2,
+     0,
+     0.22
+    ],
+    [
+     89,
+     520,
+     710,
+     600,
+     0,
+     2,
+     0,
+     0.22
+    ],
+    [
+     90,
+     750,
+     710,
+     600,
+     0,
+     2,
+     0,
+     0.22
+    ],
+    [
+     11,
+     1400,
+     700,
+     680,
+     0,
+     2,
+     1,
+     0.2
+    ],
+    [
+     103,
+     960,
+     630,
+     1320,
+     0,
+     6,
+     0,
+     0.99
+    ]
+   ],
+   "fx": [
+    {
+     "kind": "mood",
+     "preset": "tension"
+    },
+    {
+     "kind": "particles",
+     "preset": "smoke",
+     "opacity": 1
+    },
+    {
+     "kind": "foreground",
+     "preset": "mist-low"
+    }
+   ]
+  }
+ ]
+}

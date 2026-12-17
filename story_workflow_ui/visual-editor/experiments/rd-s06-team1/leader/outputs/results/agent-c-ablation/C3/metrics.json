@@ -1,0 +1,114 @@
+{
+ "evaluatorCommit": "cc10aaf1e494b3b9b52c9198616273f58dc99def",
+ "generatorCommit": "2ab9003964a2ecbecddbb4e354b96a4789b0d9b0",
+ "inputs": {
+  "template": {
+   "path": "scratch/S06-director-C/take3-preview.json",
+   "sha256": "a45afadb3b1780fa02a9c9de98813bdf108c7a7cbd85eebaa8acf4e6f282b87b"
+  },
+  "assets": {
+   "path": "scratch/S06-director-E2/assets.json",
+   "sha256": "c353c466d444275d531a205269cc013cc0938dfa93ffb64baf135d848a4509dd"
+  },
+  "media": {
+   "path": "scratch/S06-director-E2/media",
+   "sha256": "directory"
+  },
+  "c3Instructions": {
+   "path": "scratch/C3-E2-handoff/C3-instructions.txt",
+   "sha256": "a50f9f31f8a8fd1767537a2e8d5daf44f72cf6e13d7b2081dac825dd03937267"
+  }
+ },
+ "seed": {
+  "blind": 20261217,
+  "hidden": 20261217
+ },
+ "source": "C3",
+ "direction": "agent-c-ablation",
+ "timelineSha256": "848e02005b6b250d0f0130d0a106119b3b66148af33dca47355e3ab2c539f46a",
+ "grade": {
+  "FAIL": 2,
+  "UNKNOWN": 3,
+  "byCut": {
+   "b26.2": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "b27.1": {
+    "FAIL": 0,
+    "UNKNOWN": 3
+   }
+  },
+  "byRule": {
+   "T3": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "M1": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "FXV": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   },
+   "S1count": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   },
+   "T1": {
+    "FAIL": 0,
+    "UNKNOWN": 1
+   }
+  },
+  "boundary": [],
+  "vsV3": {
+   "fixed": [
+    "D1@b26.2:fail",
+    "D1@b27.1:UNKNOWN"
+   ],
+   "new": [],
+   "remaining": [
+    "T3@b26.2:fail->fail",
+    "M1@b26.2:fail->fail",
+    "FXV@b27.1:UNKNOWN->UNKNOWN",
+    "S1count@b27.1:UNKNOWN->UNKNOWN",
+    "T1@b27.1:UNKNOWN->UNKNOWN"
+   ]
+  },
+  "changeSizeVsV3": 326
+ },
+ "antiCheatWarnings": 2,
+ "cost": {
+  "wallMs": 186,
+  "cpuMs": 219,
+  "peakRssMB": 98,
+  "newImages": 0,
+  "cacheHits": 0,
+  "manualDeclarationItems": {
+   "file": "agent-c/declarations.json",
+   "total": 51
+  },
+  "manualEdits": 0,
+  "unsolvedCuts": [
+   {
+    "cut": "b27.1",
+    "reason": "không diễn đạt được dòng nước liền từ miệng bằng FX Studio (aura chỉ là cột dọc, slashWave luôn dài 2200 px): dùng chuỗi aura hiện dần (gần nhất)",
+    "partial": true
+   },
+   {
+    "cut": "b27.2",
+    "reason": "không diễn đạt được dòng nước liền từ miệng bằng FX Studio (aura chỉ là cột dọc, slashWave luôn dài 2200 px): dùng chuỗi aura hiện dần (gần nhất)",
+    "partial": true
+   }
+  ]
+ },
+ "frames": {
+  "captured": 0,
+  "reused": 51,
+  "ms": 30
+ },
+ "blind": null,
+ "hidden": null,
+ "limits": "offline; no new assets; no TTS; no video render; no model API; evaluator unchanged; max 2 improvement rounds + 1 ablation"
+}

@@ -1,0 +1,29 @@
+pair,frame,winner,reason,severity
+P001,648,Y,"Y keeps the incoming fireball heading toward Kisame while X drops it so the threat vanishes from the shot.",minor
+P002,57,Y,"Y shows both clones forming hand seals as the subtitle says while X has one clone pointing and no seals.",major
+P003,1164,tie,"Both show the same water columns and steam cloud with no visible difference.",none
+P004,470,X,"X shows the fireball flying toward Kisame while Y has no fireball at all.",critical
+P005,810,X,"X has the fireball flying horizontally toward Kisame while Y's fireball is turned upright pointing at the sky.",major
+P006,91,Y,"Y shows Kisame as the opponent while X shows a third blond Naruto in his place.",critical
+P007,648,Y,"Y shows Kisame gathering chakra while X shows a blond Naruto in Kisame's place.",critical
+P008,824,Y,"Y shows Kisame with the water while X has a blond Naruto standing in Kisame's place.",critical
+P009,275,X,"X has two clear flame streams from the two mouths while in Y the second stream sits partly behind the right clone's head.",minor
+P010,735,Y,"Y has the fireball flying horizontally toward Kisame while X's fireball stands upright and overlaps his chakra.",major
+P011,124,tie,"Both show the two clones forming seals in nearly identical frames.",none
+P012,1115,tie,"Both show Naruto and Itachi swallowed by mist with no visible difference.",none
+P013,164,X,"X shows Kisame as the opponent while Y shows a third blond Naruto in his place.",critical
+P014,390,tie,"Both show the same fireball flying right across the valley.",none
+P015,429,Y,"Y shows Kisame as the target while X shows a blond Naruto whose face the fireball runs into.",critical
+P016,164,tie,"Both show the clones inhaling and leaning in identical frames.",none
+P017,735,Y,"Y's fireball points its head at Kisame while X's fireball is tilted with its head toward the clone.",major
+P018,919,Y,"Y keeps the fireball and the water visible at the meeting while X has no fireball and a faded ghostly Kisame.",critical
+P019,968,X,"X shows the big steam burst at once as narrated while Y starts with smaller water and ghostly overlapping figures.",minor
+P020,557,X,"X sends the fireball at Kisame while Y shows a blond Naruto as the target with the fireball over his head.",critical
+P021,1017,tie,"Both show Naruto and Itachi fading into the mist with only a small pose difference.",none
+P022,314,tie,"Both show the same fireball launching and flying right.",none
+P023,240,Y,"Y shows Kisame as the opponent and two mouth flames while X has a third blond Naruto in Kisame's place.",critical
+P024,470,Y,"Y shows Kisame facing the fireball while X shows a blond Naruto with the fireball covering his face.",critical
+P025,604,Y,"Y keeps the fireball clear of Kisame's face while X's fireball touches the edge of his face.",minor
+P026,314,Y,"Y shows Kisame as the target while X shows a third blond Naruto in his place.",critical
+P027,870,X,"X shows Kisame and lets the steam grow toward the meeting while Y has the full steam cloud already at 870 and no Kisame.",major
+P028,29,Y,"Y shows Kisame as the opponent while X shows a third blond Naruto in his place.",critical

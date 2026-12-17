@@ -1,0 +1,1 @@
+{"id":"H8","src":"C3","cut":"b24.4","kind":"defect","change":"both fire jets drawn under the two clones (z 4,5 -> 1,1)","defect":"fire appears from behind/through the clones instead of out of their mouths","rules":["S1behind","S1path","S1","S1count","FXV","F1"],"expect":"jets visibly leave the two mouths again, two separate sources, no face fully covered"}

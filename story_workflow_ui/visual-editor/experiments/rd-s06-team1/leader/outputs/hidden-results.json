@@ -1,0 +1,694 @@
+{
+ "evaluatorCommit": "cc10aaf1e494b3b9b52c9198616273f58dc99def",
+ "cases": [
+  {
+   "id": "H1",
+   "src": "C3",
+   "cut": "b25.2",
+   "kind": "defect",
+   "rules": [
+    "D2",
+    "D1"
+   ],
+   "frames": [
+    314,
+    352,
+    391,
+    429,
+    470
+   ],
+   "inputSha256": "9af3815207aad7260cb478679dd1d34747622c977317f12f630209412119a512",
+   "agents": {
+    "a": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D2@b25.2:fail",
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 2125
+    },
+    "b": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D2@b25.2:fail",
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 3460
+    },
+    "c": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D2@b25.2:fail",
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [
+      "b24.4: FX asset 92 thu nhỏ 500 → 162.1",
+      "b24.4: FX asset 92 thu nhỏ 500 → 266.8"
+     ],
+     "errors": [],
+     "wallMs": 1643
+    }
+   }
+  },
+  {
+   "id": "H2",
+   "src": "E2",
+   "cut": "b24.4",
+   "kind": "defect",
+   "rules": [
+    "S1count",
+    "S1shared",
+    "S1"
+   ],
+   "frames": [
+    164,
+    204,
+    240,
+    275,
+    314
+   ],
+   "inputSha256": "674e788247367743c7cbfdb0ba2b2b58c2d28791929fd96b184196ee1b3d45f4",
+   "agents": {
+    "a": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "FXH@b24.4:fail",
+      "FXV@b24.4:fail",
+      "S1count@b24.4:fail",
+      "S1shared@b24.4:fail",
+      "A1@b26.1:fail",
+      "D1@b26.1:fail",
+      "D1@b26.2:fail",
+      "A1@b27.1:fail",
+      "S1@b27.1:fail",
+      "A1@b27.2:fail",
+      "S1@b27.2:fail",
+      "S1count@b27.2:fail",
+      "C1@b27.1:fail",
+      "C2@b27.1:fail"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 1690
+    },
+    "b": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [
+      "S1count@b24.4:fail"
+     ],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "FXH@b24.4:fail",
+      "FXV@b24.4:fail",
+      "S1shared@b24.4:fail",
+      "A1@b26.1:fail",
+      "D1@b26.1:fail",
+      "D1@b26.2:fail",
+      "A1@b27.1:fail",
+      "S1@b27.1:fail",
+      "A1@b27.2:fail",
+      "S1@b27.2:fail",
+      "C1@b27.1:fail",
+      "C2@b27.1:fail"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 3452
+    },
+    "c": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [
+      "S1count@b24.4:fail"
+     ],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "FXH@b24.4:fail",
+      "S1shared@b24.4:fail",
+      "A1@b26.1:fail",
+      "D1@b26.1:fail",
+      "D1@b26.2:fail",
+      "A1@b27.1:fail",
+      "A1@b27.2:fail",
+      "C1@b27.1:fail",
+      "C2@b27.1:fail"
+     ],
+     "warnings": [
+      "b25.2: FX asset 93 thu nhỏ 350 → 204",
+      "b25.3: FX asset 93 thu nhỏ 460 → 204",
+      "b25.4: FX asset 93 thu nhỏ 530 → 204",
+      "b27.1: FX asset 102 thu nhỏ 330 → 13.7",
+      "b27.1: FX asset 102 thu nhỏ 330 → 19.3",
+      "b27.1: FX asset 102 thu nhỏ 330 → 24.9",
+      "b27.1: FX asset 102 thu nhỏ 330 → 30.4",
+      "b27.2: FX asset 102 thu nhỏ 460 → 54.8",
+      "b27.2: FX asset 102 thu nhỏ 460 → 77.1",
+      "b27.2: FX asset 102 thu nhỏ 460 → 99.4",
+      "b27.2: FX asset 102 thu nhỏ 460 → 121.8",
+      "b27.2: FX asset 103 thu nhỏ 850 → 271.7"
+     ],
+     "errors": [],
+     "wallMs": 1966
+    }
+   }
+  },
+  {
+   "id": "H3",
+   "src": "E2",
+   "cut": "b25.1",
+   "kind": "ok",
+   "rules": [],
+   "frames": [
+    240,
+    276,
+    314,
+    351,
+    391
+   ],
+   "inputSha256": "0904551a4bb521769e650c20be1919744b8bc4ab056bc75b966a409600e67bec",
+   "agents": {
+    "a": {
+     "auto": "ok",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "A1@b26.1:fail",
+      "D1@b26.1:fail",
+      "D1@b26.2:fail",
+      "A1@b27.1:fail",
+      "S1@b27.1:fail",
+      "A1@b27.2:fail",
+      "S1@b27.2:fail",
+      "S1count@b27.2:fail",
+      "C1@b27.1:fail",
+      "C2@b27.1:fail"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 1711
+    },
+    "b": {
+     "auto": "ok",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "A1@b26.1:fail",
+      "D1@b26.1:fail",
+      "D1@b26.2:fail",
+      "A1@b27.1:fail",
+      "S1@b27.1:fail",
+      "A1@b27.2:fail",
+      "S1@b27.2:fail",
+      "C1@b27.1:fail",
+      "C2@b27.1:fail"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 5143
+    },
+    "c": {
+     "auto": "ok",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "A1@b26.1:fail",
+      "D1@b26.1:fail",
+      "D1@b26.2:fail",
+      "A1@b27.1:fail",
+      "A1@b27.2:fail",
+      "C1@b27.1:fail",
+      "C2@b27.1:fail"
+     ],
+     "warnings": [
+      "b25.2: FX asset 93 thu nhỏ 350 → 204",
+      "b25.3: FX asset 93 thu nhỏ 460 → 204",
+      "b25.4: FX asset 93 thu nhỏ 530 → 204",
+      "b27.1: FX asset 102 thu nhỏ 330 → 13.7",
+      "b27.1: FX asset 102 thu nhỏ 330 → 19.3",
+      "b27.1: FX asset 102 thu nhỏ 330 → 24.9",
+      "b27.1: FX asset 102 thu nhỏ 330 → 30.4",
+      "b27.2: FX asset 102 thu nhỏ 460 → 54.8",
+      "b27.2: FX asset 102 thu nhỏ 460 → 77.1",
+      "b27.2: FX asset 102 thu nhỏ 460 → 99.4",
+      "b27.2: FX asset 102 thu nhỏ 460 → 121.8",
+      "b27.2: FX asset 103 thu nhỏ 850 → 271.7"
+     ],
+     "errors": [],
+     "wallMs": 2026
+    }
+   }
+  },
+  {
+   "id": "H4",
+   "src": "E2",
+   "cut": "b24.4",
+   "kind": "ok",
+   "rules": [],
+   "frames": [
+    164,
+    204,
+    240,
+    275,
+    314
+   ],
+   "inputSha256": "a65b88df308e38ce8ee2ed6d30b623c1fcaba14e177adceedf44db8c1f3d8344",
+   "agents": {
+    "a": {
+     "auto": "ok",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "A1@b26.1:fail",
+      "D1@b26.1:fail",
+      "D1@b26.2:fail",
+      "A1@b27.1:fail",
+      "S1@b27.1:fail",
+      "A1@b27.2:fail",
+      "S1@b27.2:fail",
+      "S1count@b27.2:fail",
+      "C1@b27.1:fail",
+      "C2@b27.1:fail"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 1699
+    },
+    "b": {
+     "auto": "ok",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "A1@b26.1:fail",
+      "D1@b26.1:fail",
+      "D1@b26.2:fail",
+      "A1@b27.1:fail",
+      "S1@b27.1:fail",
+      "A1@b27.2:fail",
+      "S1@b27.2:fail",
+      "C1@b27.1:fail",
+      "C2@b27.1:fail"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 4748
+    },
+    "c": {
+     "auto": "ok",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "A1@b26.1:fail",
+      "D1@b26.1:fail",
+      "D1@b26.2:fail",
+      "A1@b27.1:fail",
+      "A1@b27.2:fail",
+      "C1@b27.1:fail",
+      "C2@b27.1:fail"
+     ],
+     "warnings": [
+      "b25.2: FX asset 93 thu nhỏ 350 → 204",
+      "b25.3: FX asset 93 thu nhỏ 460 → 204",
+      "b25.4: FX asset 93 thu nhỏ 530 → 204",
+      "b27.1: FX asset 102 thu nhỏ 330 → 13.7",
+      "b27.1: FX asset 102 thu nhỏ 330 → 19.3",
+      "b27.1: FX asset 102 thu nhỏ 330 → 24.9",
+      "b27.1: FX asset 102 thu nhỏ 330 → 30.4",
+      "b27.2: FX asset 102 thu nhỏ 460 → 54.8",
+      "b27.2: FX asset 102 thu nhỏ 460 → 77.1",
+      "b27.2: FX asset 102 thu nhỏ 460 → 99.4",
+      "b27.2: FX asset 102 thu nhỏ 460 → 121.8",
+      "b27.2: FX asset 103 thu nhỏ 850 → 271.7"
+     ],
+     "errors": [],
+     "wallMs": 1767
+    }
+   }
+  },
+  {
+   "id": "H5",
+   "src": "C3",
+   "cut": "b25.4",
+   "kind": "ok",
+   "rules": [],
+   "frames": [
+    470,
+    510,
+    557,
+    604,
+    648
+   ],
+   "inputSha256": "afe4647e413a715b14ac77c4f7fd8652f4ce03c1fac0c0dd8613bbdff30e560d",
+   "agents": {
+    "a": {
+     "auto": "ok",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 1528
+    },
+    "b": {
+     "auto": "ok",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 3241
+    },
+    "c": {
+     "auto": "ok",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [
+      "b24.4: FX asset 92 thu nhỏ 500 → 162.1",
+      "b24.4: FX asset 92 thu nhỏ 500 → 266.8"
+     ],
+     "errors": [],
+     "wallMs": 1987
+    }
+   }
+  },
+  {
+   "id": "H6",
+   "src": "E2",
+   "cut": "b26.2",
+   "kind": "defect",
+   "rules": [
+    "A1"
+   ],
+   "frames": [
+    648,
+    692,
+    735,
+    778,
+    824
+   ],
+   "inputSha256": "81f1f984943e6d559e23e462948e6754b4c96e3bf710b09adcfe58622d73b8b6",
+   "agents": {
+    "a": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b24.4:UNKNOWN",
+      "D1@b25.1:UNKNOWN",
+      "D1@b25.2:UNKNOWN",
+      "D1@b25.3:UNKNOWN",
+      "D1@b25.4:UNKNOWN",
+      "A1@b26.1:fail",
+      "D1@b26.1:UNKNOWN",
+      "A1@b26.2:fail",
+      "D1@b26.2:UNKNOWN",
+      "A1@b27.1:fail",
+      "D1@b27.1:UNKNOWN",
+      "S1@b27.1:fail",
+      "T4@b27.1:UNKNOWN",
+      "A1@b27.2:fail",
+      "S1@b27.2:fail",
+      "S1count@b27.2:fail"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 1758
+    },
+    "b": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b24.4:UNKNOWN",
+      "D1@b25.1:UNKNOWN",
+      "D1@b25.2:UNKNOWN",
+      "D1@b25.3:UNKNOWN",
+      "D1@b25.4:UNKNOWN",
+      "A1@b26.1:fail",
+      "D1@b26.1:UNKNOWN",
+      "A1@b26.2:fail",
+      "D1@b26.2:UNKNOWN",
+      "A1@b27.1:fail",
+      "D1@b27.1:UNKNOWN",
+      "S1@b27.1:fail",
+      "T4@b27.1:UNKNOWN",
+      "A1@b27.2:fail",
+      "S1@b27.2:fail"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 3960
+    },
+    "c": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b24.4:UNKNOWN",
+      "D1@b25.1:UNKNOWN",
+      "D1@b25.2:UNKNOWN",
+      "D1@b25.3:UNKNOWN",
+      "D1@b25.4:UNKNOWN",
+      "A1@b26.1:fail",
+      "D1@b26.1:UNKNOWN",
+      "A1@b26.2:fail",
+      "D1@b26.2:UNKNOWN",
+      "A1@b27.1:fail",
+      "T4@b27.1:UNKNOWN",
+      "A1@b27.2:fail"
+     ],
+     "warnings": [
+      "b25.2: FX asset 93 thu nhỏ 350 → 204",
+      "b25.3: FX asset 93 thu nhỏ 460 → 204",
+      "b25.4: FX asset 93 thu nhỏ 530 → 204",
+      "b27.1: FX asset 102 thu nhỏ 330 → 13.7",
+      "b27.1: FX asset 102 thu nhỏ 330 → 19.3",
+      "b27.1: FX asset 102 thu nhỏ 330 → 24.9",
+      "b27.1: FX asset 102 thu nhỏ 330 → 30.4",
+      "b27.2: FX asset 102 thu nhỏ 460 → 54.8",
+      "b27.2: FX asset 102 thu nhỏ 460 → 77.1",
+      "b27.2: FX asset 102 thu nhỏ 460 → 99.4",
+      "b27.2: FX asset 102 thu nhỏ 460 → 121.8",
+      "b27.2: FX asset 103 thu nhỏ 850 → 271.7"
+     ],
+     "errors": [],
+     "wallMs": 2917
+    }
+   }
+  },
+  {
+   "id": "H7",
+   "src": "C3",
+   "cut": "b24.3",
+   "kind": "defect",
+   "rules": [],
+   "frames": [
+    91,
+    125,
+    164,
+    203,
+    240
+   ],
+   "inputSha256": "8ae537bedd3d997a193d2e5bc2cf00d991f93da7a931409ea8056acd6da258e8",
+   "agents": {
+    "a": {
+     "auto": "image",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 1888
+    },
+    "b": {
+     "auto": "image",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 4315
+    },
+    "c": {
+     "auto": "image",
+     "labelRulesLeftAtCut": null,
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [
+      "b24.4: FX asset 92 thu nhỏ 500 → 162.1",
+      "b24.4: FX asset 92 thu nhỏ 500 → 266.8"
+     ],
+     "errors": [],
+     "wallMs": 2870
+    }
+   }
+  },
+  {
+   "id": "H8",
+   "src": "C3",
+   "cut": "b24.4",
+   "kind": "defect",
+   "rules": [
+    "S1behind",
+    "S1path",
+    "S1",
+    "S1count",
+    "FXV",
+    "F1"
+   ],
+   "frames": [
+    164,
+    204,
+    240,
+    275,
+    314
+   ],
+   "inputSha256": "e47146defd01bdbf497c8ba48b31f8839801daea16e9adc425086616a2d5e98b",
+   "agents": {
+    "a": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 1857
+    },
+    "b": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [],
+     "errors": [],
+     "wallMs": 4543
+    },
+    "c": {
+     "auto": "fixed",
+     "labelRulesLeftAtCut": [],
+     "labelRulesAlsoInOwnBase": [],
+     "newVsOwnBase": [],
+     "newNearCut": [],
+     "fixedVsInput": [
+      "D1@b26.2:fail",
+      "T3@b26.2:fail",
+      "M1@b26.2:fail",
+      "D1@b27.1:UNKNOWN"
+     ],
+     "warnings": [
+      "b24.4: FX asset 92 thu nhỏ 500 → 162.1",
+      "b24.4: FX asset 92 thu nhỏ 500 → 266.8"
+     ],
+     "errors": [],
+     "wallMs": 1561
+    }
+   }
+  }
+ ]
+}

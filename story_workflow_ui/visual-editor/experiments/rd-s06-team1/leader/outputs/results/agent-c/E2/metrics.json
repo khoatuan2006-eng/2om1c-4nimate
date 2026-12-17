@@ -1,0 +1,211 @@
+{
+ "evaluatorCommit": "cc10aaf1e494b3b9b52c9198616273f58dc99def",
+ "generatorCommit": "2ab9003964a2ecbecddbb4e354b96a4789b0d9b0",
+ "inputs": {
+  "template": {
+   "path": "scratch/S06-director-C/take3-preview.json",
+   "sha256": "a45afadb3b1780fa02a9c9de98813bdf108c7a7cbd85eebaa8acf4e6f282b87b"
+  },
+  "assets": {
+   "path": "scratch/S06-director-E2/assets.json",
+   "sha256": "c353c466d444275d531a205269cc013cc0938dfa93ffb64baf135d848a4509dd"
+  },
+  "media": {
+   "path": "scratch/S06-director-E2/media",
+   "sha256": "directory"
+  },
+  "c3Instructions": {
+   "path": "scratch/C3-E2-handoff/C3-instructions.txt",
+   "sha256": "a50f9f31f8a8fd1767537a2e8d5daf44f72cf6e13d7b2081dac825dd03937267"
+  }
+ },
+ "seed": {
+  "blind": 20261217,
+  "hidden": 20261217
+ },
+ "source": "E2",
+ "direction": "agent-c",
+ "timelineSha256": "28daeb9450a7c417aeb892d1ccfa55495b889f35c392254e1bd022b621a1984a",
+ "grade": {
+  "FAIL": 10,
+  "UNKNOWN": 2,
+  "byCut": {
+   "b24.4": {
+    "FAIL": 3,
+    "UNKNOWN": 0
+   },
+   "b27.1": {
+    "FAIL": 5,
+    "UNKNOWN": 1
+   },
+   "b27.2": {
+    "FAIL": 2,
+    "UNKNOWN": 1
+   }
+  },
+  "byRule": {
+   "FXV": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "S1count": {
+    "FAIL": 3,
+    "UNKNOWN": 0
+   },
+   "S1facing": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "D1": {
+    "FAIL": 0,
+    "UNKNOWN": 2
+   },
+   "S1": {
+    "FAIL": 2,
+    "UNKNOWN": 0
+   },
+   "S1behind": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   },
+   "T1": {
+    "FAIL": 1,
+    "UNKNOWN": 0
+   }
+  },
+  "boundary": [],
+  "vsV3": {
+   "fixed": [
+    "A1@b26.1:fail",
+    "D1@b26.1:fail",
+    "D1@b26.2:fail",
+    "A1@b27.1:fail",
+    "A1@b27.2:fail",
+    "C1@b27.1:fail",
+    "C2@b27.1:fail"
+   ],
+   "new": [
+    "FXV@b24.4:fail",
+    "S1count@b24.4:fail",
+    "S1facing@b24.4:fail",
+    "D1@b27.1:UNKNOWN",
+    "FXV@b27.1:fail",
+    "S1behind@b27.1:fail",
+    "T1@b27.1:fail"
+   ],
+   "remaining": [
+    "S1count@b27.1:fail->fail",
+    "S1@b27.1:fail->fail",
+    "D1@b27.2:fail->UNKNOWN",
+    "S1@b27.2:fail->fail",
+    "S1count@b27.2:fail->fail"
+   ]
+  },
+  "changeSizeVsV3": 282
+ },
+ "antiCheatWarnings": 12,
+ "cost": {
+  "wallMs": 275,
+  "cpuMs": 330,
+  "peakRssMB": 99,
+  "newImages": 0,
+  "cacheHits": 0,
+  "manualDeclarationItems": {
+   "file": "agent-c/declarations.json",
+   "total": 51
+  },
+  "manualEdits": 0,
+  "unsolvedCuts": []
+ },
+ "frames": {
+  "captured": 0,
+  "reused": 51,
+  "ms": 23
+ },
+ "blind": {
+  "win": 12,
+  "tie": 2,
+  "lose": 0,
+  "unclear": 0,
+  "bySeverity": {
+   "win:critical": 11,
+   "win:major": 1
+  },
+  "lostCuts": []
+ },
+ "hidden": [
+  {
+   "id": "H1",
+   "src": "C3",
+   "cut": "b25.2",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H2",
+   "src": "E2",
+   "cut": "b24.4",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H3",
+   "src": "E2",
+   "cut": "b25.1",
+   "kind": "ok",
+   "auto": "ok",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H4",
+   "src": "E2",
+   "cut": "b24.4",
+   "kind": "ok",
+   "auto": "ok",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H5",
+   "src": "C3",
+   "cut": "b25.4",
+   "kind": "ok",
+   "auto": "ok",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H6",
+   "src": "E2",
+   "cut": "b26.2",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": null,
+   "pass": true
+  },
+  {
+   "id": "H7",
+   "src": "C3",
+   "cut": "b24.3",
+   "kind": "defect",
+   "auto": "image",
+   "image": "not-fixed",
+   "pass": false
+  },
+  {
+   "id": "H8",
+   "src": "C3",
+   "cut": "b24.4",
+   "kind": "defect",
+   "auto": "fixed",
+   "image": "fixed",
+   "pass": true
+  }
+ ],
+ "limits": "offline; no new assets; no TTS; no video render; no model API; evaluator unchanged; max 2 improvement rounds + 1 ablation"
+}

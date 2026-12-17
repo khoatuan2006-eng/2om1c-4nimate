@@ -1,0 +1,1 @@
+{"id":"H1","src":"C3","cut":"b25.2","kind":"defect","change":"fireball rotated 180° (-141.7 -> 38.3), path unchanged","defect":"bright head points backwards against the flight","rules":["D2","D1"],"expect":"head leads the flight to the right again"}

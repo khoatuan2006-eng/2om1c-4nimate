@@ -1,0 +1,8 @@
+{
+ "ok": true,
+ "errors": [],
+ "warnings": [
+  "b24.4: FX asset 92 thu nhỏ 500 → 162.1",
+  "b24.4: FX asset 92 thu nhỏ 500 → 266.8"
+ ]
+}
