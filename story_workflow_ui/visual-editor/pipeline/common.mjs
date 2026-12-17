@@ -92,6 +92,12 @@ export function episodePaths({series,episode,root=PREPRODUCTION_ROOT}){
   };
 }
 
+// Best effort for optional metadata. Required production data uses readJson.
+export function tryReadJson(file, fallback = null) {
+  if (!file) return fallback;
+  try { return readJson(file, fallback); } catch { return fallback; }
+}
+
 export function readJson(file,fallback){
   if(!existsSync(file)){
     if(arguments.length>1)return fallback;

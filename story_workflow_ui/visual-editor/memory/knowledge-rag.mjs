@@ -11,7 +11,9 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { resolveEmbedder } from './embedder.mjs';
-import { episodePaths, fail, loadSeriesBible, nowIso, runCli, writeJson } from '../pipeline/common.mjs';
+import { humanApproval } from '../pipeline/scene-cursor.mjs';
+export { humanApproval };
+import { tryReadJson, episodePaths, fail, loadSeriesBible, nowIso, runCli, writeJson } from '../pipeline/common.mjs';
 import { loadOntology, LOOPING_MOTIONS } from '../ontology/index.mjs';
 import { detectPhysicalActions, detectReactions } from '../pipeline/rule-guards.mjs';
 
@@ -38,38 +40,6 @@ export const foldText = t => String(t ?? '')
   .replace(/đ/g, 'd')
   .replace(/Đ/g, 'D')
   .toLowerCase();
-
-function tryReadJson(file, fallback = null) {
-  if (!file || !existsSync(file)) return fallback;
-  try {
-    return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-  } catch {
-    return fallback;
-  }
-}
-
-/**
- * Human approval of a scene's current revision: scenes/<S>.labels.json verdict "pass", or a "human-label" pass event
- * in agent-events.jsonl, for the revision recorded in <S>.applied-doc.json (any revision when nothing was applied).
- */
-export function humanApproval(episodeDir, sceneId) {
-  const scenesDir = join(episodeDir, 'scenes');
-  const applied = tryReadJson(join(scenesDir, `${sceneId}.applied-doc.json`));
-  const rev = Number.isInteger(applied?.revision) ? applied.revision : null;
-  const matches = r => rev === null || r === rev;
-  const labels = tryReadJson(join(scenesDir, `${sceneId}.labels.json`));
-  if (labels?.verdict === 'pass' && matches(labels.documentRevision)) return { source: 'labels', documentRevision: labels.documentRevision };
-  const eventsFile = join(episodeDir, 'agent-events.jsonl');
-  if (!existsSync(eventsFile)) return null;
-  let found = null;
-  for (const line of readFileSync(eventsFile, 'utf8').split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    let e; try { e = JSON.parse(line); } catch { continue; }
-    if (e.type !== 'human-label' || e.scene !== sceneId) continue;
-    found = e.verdict === 'pass' && matches(e.documentRevision) ? { source: 'event', documentRevision: e.documentRevision, at: e.ts ?? e.at ?? null } : (matches(e.documentRevision) ? null : found);
-  }
-  return found;
-}
 
 export function episodeNumberOf(ep) {
   const m = /(\d+)/.exec(String(ep ?? ''));

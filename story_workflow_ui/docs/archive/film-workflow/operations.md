@@ -5,7 +5,7 @@
 Từ `D:\Doyin\story_workflow_ui`:
 
 ```powershell
-npm.cmd start
+npm.cmd --prefix legacy start
 ```
 
 Mở `http://127.0.0.1:3010/film-studio.html`. Màn hình Film Workspace tự nạp fixture 3 scene; bấm `Bắt đầu film draft` để điều phối scene child runs, render native Remotion và assembly MP4 thật có audio/SRT.
@@ -15,7 +15,7 @@ Workflow metadata mặc định nằm ở `backend/data/film-workflow.db`. Artif
 ```powershell
 $env:FILM_WORKFLOW_DB_PATH = 'D:\temp\film-workflow\workflow.db'
 $env:FILM_WORKFLOW_ARTIFACT_ROOT = 'D:\temp\film-workflow\artifacts'
-npm.cmd start
+npm.cmd --prefix legacy start
 ```
 
 Media của mỗi scene và mỗi film assembly nằm riêng dưới `public/renders/film-workflow/<runId>/attempt-XX/`; không dùng pointer `latest` và không ghi đè output của run khác.

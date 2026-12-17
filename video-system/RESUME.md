@@ -4,10 +4,13 @@ Khi dựng/sửa truyện trong Studio, dùng skill [studio-storytelling](../.ag
 
 Từ D:/Doyin chạy `node video-system/status.mjs --project=nhat-thanh`. Đọc `pipeline` trước: tập mới nhất và lệnh `nextCommand` (chạy từ `story_workflow_ui/`) cho biết cảnh nào đang chờ gì. Sau đó đọc profile, checkpoint ngắn và liveWorkflow. Nếu Studio chưa chạy, liveWorkflow phải ghi unavailable; không lấy revision trong MD hoặc chat làm trạng thái thật.
 
+[Bản đồ sản phẩm](../PROJECT-MAP.md) · Từ `story_workflow_ui`, chạy `npm.cmd start` để xem tập và cảnh chờ duyệt.
+
 ## Chọn đúng quy trình
 
 | Phạm vi đang làm | Nguồn trạng thái thật | Điểm vào |
 |---|---|---|
+| Dựng truyện theo cảnh (v1) | preproduction theo tập và hồ sơ duyệt theo revision | `agent:run -- --next` theo lệnh từ `npm.cmd start` |
 | Dựng/preview trong Studio3022 | visual-editor/data/projects.sqlite, đọc qua API | profile + PRODUCTION-WORKFLOW.md |
 | Bảo trì simple-scene | data/series/work.sqlite | story_workflow_ui/AGENTS.md + handoff CLI |
 | Native trong motion_intro | episode/capsule của pipeline native | root AGENTS.md + motion_intro/AGENT-INDEX.md |

@@ -3,12 +3,12 @@ import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fail, readJson } from './common.mjs';
 import { quoteDigest } from '../timing-resolver.mjs';
-import { humanApproval } from '../memory/knowledge-rag.mjs';
+import { firstUnapproved } from './scene-cursor.mjs';
 
 export function selectScene(paths, story, requested) {
   const scenes = story.scenes ?? [];
   const scene = requested == null
-    ? scenes.find(s => !humanApproval(paths.episodeDir, s.id))
+    ? firstUnapproved(paths, scenes)
     : scenes.find(s => s.id === requested);
   if (!scene) fail(requested == null ? 'Không còn cảnh chờ duyệt.' : 'Không có cảnh "' + requested + '" trong story-beats.json. Chỉ chọn một cảnh.');
   return scene;

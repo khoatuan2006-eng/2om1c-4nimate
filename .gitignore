@@ -69,6 +69,7 @@ story_workflow_ui/backend/server.mjs
 story_workflow_ui/backend/package.json
 story_workflow_ui/docs/asset-hub/
 story_workflow_ui/docs/architecture/
+story_workflow_ui/docs/archive/local/
 story_workflow_ui/scripts/
 story_workflow_ui/server.mjs
 story_workflow_ui/app.js

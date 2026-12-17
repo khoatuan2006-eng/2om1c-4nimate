@@ -21,7 +21,8 @@ import { appendAgentEvent, directionSha } from './events.mjs';
 import { TRUST_POLICY_FILE, initLabels, main as labelsMain, validateLabels } from '../evals/labels.mjs';
 import { probeApplied } from '../pipeline/layout-probe.mjs';
 import { recordHumanDefects } from '../memory/lessons.mjs';
-import { humanApproval } from '../memory/knowledge-rag.mjs';
+import { humanApproval, previousUnapprovedScene } from '../pipeline/scene-cursor.mjs';
+export { activeEpisodeScene, previousUnapprovedScene } from '../pipeline/scene-cursor.mjs';
 import { gateInputsMissing, main as resourceGateMain, sceneResourceGate } from '../pipeline/resource-gate.mjs';
 import { openPsdArchive } from '../pipeline/resource-resolver.mjs';
 
@@ -99,31 +100,6 @@ export async function sceneResourceDecide({ series, episode, sceneId, root, need
   const gate = await resourceGateMain({ flags }, { archive, client, log });
   appendAgentEvent(episodePaths({ series, episode, root }), { type: 'resource-decision', scene: sceneId, source: 'ide', need, decision, ...(candidate ? { candidate } : {}) });
   return { scene: sceneId, open: gate.open, blocking: gate.blocking.map(i => ({ id: i.id, waiting: i.waiting })), next: gate.open ? 'còn mục chờ duyệt — scene_resource_gate' : 'scene_next_step' };
-}
-
-/**
- * Sequential scene lock: returns the earliest scene strictly before `sceneId` in story-beats.json
- * whose current Studio revision has NOT been approved by the human (`humanApproval(...)`), or null when
- * every preceding scene is approved (or `sceneId` is the first scene).
- */
-export function previousUnapprovedScene(paths, sceneId) {
-  const beats = readJson(paths?.storyBeats, null);
-  const ids = (beats?.scenes ?? []).map(s => s.id);
-  const idx = ids.indexOf(sceneId);
-  if (idx <= 0) return null;
-  for (let i = 0; i < idx; i++) {
-    if (!humanApproval(paths.episodeDir, ids[i])) return ids[i];
-  }
-  return null;
-}
-
-/** The single active scene in sequential workflow: first scene in story-beats.json without humanApproval, or null when all pass. */
-export function activeEpisodeScene(paths) {
-  const beats = readJson(paths?.storyBeats, null);
-  for (const s of beats?.scenes ?? []) {
-    if (!humanApproval(paths.episodeDir, s.id)) return s.id;
-  }
-  return null;
 }
 
 export async function sceneNextStep({ series, episode, sceneId, root, studioBase, sessionCookie, fetchImpl, allowUnapprovedPrevious = false, archive }) {

@@ -11,13 +11,21 @@
 [![Node.js 22+](https://img.shields.io/badge/Node.js-%3E%3D22.19-34d399?style=for-the-badge&logo=node.js&logoColor=0b1120)](https://nodejs.org/)
 [![SQLite WAL + FTS5](https://img.shields.io/badge/SQLite-WAL%20%2B%20FTS5-10b981?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![MCP 2.0](https://img.shields.io/badge/MCP%202.0-30%20Tools-fbbf24?style=for-the-badge)](story_workflow_ui/visual-editor/studio-mcp.mjs)
-[![Test Suite](https://img.shields.io/badge/Tests-343%2F343%20Pass-22c55e?style=for-the-badge)](story_workflow_ui/package.json)
 
 [English](README.md) &nbsp;|&nbsp; **Tiếng Việt**
 
 </div>
 
-> **2om1c 4nimate** (*2D Comic Art → 4D Living Animation*) là **studio dựng phim truyện tranh theo lời kể, trình biên dịch cảnh khai báo (Declarative Scene Compiler) và engine render Remotion bất biến**. Được xây dựng quanh **Studio 3022**, nền tảng cho phép cả Đạo diễn thao tác trực tiếp lẫn AI Agent kết nối qua **MCP 2.0** biến file PSD tách lớp và kịch bản thoại thành phim motion-comic có góc máy, biểu cảm và âm thanh đồng bộ tuyệt đối—dùng chung duy nhất một `ProjectComposition` từ preview tức thì tới xuất MP4 1080p.
+**Sản phẩm v1 là pipeline agent dựng truyện theo từng cảnh.** Agent phân tích truyện một lần, dựng từng cảnh rồi đưa board cho người dùng duyệt trong Studio 3022.
+
+Sau khi cài thư viện, xem tập đang làm và lệnh tiếp theo.
+
+```powershell
+cd story_workflow_ui
+npm.cmd start
+```
+
+[Bản đồ sản phẩm](PROJECT-MAP.md) · [Pipeline](story_workflow_ui/visual-editor/pipeline/README.md) · [Studio](story_workflow_ui/visual-editor/README.md)
 
 ---
 
@@ -85,7 +93,6 @@ Các khung hình thực tế dưới đây được render trực tiếp qua `Pr
 | **Tổng Dòng Mã (LOC)** | **27,869 dòng** | Trải trên **336** file mã nguồn (`.tsx`, `.ts`, `.mjs`, `.js`, `.css`, `.py`) |
 | **Component React 19 UI** | **46 module `.tsx`** | Timeline, đồ thị keyframe, Storyboard, Episode Builder, kho PSD & lớp FX Remotion |
 | **Module Engine Node ESM** | **171 module `.mjs`** | Trình biên dịch cảnh, SQLite store, FTS5 search, bộ trộn WAV, lease/phục hồi, MCP server |
-| **Bộ Kiểm Thử Tự Động** | **97 file `.test.mjs`** | **`343/343` test pass** trong `visual-editor` (`node --test`) + `status-core.test.mjs` |
 | **Cầu Nối MCP 2.0** | **30 Công Cụ Agent** | Đầy đủ thao tác studio + chế độ gọn **12 công cụ** Working Layer v2 |
 | **Bộ Render FX Mô-đun** | **20 Overlay Primitive** | `ComicFxOverlays.tsx` + `fx-presets.mjs`: máy quay, lọc màu ký ức, sấm sét, khung truyện |
 | **Tài Liệu Kỹ Thuật** | **33 file `.md`** | Kiến trúc bất biến, nhật ký ổn định hóa, hợp đồng sản xuất & skill AI đạo diễn |
@@ -265,29 +272,18 @@ flowchart TD
 
 ## Cấu Trúc Kho Mã Nguồn
 
+[Bản đồ sản phẩm](PROJECT-MAP.md) · [Pipeline](story_workflow_ui/visual-editor/pipeline/README.md) · [Studio](story_workflow_ui/visual-editor/README.md)
+
 ```text
-2om1c-4nimate/
-├── docs/assets/                   # Đồ họa vector giới thiệu tương thích GitHub
-│   └── showcase/                  # 6 ảnh WebP sản phẩm thực tế đã nén (~246 KB tổng cộng)
-├── story_workflow_ui/
-│   ├── visual-editor/             # Lõi Studio 3022, UI React 19, Remotion FX & 96 bộ test
-│   │   ├── scene-plan.mjs         # Trình biên dịch Working Layer v2 + Detach Guard
-│   │   ├── fx-presets.mjs         # Kho preset máy quay, chuyển động, bộ lọc hồi ức CapCut & SFX
-│   │   ├── ComicFxOverlays.tsx    # 20 bộ render hiệu ứng truyện tranh SVG/CSS thuần
-│   │   ├── ProjectComposition.tsx # Composition dùng chung cho Preview & Xuất MP4
-│   │   ├── studio-mcp.mjs         # Máy chủ MCP 2.0 (30 tool / 12 tool v2)
-│   │   ├── psd-archive.mjs        # Chỉ mục PSD SQLite FTS5 & trích xuất theo nhu cầu
-│   │   ├── project-store.mjs      # Lưu trữ SQLite transaction, CAS revision & lịch sử sửa
-│   │   ├── export-worker.mjs      # Worker render MP4 cô lập + bảo vệ tiến trình Job Object
-│   │   ├── App.tsx                # Không gian dựng phim, timeline & bảng thông số
-│   │   └── *.test.mjs             # 96 bộ kiểm thử tự động (unit, tích hợp, mô phỏng lỗi)
-│   ├── backend/                   # Cấu hình & mô hình lập kế hoạch sản xuất (đã tách provider riêng)
-│   ├── frontend/js/               # Hàm bổ trợ chuyển động & kiểm tra luồng dựng
-│   └── docs/                      # Tài liệu luồng dựng & vận hành
-├── video-system/                  # CLI kiểm trạng thái (status.mjs) & tài liệu quy trình
-├── creative-memory/               # Sổ tay hướng dẫn phong cách sáng tạo
-├── .agents/                       # Bộ skill cho AI đạo diễn (studio-storytelling, create-scene, review-scene)
-└── motion_intro/                  # Lockfile phụ thuộc lõi Remotion / Babel
+story_workflow_ui/
+  visual-editor/
+    agent-runtime/   orchestrator.mjs · ide-workflow.mjs
+    pipeline/        beats → casting → timing → direction → QA
+    studio-mcp.mjs   Studio 3022
+    evals/           benchmarks
+  preproduction/     <series>/<episode>/
+  legacy/            npm --prefix legacy run
+video-system/        status.mjs · RESUME.md
 ```
 
 ---

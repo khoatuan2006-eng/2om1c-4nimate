@@ -11,13 +11,21 @@
 [![Node.js 22+](https://img.shields.io/badge/Node.js-%3E%3D22.19-34d399?style=for-the-badge&logo=node.js&logoColor=0b1120)](https://nodejs.org/)
 [![SQLite WAL + FTS5](https://img.shields.io/badge/SQLite-WAL%20%2B%20FTS5-10b981?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![MCP 2.0](https://img.shields.io/badge/MCP%202.0-30%20Tools-fbbf24?style=for-the-badge)](story_workflow_ui/visual-editor/studio-mcp.mjs)
-[![Test Suite](https://img.shields.io/badge/Tests-343%2F343%20Pass-22c55e?style=for-the-badge)](story_workflow_ui/package.json)
 
 **English** &nbsp;|&nbsp; [Tiếng Việt](README.vi.md)
 
 </div>
 
-> **2om1c 4nimate** (*2D Comic Art → 4D Living Animation*) is a voice-driven **motion-comic authoring studio, declarative scene compiler, and deterministic Remotion rendering platform**. Built around **Studio 3022**, it lets both human directors and MCP-connected AI agents turn layered 2D comic PSDs and scripts into camera-directed, lip/cue-synced animated films—sharing one unified `ProjectComposition` between instant live preview and crash-contained 1080p MP4 export.
+**The v1 product is a scene-by-scene storytelling pipeline.** An IDE agent breaks down a story once, then prepares each scene for human review in Studio 3022.
+
+After installing dependencies, list recent episodes and their next steps.
+
+```powershell
+cd story_workflow_ui
+npm.cmd start
+```
+
+[Project map in Vietnamese](PROJECT-MAP.md) · [Pipeline](story_workflow_ui/visual-editor/pipeline/README.md) · [Studio](story_workflow_ui/visual-editor/README.md)
 
 ---
 
@@ -85,7 +93,6 @@ Real stills rendered directly through **Studio 3022**'s Remotion `ProjectComposi
 | **Source Code Volume** | **27,869 LOC** | Across **336** committed code files (`.tsx`, `.ts`, `.mjs`, `.js`, `.css`, `.py`) |
 | **React 19 UI Components** | **46 `.tsx` modules** | Timeline, keyframe curves, Storyboard hub, Episode Builder, Asset & PSD browsers, Remotion overlays |
 | **Node ESM Engine Modules** | **171 `.mjs` modules** | Scene compiler, SQLite store, FTS5 search, WAV muxer, lease/recovery, MCP server |
-| **Automated Test Suites** | **97 `.test.mjs` suites** | **`343/343` passing tests** in `visual-editor` (`node --test`) + `status-core.test.mjs` |
 | **MCP 2.0 Studio Bridge** | **30 Agent Tools** | Full studio automation surface + streamlined **12-tool** Working Layer v2 profile |
 | **Composable FX Renderers** | **20 Overlay Primitives** | `ComicFxOverlays.tsx` + `fx-presets.mjs` spanning camera, memory filters, lightning & manga panels |
 | **Technical Docs & Specs** | **33 `.md` documents** | Architecture invariants, stabilization evidence logs, authoring contracts & agent skills |
@@ -291,31 +298,18 @@ flowchart TD
 
 ## Repository Layout
 
+[Project map in Vietnamese](PROJECT-MAP.md) · [Pipeline](story_workflow_ui/visual-editor/pipeline/README.md) · [Studio](story_workflow_ui/visual-editor/README.md)
+
 ```text
-2om1c-4nimate/
-├── docs/assets/                   # GitHub-safe vector showcase graphics
-│   └── showcase/                  # Lightweight (~246 KB total) WebP rendered sample stills
-├── story_workflow_ui/
-│   ├── visual-editor/             # Core Studio 3022 engine, React 19 UI, Remotion FX & 96 test suites
-│   │   ├── scene-plan.mjs         # Declarative Working Layer v2 DSL compiler + Detach Guard
-│   │   ├── fx-presets.mjs         # Camera, motion, CapCut-style memory & comic SFX preset registry
-│   │   ├── ComicFxOverlays.tsx    # 20 composable Remotion/SVG/CSS overlay renderers
-│   │   ├── ProjectComposition.tsx # Single shared composition across live preview & MP4 export
-│   │   ├── studio-mcp.mjs         # MCP 2.0 server (30 tools / 12-tool v2 profile)
-│   │   ├── psd-archive.mjs        # SQLite FTS5 zero-unpack PSD indexer & lazy extractor
-│   │   ├── project-store.mjs      # Transactional SQLite store, CAS revisions & edit history
-│   │   ├── export-worker.mjs      # Isolated Remotion MP4 renderer + Win32 Job Object containment
-│   │   ├── App.tsx                # Visual editor workspace, timeline & inspectors
-│   │   └── *.test.mjs             # 96 automated test suites (unit, integration, fault injection)
-│   ├── backend/
-│   │   ├── config.mjs             # Runtime path configuration (decoupled from private adapters)
-│   │   └── film-domain/           # Planning contracts & production planners
-│   ├── frontend/js/               # Shared browser motion & workflow validation helpers
-│   └── docs/                      # Pipeline & operations guides
-├── video-system/                  # Project cursor CLI (status.mjs) & workflow specs
-├── creative-memory/               # Visual style handbook & creative guidelines template
-├── .agents/                       # Reusable agent skills (studio-storytelling, create-scene, review-scene)
-└── motion_intro/                  # Remotion / Babel core dependency lockfiles
+story_workflow_ui/
+  visual-editor/
+    agent-runtime/   orchestrator.mjs · ide-workflow.mjs
+    pipeline/        beats → casting → timing → direction → QA
+    studio-mcp.mjs   Studio 3022
+    evals/           benchmarks
+  preproduction/     <series>/<episode>/
+  legacy/            npm --prefix legacy run
+video-system/        status.mjs · RESUME.md
 ```
 
 ---
