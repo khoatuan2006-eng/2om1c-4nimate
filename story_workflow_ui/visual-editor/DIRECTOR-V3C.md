@@ -1,4 +1,4 @@
-# Chạy thử sản xuất từng cảnh với V3-C
+# Sản xuất từng cảnh qua API · V3-C
 
 Chạy trong `story_workflow_ui` bằng Node 22 và Studio hiện có. Trên Windows dùng `npm.cmd` để gọi npm trực tiếp. Khởi động Studio bằng `npm.cmd run video:edit:dev` nếu cổng 3022 chưa chạy.
 

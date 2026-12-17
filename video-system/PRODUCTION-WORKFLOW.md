@@ -1,4 +1,7 @@
-# Hợp đồng dựng dùng lại — version 1
+# Đầu ra khi dựng trong Studio 3022
+
+Xem [pipeline từng cảnh](../story_workflow_ui/visual-editor/pipeline/README.md) để chọn bước cần làm cho từng cảnh.
+
 
 Đây là quy trình làm việc của agent trong Studio hiện có. SQLite giữ scene/document đang dựng; tài liệu, plan đầu vào và báo cáo audit là hướng dẫn/bằng chứng, không phải kho scene thứ hai. EP02 là fixture thử nghiệm. Không coi các mẫu diễn là đã được duyệt nghệ thuật chỉ vì kiểm tra điều kiện qua.
 

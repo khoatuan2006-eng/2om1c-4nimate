@@ -1,9 +1,5 @@
-# Bộ nhớ sáng tạo
+# Sở thích sáng tạo
 
-Tệp này giữ điểm đọc sở thích, không giữ cursor hoặc lệnh tiếp tục dựng phim.
+Trước khi đề xuất hoặc thay đổi hình ảnh, đọc [STYLE-HANDBOOK.md](STYLE-HANDBOOK.md) và phản hồi liên quan trong `feedback.json` nếu có. Áp dụng ví dụ trong đúng phạm vi. Trạng thái cảnh nằm ở [quy trình sản xuất](../video-system/RESUME.md).
 
-1. Trạng thái và quy trình: đọc D:/Doyin/video-system/RESUME.md và chạy status cho đúng dự án.
-2. Khi chọn cách thể hiện: đọc STYLE-HANDBOOK.md và feedback.json. Các ví dụ có phạm vi riêng, không là công thức bắt buộc cho mọi truyện.
-3. Khi có phản hồi mới: ghi nguyên văn, chủ thể/shot, ngày và bằng chứng; không suy ra điểm số hoặc duyệt từ lời khen.
-
-Các preview3020/3021, mốc EP01 cũ và hướng dẫn saved-edits.json đã được chuyển vào video-system/archive/rule-audit-2026-10-29/creative-resume.md. Đó là lịch sử, không là nguồn trạng thái đang dựng.
+Khi người dùng khen một lựa chọn, ghi nguyên văn vào `feedback.json` cùng ngày, chủ thể, phiên bản, bằng chứng và giới hạn. Nếu rút ra được sở thích có thể tái sử dụng, cập nhật một dòng có mã trong sổ tay. Lưu lịch sử trong `archive/`. Với luật đo được, thêm phép kiểm ở `story_workflow_ui/visual-editor/pipeline/rule-guards.mjs`. Lời khen không tự cấp điểm hay duyệt cảnh.

@@ -7,7 +7,7 @@ description: Dựng hoặc sửa truyện có lời kể trong Studio3022 bằng
 
 Sản phẩm là chuỗi tình tiết người xem hiểu được bằng hình. Ưu tiên năng suất, đúng ý thoại, rõ nguyên nhân–hành động–kết quả; cắt đổi pose thô được phép, nhưng thiếu sự kiện chính hoặc sai hướng nhìn/vị trí là chưa đạt.
 
-## 1. Luồng chuẩn duy nhất (1 đường đi)
+## 1. Dựng một cảnh bằng Studio MCP ở chế độ gọn
 
 Khi chạy MCP ở chế độ gọn (`STUDIO_MCP_MODE=v2`), dùng đúng vòng lặp sau:
 
