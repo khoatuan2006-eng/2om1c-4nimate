@@ -5,7 +5,7 @@ import { compileScriptPlan } from '../script-plan.mjs';
 import { getProjectStore, mediaRoot } from '../../../projects/src/project-store.mjs';
 import { isLocalWrite, jsonResponse } from './http-policy.mjs';
 import { inspectStoryChain } from '../../../projects/src/production/story-chain.mjs';
-import { verifyPreviewEvidence } from '../../../story_workflow_ui/visual-editor/preview-evidence.mjs';
+import { verifyPreviewEvidence } from '../preview-evidence.mjs';
 import { verifyPreviewPlayback } from '../authoring/preview-playback.mjs';
 export function scriptPlanPlugin({ store: providedStore, mediaDirectory = mediaRoot } = {}) {
   return {

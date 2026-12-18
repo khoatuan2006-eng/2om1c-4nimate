@@ -1,3 +1,4 @@
+import {editorRoot, scratchRoot} from '../../../workspace-paths.mjs';
 // CLI for P2.2 Layout Solver:
 //   node visual-editor/layout/cli.mjs --stats [--render-review] [--render-real] [--render-real2] [--parity]
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -9,17 +10,17 @@ import sharp from 'sharp';
 import { compilePlan, resolvePlan } from '../scene-plan.mjs';
 import { buildAudioTracks } from '../scene-compiler/audio.mjs';
 import { migrateScenePlan } from '../scene-compiler/migrations.mjs';
-import { fakeAudioPreset, fakeSelections, loadSnapshot, SNAPSHOT_DIR } from '../../../story_workflow_ui/visual-editor/compiler-snapshot.mjs';
+import { fakeAudioPreset, fakeSelections, loadSnapshot, SNAPSHOT_DIR } from '../../../agent/src/compiler-snapshot.mjs';
 import { prepareCatalogSelections } from '../../../assets/src/assets/catalog-selection.mjs';
 import { captureCanvasFrames } from '../canvas-renderer/node-backend.mjs';
-import { captureCompositionFrames, closeCaptureBrowser } from '../../../story_workflow_ui/visual-editor/preview-evidence.mjs';
+import { captureCompositionFrames, closeCaptureBrowser } from '../preview-evidence.mjs';
 import { compareImageBuffers } from '../../../agent/src/evals/renderer-parity.mjs';
-import { renderFastFrames } from '../../../story_workflow_ui/visual-editor/fast-preview.mjs';
+import { renderFastFrames } from '../fast-preview.mjs';
 import { catalog as loadRealCatalog } from '../../../assets/src/library-server.mjs';
-import { mediaRoot } from '../../../projects/src/project-store.mjs';
+import { mediaRoot } from '../../../projects/src/data-paths.mjs';
 import { applyLayoutToCompiled, auditLayout, extractScreenElements, measureRendererDrift, SAFE_ZONE, solve } from './index.mjs';
 
-const FONT_PATH = resolve(import.meta.dirname, '../../../story_workflow_ui/visual-editor/fonts/baloo2-variable.ttf');
+const FONT_PATH = resolve(editorRoot, 'fonts/baloo2-variable.ttf');
 if (existsSync(FONT_PATH)) GlobalFonts.registerFromPath(FONT_PATH, 'Baloo2');
 const FONT_FAMILY = existsSync(FONT_PATH) ? 'Baloo2, sans-serif' : 'sans-serif';
 
@@ -250,7 +251,7 @@ export async function runStats({ renderReview = false, renderReal = false, rende
 
   let reviewPaths = [];
   if (renderReview) {
-    const outDir = resolve(import.meta.dirname, '../../../story_workflow_ui/scratch/review-layout');
+    const outDir = resolve(scratchRoot, 'review-layout');
     mkdirSync(outDir, { recursive: true });
     const realCatalog = await loadRealCatalog();
     sceneScores.sort((a, b) => b.fixedCount - a.fixedCount || b.maxShift - a.maxShift || b.movedCount - a.movedCount);
@@ -300,7 +301,7 @@ export async function runStats({ renderReview = false, renderReal = false, rende
 
   let realReviewPaths = [];
   if (renderReal) {
-    const outDir = resolve(import.meta.dirname, '../../../story_workflow_ui/scratch/review-layout/real');
+    const outDir = resolve(scratchRoot, 'review-layout/real');
     rmSync(outDir, { recursive: true, force: true });
     mkdirSync(outDir, { recursive: true });
     const realCatalog = await loadRealCatalog();
@@ -378,7 +379,7 @@ export async function runStats({ renderReview = false, renderReal = false, rende
 
   let real2ReviewPaths = [];
   if (renderReal2) {
-    const outDir = resolve(import.meta.dirname, '../../../story_workflow_ui/scratch/review-layout/real2');
+    const outDir = resolve(scratchRoot, 'review-layout/real2');
     rmSync(outDir, { recursive: true, force: true });
     mkdirSync(outDir, { recursive: true });
     const realCatalog = await loadRealCatalog();

@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { getProjectStore, mediaRoot } from '../../../projects/src/project-store.mjs';
-import { captureCompositionFrames, closeCaptureBrowser } from '../../../story_workflow_ui/visual-editor/preview-evidence.mjs';
+import { captureCompositionFrames, closeCaptureBrowser } from '../../../studio/src/preview-evidence.mjs';
 import { inspectSceneCanvasSupport } from '../../../studio/src/canvas-renderer/frame-ir.mjs';
 import { captureCanvasFrames, clearCanvasImageCache } from '../../../studio/src/canvas-renderer/node-backend.mjs';
 

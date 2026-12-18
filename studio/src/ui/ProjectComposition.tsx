@@ -3,7 +3,7 @@ import {AbsoluteFill,Sequence,useCurrentFrame} from 'remotion';
 import {transitionOverlay} from '../composition/transitions.mjs';
 import './styles/composition.css';
 import {EditorContext} from './Editable';
-import {sceneMeta} from '../../../story_workflow_ui/visual-editor/scenes';
+import {sceneMeta} from '../scenes';
 import {CreatedScene,createdScenes} from './CreatedScene';
 export function installCompositionProject(project:any){for(const entry of project.scenes){sceneMeta[entry.id]={duration:entry.duration,shots:entry.shots};if(entry.kind==='created')createdScenes[entry.id]=entry;}}
 /** In/out transition drawn above everything (subtitles included) inside the scene's own frames; never changes timing. */

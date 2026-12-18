@@ -1,3 +1,4 @@
+import {editorRoot} from '../../../workspace-paths.mjs';
 // Blind labels and board layout from Duet fa3ecb5.
 import { randomInt } from 'node:crypto';
 const MIN_WHY_CHARS = 20, MIN_SEEN_CHARS = 12;
@@ -34,7 +35,7 @@ export async function composeOptionsBoard(columns, { cellWidth = 640, title = ''
   // Windows builds of libvips may omit all SVG text when fontconfig is unavailable.
   const { createCanvas, GlobalFonts } = await import('@napi-rs/canvas');
   const { join } = await import('node:path');
-  if (!GlobalFonts.has('DirectorBoard')) GlobalFonts.registerFromPath(join(import.meta.dirname, '../../../story_workflow_ui/visual-editor/fonts/baloo2-variable.ttf'), 'DirectorBoard');
+  if (!GlobalFonts.has('DirectorBoard')) GlobalFonts.registerFromPath(join(editorRoot, 'fonts/baloo2-variable.ttf'), 'DirectorBoard');
   const canvas = createCanvas(width, title ? 2 * bar : bar);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#f0f5fc';

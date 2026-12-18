@@ -10,7 +10,7 @@ import {createHash} from 'node:crypto';
 import {existsSync,readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {prepareNarration} from './narration-cache.mjs';
-import {mediaRoot} from '../../../projects/src/project-store.mjs';
+import {mediaRoot} from '../../../projects/src/data-paths.mjs';
 
 export const DEFAULT_FPS=30;
 export const DEFAULT_PAD_FRAMES=12;

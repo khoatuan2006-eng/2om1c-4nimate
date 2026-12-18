@@ -31,6 +31,15 @@ Sửa mã nguồn tại các thư mục dưới đây. Các đường dẫn cũ 
 | Lưu trữ, sao lưu và kiểm tra sản xuất | [projects/src](projects/src/) |
 | Khởi động, cấu hình và test tích hợp | [story_workflow_ui](story_workflow_ui/) |
 
+### Quy tắc khi sửa code
+
+- Điểm gọi API là [production.mjs](agent/src/agent-runtime/production.mjs). Hàm `productionLimits` tính giới hạn. Hàm `awaitingApproval` kiểm tra bản review có khớp revision đang chờ duyệt hay chưa.
+- Bốn khối nhập mã trực tiếp từ nơi triển khai. Giữ các file chuyển tiếp trong `story_workflow_ui/visual-editor` cho lệnh và công cụ cũ. Studio, Assets và Projects chỉ dùng công cụ Agent trong test và bốn CLI đánh giá offline.
+- Khi cần đường dẫn media, dùng [data-paths.mjs](projects/src/data-paths.mjs). Khi cần vị trí kho cũ trên máy, dùng [workspace-paths.mjs](workspace-paths.mjs). Chỉ nhập `project-store.mjs` khi cần thao tác với kho dự án.
+- Để sửa cách so khớp từ khóa, xem [search-text.mjs](assets/src/search-text.mjs). Để sửa gợi ý lỗi chính tả của compiler, xem [suggestions.mjs](studio/src/scene-compiler/suggestions.mjs).
+
+Từ `story_workflow_ui`, chạy `npm.cmd run lint` để kiểm tra JavaScript và `npm.cmd run check:boundaries` để kiểm tra phụ thuộc JS, TS và TSX. Chạy `npm.cmd run format -- ../projects/src/project-store.mjs` để định dạng một file. Thay đường dẫn bằng file vừa sửa.
+
 ### Dữ liệu tại máy
 
 [workspace.mjs](story_workflow_ui/workspace.mjs) tạo các liên kết khi cài đặt. Trên Windows dùng junction, trên Linux và macOS dùng symlink. Có thể chạy lại sau khi đưa dữ liệu vào máy. Sao lưu thư mục gốc một lần, tránh duyệt cả liên kết và thư mục gốc. Tiếp tục sửa bản dựng qua API Studio.

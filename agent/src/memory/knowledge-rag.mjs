@@ -1,3 +1,4 @@
+import {audioLibraryRoot} from '../../../workspace-paths.mjs';
 // 3-Tier Local Knowledge RAG Engine (SQLite FTS5 + Hybrid Vector-Ready) for Studio 3022:
 //   Tier 1 ('continuity'): cross-episode facts, costume/prop/relationship state changes, scene summaries, series-bible rules
 //   Tier 2 ('creative'):   praised feedback.json shots + directing patterns (storyboard + cuts/FX combos) from completed scenes
@@ -19,7 +20,7 @@ import { detectPhysicalActions, detectReactions } from '../pipeline/rule-guards.
 
 export const WORKSPACE_ROOT = resolve(import.meta.dirname, '../../..');
 export const DEFAULT_FEEDBACK_FILE = join(WORKSPACE_ROOT, 'creative-memory/feedback.json');
-export const DEFAULT_AUDIO_MANIFEST = resolve(import.meta.dirname, '../../../story_workflow_ui/audio-library/manifest.json');
+export const DEFAULT_AUDIO_MANIFEST = resolve(audioLibraryRoot, 'manifest.json');
 export const DEFAULT_CRAFT_FILE = join(import.meta.dirname, 'jianbiqiji-craft.json');
 export const DEFAULT_FOLEY_TAGS_FILE = join(import.meta.dirname, 'foley-vi-tags.json');
 export const DEFAULT_ANTI_PATTERNS_FILE = join(import.meta.dirname, 'anti-patterns.json');

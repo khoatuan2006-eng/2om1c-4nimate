@@ -12,7 +12,7 @@
 //   remove of a field that is not there says where the field really is, and a patch that changes nothing is reported.
 // - Auto-fix: a fix made by code is kept only when it makes the direction better without losing anything.
 import { fail } from '../pipeline/common.mjs';
-import { misplacedFieldLevel } from '../../../studio/src/scene-compiler/validate.mjs';
+import { misplacedFieldLevel } from '../../../studio/src/scene-compiler/plan-fields.mjs';
 import { RECIPE_KEYS } from '../pipeline/shot-recipes.mjs';
 
 const isPlainObject = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);

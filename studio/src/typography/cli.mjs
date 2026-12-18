@@ -1,3 +1,4 @@
+import {editorRoot, scratchRoot} from '../../../workspace-paths.mjs';
 // CLI for P3.5 Typography Engine:
 //   node visual-editor/typography/cli.mjs --stats [--render-review] [--parity]
 import { existsSync, mkdirSync } from 'node:fs';
@@ -18,17 +19,17 @@ import { splitSubtitleSegments } from '../composition/fx-presets.mjs';
 import { compilePlan, resolvePlan } from '../scene-plan.mjs';
 import { buildAudioTracks } from '../scene-compiler/audio.mjs';
 import { migrateScenePlan } from '../scene-compiler/migrations.mjs';
-import { fakeAudioPreset, fakeSelections, loadSnapshot, SNAPSHOT_DIR } from '../../../story_workflow_ui/visual-editor/compiler-snapshot.mjs';
+import { fakeAudioPreset, fakeSelections, loadSnapshot, SNAPSHOT_DIR } from '../../../agent/src/compiler-snapshot.mjs';
 import { prepareCatalogSelections } from '../../../assets/src/assets/catalog-selection.mjs';
 import { compileContinuityEpisode } from '../../../agent/src/continuity/index.mjs';
 import { captureCanvasFrames } from '../canvas-renderer/node-backend.mjs';
 import { compileFrameIR } from '../canvas-renderer/frame-ir.mjs';
-import { captureCompositionFrames, closeCaptureBrowser } from '../../../story_workflow_ui/visual-editor/preview-evidence.mjs';
+import { captureCompositionFrames, closeCaptureBrowser } from '../preview-evidence.mjs';
 import { compareImageBuffers } from '../../../agent/src/evals/renderer-parity.mjs';
 import { catalog as loadRealCatalog } from '../../../assets/src/library-server.mjs';
-import { mediaRoot } from '../../../projects/src/project-store.mjs';
+import { mediaRoot } from '../../../projects/src/data-paths.mjs';
 
-const FONT_PATH = resolve(import.meta.dirname, '../../../story_workflow_ui/visual-editor/fonts/baloo2-variable.ttf');
+const FONT_PATH = resolve(editorRoot, 'fonts/baloo2-variable.ttf');
 if (existsSync(FONT_PATH)) GlobalFonts.registerFromPath(FONT_PATH, 'Baloo2');
 const HEADER_FONT = existsSync(FONT_PATH) ? 'Baloo2, sans-serif' : 'sans-serif';
 const HEADER_H = 112;
@@ -221,7 +222,7 @@ export async function runStats({ renderReview = false } = {}) {
   }
 
   if (renderReview) {
-    const outDir = resolve(import.meta.dirname, '../../../story_workflow_ui/scratch/review-typography');
+    const outDir = resolve(scratchRoot, 'review-typography');
     mkdirSync(outDir, { recursive: true });
     const realCatalog = await loadRealCatalog();
     for (const spec of REVIEW_SPECS) {

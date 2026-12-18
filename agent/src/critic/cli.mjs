@@ -1,3 +1,4 @@
+import {editorRoot, scratchRoot} from '../../../workspace-paths.mjs';
 // CLI for P3.1 Critic Engine:
 //   node visual-editor/critic/cli.mjs --stats [--real-masks] [--render-top-occluded]
 //   node visual-editor/critic/cli.mjs --eval-labels
@@ -9,11 +10,11 @@ import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { compilePlan, resolvePlan } from '../../../studio/src/scene-plan.mjs';
 import { buildAudioTracks } from '../../../studio/src/scene-compiler/audio.mjs';
 import { migrateScenePlan } from '../../../studio/src/scene-compiler/migrations.mjs';
-import { fakeAudioPreset, fakeSelections, loadSnapshot, SNAPSHOT_DIR } from '../../../story_workflow_ui/visual-editor/compiler-snapshot.mjs';
+import { fakeAudioPreset, fakeSelections, loadSnapshot, SNAPSHOT_DIR } from '../compiler-snapshot.mjs';
 import { prepareCatalogSelections } from '../../../assets/src/assets/catalog-selection.mjs';
-import { renderFastFrames } from '../../../story_workflow_ui/visual-editor/fast-preview.mjs';
+import { renderFastFrames } from '../../../studio/src/fast-preview.mjs';
 import { catalog as loadRealCatalog } from '../../../assets/src/library-server.mjs';
-import { mediaRoot } from '../../../projects/src/project-store.mjs';
+import { mediaRoot } from '../../../projects/src/data-paths.mjs';
 import { preloadAlphaMasks } from './alpha-mask.mjs';
 import { critiqueScene, resolveActorFaceStageRect } from './index.mjs';
 
@@ -51,7 +52,7 @@ async function compileWithRealCatalog(planInput, realCatalog, { cues = [], timin
 }
 
 function headerBannerBuffer(text, width = 960, height = 42) {
-  const fontPath = resolve(import.meta.dirname, '../../../story_workflow_ui/visual-editor/fonts/baloo2-variable.ttf');
+  const fontPath = resolve(editorRoot, 'fonts/baloo2-variable.ttf');
   if (existsSync(fontPath)) GlobalFonts.registerFromPath(fontPath, 'Baloo2');
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
@@ -141,7 +142,7 @@ export async function runStats({ realMasks = false, renderTopOccluded = false } 
 
   const reviewImages = [];
   if (renderTopOccluded && topOccluded.length) {
-    const outDir = resolve(import.meta.dirname, '../../../story_workflow_ui/scratch/review-critic');
+    const outDir = resolve(scratchRoot, 'review-critic');
     rmSync(outDir, { recursive: true, force: true });
     mkdirSync(outDir, { recursive: true });
     for (let idx = 0; idx < topOccluded.length; idx++) {

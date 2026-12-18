@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {editorRoot} from '../../../workspace-paths.mjs';
 // Vòng "dựng, nhìn, sửa" bản thử cho một nền và một cảnh:
 //   node staging-loop/cli.mjs --assets <thư mục nền+ảnh cắt có sprites.json> --out <thư mục ra> [--scene staging-loop/ep08-s01.staging.json]
 // Ra: ảnh phủ dấu nền; mỗi beat ảnh trước/sau (thường, đánh nhãn lớp, đánh số cho model) ; report.json có lỗi từng lớp
@@ -36,7 +37,7 @@ export async function runStagingLoop({ assets, out, scenePath }) {
   const sprites = manifest.sprites, plate = manifest.plate;
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'step1-set-marks.png'), await renderSetMarks({ assets, plate, marks }));
-  const planBeats = Object.fromEntries((JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../story_workflow_ui/visual-editor', scene.plan), 'utf8')).plan?.beats ?? []).map(b => [b.id, b.quote]));
+  const planBeats = Object.fromEntries((JSON.parse(readFileSync(resolve(editorRoot, scene.plan), 'utf8')).plan?.beats ?? []).map(b => [b.id, b.quote]));
   const beats = scene.beats.map(b => ({ ...b, quote: planBeats[b.id] ?? b.read, order: scene.order }));
 
   // trước: vị trí đo trên bản dựng thật

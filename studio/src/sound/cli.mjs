@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildAudioTracks } from '../scene-compiler/audio.mjs';
 import { migrateScenePlan } from '../scene-compiler/migrations.mjs';
-import { fakeAudioPreset, loadSnapshot, SNAPSHOT_DIR } from '../../../story_workflow_ui/visual-editor/compiler-snapshot.mjs';
+import { fakeAudioPreset, loadSnapshot, SNAPSHOT_DIR } from '../../../agent/src/compiler-snapshot.mjs';
 import { analyzeSceneSound, DEFAULT_SFX_MAPPING } from './index.mjs';
 
 function pct(sorted, p) {

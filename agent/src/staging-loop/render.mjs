@@ -1,3 +1,4 @@
+import {editorRoot} from '../../../workspace-paths.mjs';
 // Vẽ khung để nhìn: nền + các lớp theo thứ tự chân (xa trước, gần sau) + bóng thoại, và các lớp phủ để duyệt:
 // ảnh phủ dấu của nền (bước 1), khung đánh nhãn từng lớp theo kết quả đo (bước 3), khung đánh số cho model nhìn (bước 4).
 // Dùng @napi-rs/canvas (đã có trong dự án). Ảnh nền và ảnh cắt lấy từ thư mục tài nguyên truyền vào.
@@ -10,7 +11,7 @@ let fontReady = false;
 function ensureFont() {
   if (fontReady) return;
   fontReady = true;
-  try { GlobalFonts.registerFromPath(join(import.meta.dirname, '../../../story_workflow_ui/visual-editor', 'fonts', 'baloo2-variable.ttf'), FONT); } catch { }
+  try { GlobalFonts.registerFromPath(join(editorRoot, 'fonts', 'baloo2-variable.ttf'), FONT); } catch { }
 }
 
 const imgCache = new Map();

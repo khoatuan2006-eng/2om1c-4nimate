@@ -4,6 +4,9 @@
   "type": "module",
   "scripts": {
     "postinstall": "node workspace.mjs",
+    "lint": "cd .. && node story_workflow_ui/node_modules/eslint/bin/eslint.js --config story_workflow_ui/eslint.config.mjs agent/src studio/src projects/src assets/src workspace-paths.mjs",
+    "format": "prettier --write",
+    "check:boundaries": "node --test visual-editor/tests/module-boundaries.test.mjs",
     "start": "node ../video-system/status.mjs --pipeline",
     "agent:run": "node ../agent/src/agent-runtime/orchestrator.mjs",
     "agent:doctor": "node ../agent/src/agent-runtime/doctor.mjs",
@@ -48,6 +51,8 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.0"
   }

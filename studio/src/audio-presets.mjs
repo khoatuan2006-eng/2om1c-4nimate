@@ -1,4 +1,4 @@
-import {editorRoot} from '../../story_workflow_ui/paths.mjs';
+import {editorRoot} from '../../workspace-paths.mjs';
 // Node-only local audio preset preparer for Working Layer v2 (BGM + SFX).
 // Transcodes existing repo .wav assets cleanly into content-addressed audio/<sha256>.mp3
 // so audio-reference.mjs and freezeExportMedia verify them with zero changes to Studio Core.
@@ -6,9 +6,9 @@ import {mkdirSync,readFileSync,statSync,unlinkSync,existsSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {mediaRoot} from '../../projects/src/project-store.mjs';
+import {mediaRoot} from '../../projects/src/data-paths.mjs';
 import {atomicWriteBytes,atomicWriteJson} from '../../projects/src/storage/atomic-write.mjs';
-import {ensureGeneratedAudio,isGeneratedAudio} from '../../story_workflow_ui/visual-editor/sfx-generator.mjs';
+import {ensureGeneratedAudio,isGeneratedAudio} from './sfx-generator.mjs';
 
 const AUDIO_LIBRARY_DIR=resolve(editorRoot,'../audio-library');
 const AUDIO_PUBLIC_DIR=resolve(editorRoot,'../../motion_intro/public');

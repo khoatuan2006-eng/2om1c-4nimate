@@ -1,6 +1,8 @@
+import {editorRoot} from '../../workspace-paths.mjs';
+import {resolve} from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 // Prop attachment points per character pose (see pose-anchors.json for the unit convention).
 import { readFileSync, statSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
 export const ANCHOR_POINTS = Object.freeze(['hand', 'hand2', 'eye', 'eye2', 'head', 'chest']);
 // Fallbacks are relative to the torso centre (the actor's `at`), valid for the chibi sprites in the library.
@@ -9,7 +11,7 @@ const FALLBACK = Object.freeze({ eye: [0.035, 0.8], eye2: [-0.035, 0.8], head: [
 // shows up in the running Studio's next compile without a restart.
 let cache;
 const stamp = path => { try { const st = statSync(path); return `${st.mtimeMs}:${st.size}`; } catch { return 'missing'; } };
-export function loadPoseAnchors(file = new URL('../../story_workflow_ui/visual-editor/pose-anchors.json', import.meta.url)) {
+export function loadPoseAnchors(file = pathToFileURL(resolve(editorRoot, 'pose-anchors.json'))) {
   const path = file instanceof URL ? fileURLToPath(file) : String(file), key = stamp(path);
   if (!cache || cache.path !== path || cache.key !== key) {
     let data;

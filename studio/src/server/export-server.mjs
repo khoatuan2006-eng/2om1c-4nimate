@@ -2,9 +2,9 @@ import { isLocalWrite, jsonResponse } from './http-policy.mjs';
 import { resolve } from 'node:path';
 import { sendFile } from './static-files.mjs';
 import { getProjectStore, dataRoot, mediaRoot } from '../../../projects/src/project-store.mjs';
-import { ExportJobs } from '../../../story_workflow_ui/visual-editor/export-jobs.mjs';
+import { ExportJobs } from '../export-jobs.mjs';
 import { productionFingerprint } from '../../../projects/src/production/production-workflow.mjs';
-import { productionInputsDigest } from '../../../story_workflow_ui/visual-editor/production-inputs.mjs';
+import { productionInputsDigest } from '../../../projects/src/production-inputs.mjs';
 import { requireExportAuthorization, consumeExportAuthorization } from '../export/export-authorization.mjs';
 const root = resolve(dataRoot, 'exports'),
   registry = (globalThis[Symbol.for('doyin.editor.export-jobs')] ??= new Map());

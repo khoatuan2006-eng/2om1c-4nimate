@@ -1,5 +1,5 @@
 import { getProjectStore, mediaRoot } from '../../../projects/src/project-store.mjs';
-import { verifyPreviewEvidence } from '../../../story_workflow_ui/visual-editor/preview-evidence.mjs';
+import { verifyPreviewEvidence } from '../preview-evidence.mjs';
 import { verifyPreviewPlayback } from '../authoring/preview-playback.mjs';
 import { isLocalWrite, jsonResponse } from './http-policy.mjs';
 import { inspectProjectProduction, transitionProduction } from '../../../projects/src/production/production-workflow.mjs';

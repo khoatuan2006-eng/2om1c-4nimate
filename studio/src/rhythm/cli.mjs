@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadSnapshot, SNAPSHOT_DIR } from '../../../story_workflow_ui/visual-editor/compiler-snapshot.mjs';
+import { loadSnapshot, SNAPSHOT_DIR } from '../../../agent/src/compiler-snapshot.mjs';
 import { expandBeatCuts } from '../scene-compiler/beats.mjs';
 import { migrateScenePlan } from '../scene-compiler/migrations.mjs';
 import { analyzeSceneRhythm, suggestCutLengths } from './index.mjs';

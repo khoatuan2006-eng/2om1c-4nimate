@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {useModal} from '../../../story_workflow_ui/visual-editor/useModal';
+import {useModal} from '../useModal';
 async function backupApi(path='',method='GET'){
  const response=await fetch('/api/backups'+path,{method}),data=await response.json();
  if(!response.ok)throw Error(data.error||'Chưa kết nối được tính năng sao lưu.');return data;

@@ -13,7 +13,7 @@
 // `exit: {alias: side}`. The compiler places everyone, keeps their state from cut to cut and writes the plan's actors.
 // The older actors[] form (no stage, every cut lists actors: [{who, at, …}]) still compiles for files written before;
 // it is never taught to the model.
-import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS } from '../../../studio/src/scene-compiler/validate.mjs';
+import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS } from '../../../studio/src/scene-compiler/plan-fields.mjs';
 import { terms } from '../ontology/index.mjs';
 
 /** Fields of one actor's change in a cut: `act: {alias: {…}}`. */

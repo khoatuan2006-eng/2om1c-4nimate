@@ -1,3 +1,4 @@
+import {editorRoot} from '../../../workspace-paths.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -58,7 +59,7 @@ test('suggestCutLengths suggests J-cut (audioLeadFrames) and L-cut (audioTailFra
 });
 
 test('analyzeSceneRhythm reads real cue audio duration when available and detects action cuts', () => {
-  const snapPath = resolve(import.meta.dirname, '../../../story_workflow_ui/visual-editor/test-fixtures/compiler-snapshots/scenes/naruto-hac-hoa__ep01__S01.json');
+  const snapPath = resolve(editorRoot, 'test-fixtures/compiler-snapshots/scenes/naruto-hac-hoa__ep01__S01.json');
   const raw = JSON.parse(readFileSync(snapPath, 'utf8'));
   const analysis = analyzeSceneRhythm(raw.plan, { cues: raw.cues ?? [] });
   assert.ok(analysis.cuts.length > 0);

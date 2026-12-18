@@ -205,7 +205,7 @@ test('Pro NLE Director UI shell contracts are clean and free of legacy EP01 defa
   const assetBrowser = readFileSync(resolve(dir, 'ui/AssetBrowser.tsx'), 'utf8');
   assert.match(assetBrowser, /useState\('all'\)/);
   assert.match(assetBrowser, /proMode\s*=\s*false/);
-  assert.match(assetBrowser, /\(proMode\|\|mode==='discover'\)/);
+  assert.match(assetBrowser, /\(proMode\s*\|\|\s*mode\s*===\s*'discover'\)/);
 
   const header = readFileSync(resolve(dir, 'ui/StudioHeader.tsx'), 'utf8');
   assert.match(header, /onToggleProMode/);

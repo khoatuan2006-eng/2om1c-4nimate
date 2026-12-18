@@ -1,3 +1,4 @@
+import {preproductionRoot} from '../../../workspace-paths.mjs';
 // Author names: a PSD from the archive keeps the name its author gave it (the source file name in the extracted
 // asset's manifest), whatever label an agent later put on it in a casting lock ("青蛙1", not "Cóc đưa tin 3/4").
 // Story matching for such an asset uses only that name and its faithful translation (asset-name-translations.txt);
@@ -6,7 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadTranslations } from '../../../assets/src/semantic-catalog.mjs';
 
-const IMPORTS_ROOT = resolve(process.env.EDITOR_IMPORTS_DIR ?? resolve(import.meta.dirname, '../../../story_workflow_ui/preproduction/nhat-thanh/resource-library/imports'));
+const IMPORTS_ROOT = resolve(process.env.EDITOR_IMPORTS_DIR ?? resolve(preproductionRoot, 'nhat-thanh/resource-library/imports'));
 const cache = new Map();
 
 /** Author's name of an extracted archive PSD (`import/psd_…`), or null for our own images / when the library is absent. */

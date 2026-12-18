@@ -1,8 +1,8 @@
 // Human scene review for the production gate: "I watched this exact version of the scene, it is OK".
 // Accepted only when Studio's own server-tracked playback (preview-playback.mjs) covered the whole scene for the
 // current saved inputs. A later apply changes the scene fingerprint, so an old review stops counting by itself.
-import {sceneEvidenceFingerprint} from '../../../story_workflow_ui/visual-editor/preview-evidence.mjs';
-import {productionInputsDigest} from '../../../story_workflow_ui/visual-editor/production-inputs.mjs';
+import {sceneEvidenceFingerprint} from '../scene-fingerprint.mjs';
+import {productionInputsDigest} from '../production-inputs.mjs';
 
 const key=(projectId,sceneId)=>'scene-review:'+projectId+':'+sceneId;
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};

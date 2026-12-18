@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { getProjectStore, dataRoot, mediaRoot } from '../../../projects/src/project-store.mjs';
-import { capturePreviewEvidence, verifyPreviewEvidence, closeCaptureBrowser } from '../../../story_workflow_ui/visual-editor/preview-evidence.mjs';
+import { capturePreviewEvidence, verifyPreviewEvidence, closeCaptureBrowser } from '../preview-evidence.mjs';
 import { sendFile } from './static-files.mjs';
 import { isLocalWrite, jsonResponse } from './http-policy.mjs';
 export function previewEvidencePlugin({

@@ -1,3 +1,4 @@
+import {workflowRoot} from '../../../workspace-paths.mjs';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -8,7 +9,7 @@ const execFileAsync = promisify(execFile);
 const workspace = resolve(process.env.WORKSPACE_ROOT ?? resolve(import.meta.dirname, '../../..'));
 export const motionRoot = resolve(process.env.MOTION_ROOT ?? resolve(workspace, 'motion_intro'));
 export const publicRoot = resolve(
-  process.env.ORBIT_PUBLIC_ROOT ?? resolve(import.meta.dirname, '../../../story_workflow_ui/public'),
+  process.env.ORBIT_PUBLIC_ROOT ?? resolve(workflowRoot, 'public'),
 );
 const DEFAULT_FFPROBE = process.env.FFPROBE_PATH || 'ffprobe';
 const asText = (value) => String(value ?? '').trim();

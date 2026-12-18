@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { wordTimingsPath } from '../../../agent/src/pipeline/word-timing.mjs';
+import { wordTimingsPath } from '../../../projects/src/episode-paths.mjs';
 
 /** Read the optional pipeline sidecar next to the timing lock, never regenerating audio or alignment. */
 export function readEpisodeSubtitleTimings(plan) {

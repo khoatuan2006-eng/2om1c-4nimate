@@ -1,5 +1,5 @@
 import {taskLayerIds} from '../../../studio/src/authoring/task-layer-bindings.mjs';
-import registry from '../../../story_workflow_ui/visual-editor/performance-recipes.json' with {type:'json'};
+import registry from '../performance-recipes.json' with {type:'json'};
 export {registry as performanceRecipes};
 /** Evaluate actual layer tracks and declared recipe limits; no automatic semantic approval. */
 export function inspectProduction(tasks,document){
