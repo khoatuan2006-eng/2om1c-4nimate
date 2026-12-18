@@ -1,3 +1,4 @@
+import {scratchRoot} from '../../../workspace-paths.mjs';
 // Agent Bench: the director loop of the real agent on REAL scenes, offline, scored on what the scene must show.
 //   node visual-editor/evals/agent-bench.mjs                                   # replay: approved scenes as the "model" ($0)
 //   node visual-editor/evals/agent-bench.mjs --provider=anthropic --model=<id> --real-api [--repair-model=<id>]
@@ -19,17 +20,16 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PREPRODUCTION_ROOT, episodePaths, fail, loadSeriesBible, nowIso, readJson, runCli, writeJson, writeText } from '../pipeline/common.mjs';
 import * as stage4 from '../pipeline/stage4-direct.mjs';
-import { scenePropsFor } from '../pipeline/scene-props.mjs';
+import { scenePropsFor, isFxProp } from '../pipeline/scene-props.mjs';
 import { fixLayout, groupCFindings, layoutFixHelps } from '../pipeline/layout-fixer.mjs';
 import { autoFixDirection } from '../agent-runtime/auto-fix.mjs';
 import { keepBestAttempt } from '../agent-runtime/orchestrator.mjs';
 import { castPalettes, resolveProvider } from '../agent-runtime/providers.mjs';
 import { BudgetTracker, loadModelRates } from '../agent-runtime/budget.mjs';
 import { BENCH_CASES, BENCH_SERIES, RESOURCE_CASES } from './agent-bench-cases.mjs';
-import { isFxProp } from '../pipeline/scene-props.mjs';
 import { openPsdArchive, resolveSceneResources, resourceProposals, withArchiveMeta } from '../pipeline/resource-resolver.mjs';
 
-export const BENCH_OUT_DIR = resolve(import.meta.dirname, '../../../story_workflow_ui/scratch/agent-bench');
+export const BENCH_OUT_DIR = resolve(scratchRoot, 'agent-bench');
 const sceneNum = id => Number(String(id).match(/\d+/)?.[0] ?? NaN);
 const epNum = id => Number(String(id).match(/\d+/)?.[0] ?? NaN);
 const silent = () => {};
@@ -391,7 +391,7 @@ function gitState() {
   try {
     const cwd = resolve(HERE, '../../..');
     const head = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    const dirty = execFileSync('git', ['status', '--porcelain', '--', 'story_workflow_ui/visual-editor'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().length > 0;
+    const dirty = execFileSync('git', ['status', '--porcelain', '--', 'studio/src', 'agent/src', 'assets/src', 'projects/src', 'workspace-paths.mjs', 'story_workflow_ui/visual-editor'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().length > 0;
     return { head, dirty };
   } catch { return { head: null, dirty: null }; }
 }

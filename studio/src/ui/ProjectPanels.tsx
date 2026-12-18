@@ -1,4 +1,4 @@
-import {useModal} from '../../../story_workflow_ui/visual-editor/useModal';
+import {useModal} from '../useModal';
 import React,{useEffect,useState} from 'react';
 export async function projectApi(path='',body?:any,method='GET'){
   const response=await fetch('/api/projects'+path,{method,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const data=await response.json();if(!response.ok)throw Object.assign(Error(data.error||'Không kết nối được dự án.'),{status:response.status});return data;

@@ -9,7 +9,7 @@ import { valueAt } from '../../../studio/src/model.mjs';
 import { cameraAt, toScreen, toStage } from './stage-space.mjs';
 import { loadSetMarks } from './set-marks.mjs';
 import { auditLayers, summarize } from './visual-audit.mjs';
-import { applyOverlay, fixActorFloor, fixPropIdentity, fixPropSupport } from './plan-repair.mjs';
+import { applyOverlay, fixActorFloor, fixPropIdentity, fixPropSupport, repairLoop } from './plan-repair.mjs';
 
 const fx = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures-camera.json'), 'utf8'));
 const marks = loadSetMarks('tanzaku-tavern.stage');
@@ -118,7 +118,6 @@ test('tổng hợp: lỗi kéo dài 3 khung chỉ tính một lỗi riêng', () 
 });
 
 // --- the loop itself, with a stand-in compiler: feet at 840 + yOffset, audited by the real rules ---
-import { repairLoop } from './plan-repair.mjs';
 const loopPlan = () => ({ cast: { a: {} }, beats: [{ id: 'b1', cuts: [{ actors: [{ who: 'a', depth: 'mid', yOffset: 0 }], focus: ['a'] }] }] });
 const fakeCompile = (worse = false) => async ({ plan: p }) => {
   const yo = p.beats[0].cuts[0].actors[0].yOffset ?? 0, y = 840 + yo;

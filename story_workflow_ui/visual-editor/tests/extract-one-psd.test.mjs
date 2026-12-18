@@ -54,7 +54,7 @@ test('extract-one-psd exposes --keep-canvas on the CLI and the PSD archive API f
   assert.match(py, /add_argument\('--keep-canvas', action='store_true'/);
   assert.match(py, /keep_canvas=args\.keep_canvas/);
   const archive = readFileSync(new URL('../../../assets/src/psd-archive.mjs', import.meta.url), 'utf8');
-  assert.match(archive, /keepCanvas\?\['--keep-canvas'\]:\[\]/);
+  assert.match(archive, /keepCanvas\s*\?\s*\['--keep-canvas'\]\s*:\s*\[\]/);
   const server = readFileSync(new URL('../../../assets/src/library-server.mjs', import.meta.url), 'utf8');
   assert.match(server, /keepCanvas: keepCanvas === true/);
 });

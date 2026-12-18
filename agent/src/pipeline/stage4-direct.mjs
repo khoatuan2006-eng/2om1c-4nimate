@@ -27,7 +27,7 @@ import { storyboardPath, scaffoldStoryboard, validateStoryboard } from './storyb
 import { main as runStage3 } from './stage3-timing.mjs';
 import { loadSemanticRegistry } from '../../../assets/src/semantic-catalog.mjs';
 import { renderBrief, previousSceneLocation, renderDirectorGuide } from './director-brief.mjs';
-import { previousSceneResources } from './direction-rules.mjs';
+import { previousSceneResources, listSceneFiles } from './direction-rules.mjs';
 import { scaffoldDirection, composePlan } from './direction-plan.mjs';
 import { episodeContinuity, readDirection, worldStateBefore, guardScene, worldContinuityCheck, guardDirection } from './direction-guard.mjs';
 import { resolveEmbedder } from '../memory/embedder.mjs';
@@ -52,7 +52,6 @@ export { formatPlanError, readDirection, worldStateBefore, worldContinuityCheck,
 export { sceneLocations, previousSceneLocation, renderScenePropHints, renderDirectorGuide, renderHardLimits, renderBrief } from './director-brief.mjs';
 
 
-import { listSceneFiles } from './direction-rules.mjs';
 export { listSceneFiles };
 
 function loadContext(paths, flags) {

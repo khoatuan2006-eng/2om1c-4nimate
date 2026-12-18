@@ -4,7 +4,7 @@ import type React from 'react';
 import type {PlayerRef} from '@remotion/player';
 import type {EditDocument} from '../Editable';
 import type {EditSession} from '../../../../projects/src/storage/edit-session.mjs';
-import {metaOf} from '../../../../story_workflow_ui/visual-editor/scenes';
+import {metaOf} from '../../scenes';
 const copy=<T,>(value:T):T=>structuredClone(value);
 
 function applySnap(targetFrame:number,snapPoints?:number[],threshold=5):number{

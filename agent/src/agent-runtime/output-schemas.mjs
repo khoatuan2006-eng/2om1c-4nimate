@@ -12,7 +12,7 @@ import { RECIPE_NAMES, EMOTIONS, THROW_RESULTS } from '../pipeline/shot-recipes.
 import { ACT_FIELDS, DSL_BEAT_KEYS, DSL_CUT_KEYS, DSL_RECIPE_BEAT_KEYS, DSL_SCENE_FIELDS, MOVE_OBJECT_KEYS, BLOCKING_OBJECT_KEYS, STAGE_KEYS, L1_STAGE_KEYS } from '../pipeline/dsl-spec.mjs';
 import { ANCHOR_POINTS } from '../../../assets/src/pose-anchors.mjs';
 import { ATTACH_KEYS, ATTACH_PIVOTS, PROP_ANCHOR_POINTS } from '../../../studio/src/scene-compiler/attachment.mjs';
-import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS, PROP_KEYS, SPEECH_KEYS } from '../../../studio/src/scene-compiler/validate.mjs';
+import { ACTOR_KEYS, BEAT_KEYS, CUT_KEYS, PROP_KEYS, SPEECH_KEYS } from '../../../studio/src/scene-compiler/plan-fields.mjs';
 
 /** Enums longer than this become plain strings (provider schema size limits; the guard still checks the value). */
 export const MAX_ENUM_VALUES = 150;

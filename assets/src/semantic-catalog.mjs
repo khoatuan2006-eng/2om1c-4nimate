@@ -1,9 +1,9 @@
-import {editorRoot} from '../../story_workflow_ui/paths.mjs';
+import {editorRoot} from '../../workspace-paths.mjs';
 // Semantic catalog helpers: Vietnamese/English alias matching (reusing asset-name-translations.txt),
 // pose facing metadata -> automatic flip calculation, FX scope warnings, and per-location default stages.
 import {readFileSync,statSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {fold} from './asset-index.mjs';
+import {fold} from './search-text.mjs';
 import {ambientGradeError,FOREGROUND_NAMES} from '../../studio/src/composition/fx-presets.mjs';
 
 const DEFAULT_TRANSLATIONS_FILE=resolve(editorRoot,'asset-name-translations.txt');

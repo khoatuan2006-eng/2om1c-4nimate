@@ -1,6 +1,7 @@
+import { editorRoot } from '../../../workspace-paths.mjs';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { extname, isAbsolute, relative, resolve } from 'node:path';
 import { realpathSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { extractPsdAsset, getPsdArchive } from '../../../assets/src/psd-archive.mjs';
 
 const types = { character: 'characters', prop: 'props', background: 'backgrounds' };
@@ -59,7 +60,7 @@ export const localDiscovery = {
   },
 };
 
-const adapter = new URL('../../../story_workflow_ui/visual-editor/discovery-provider.local.mjs', import.meta.url);
+const adapter = pathToFileURL(resolve(editorRoot, 'discovery-provider.local.mjs'));
 export async function loadDiscoveryProvider() {
   if (process.env.ORBIT_TEST_MODE === '1' || !existsSync(fileURLToPath(adapter))) return localDiscovery;
   return import(/* @vite-ignore */ adapter.href);

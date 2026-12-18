@@ -1,3 +1,4 @@
+import {editorRoot} from '../../../workspace-paths.mjs';
 // Node.js @napi-rs/canvas backend for FrameIR rendering (zero Chromium/Webpack startup).
 import { createCanvas, loadImage, Path2D, GlobalFonts } from '@napi-rs/canvas';
 import { createHash } from 'node:crypto';
@@ -11,7 +12,7 @@ let fontsRegistered = false;
 function ensureSystemFonts() {
   if (fontsRegistered) return;
   fontsRegistered = true;
-  const pottaFont = resolve(import.meta.dirname, '../../../story_workflow_ui/visual-editor', 'fonts', 'pottaone-regular.ttf');
+  const pottaFont = resolve(editorRoot, 'fonts', 'pottaone-regular.ttf');
   const candidates = [
     ['C:\\Windows\\Fonts\\segoeui.ttf', 'Segoe UI'],
     ['C:\\Windows\\Fonts\\segoeuib.ttf', 'Segoe UI'],

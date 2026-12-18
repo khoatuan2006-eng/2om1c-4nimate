@@ -1,5 +1,5 @@
 import React from 'react';
-import { useModal } from '../../../story_workflow_ui/visual-editor/useModal';
+import { useModal } from '../useModal';
 import { IconClose, IconKeyboard } from './StudioIcons';
 
 export interface ShortcutsDialogProps {

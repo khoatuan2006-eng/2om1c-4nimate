@@ -1,8 +1,8 @@
 // Guard "ngân sách FX" (P1.6 / [E1]): cảnh báo khi nhiều hiệu ứng phủ khung hoặc chữ chồng lên nhau ở cùng thời điểm.
 // Chỉ cảnh báo, KHÔNG sửa đổi đầu ra compile hay tắt hiệu ứng.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join, resolve } from 'node:path';
+import { workflowRoot } from '../../../workspace-paths.mjs';
 import { CUT_FX } from '../../../studio/src/scene-compiler/fx.mjs';
 import { cutLabelOf, flattenCuts } from '../../../studio/src/scene-compiler/context.mjs';
 import { CUT_TRANSITION_DEFAULTS, SIGNATURE_FX_PRESETS } from '../../../studio/src/composition/fx-presets.mjs';
@@ -299,8 +299,7 @@ function collectRealPlans(uiRoot) {
 }
 
 function runStatsCli() {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const uiRoot = resolve(here, '../../../story_workflow_ui');
+  const uiRoot = workflowRoot;
   const snapCatalogPath = join(uiRoot, 'visual-editor/test-fixtures/compiler-snapshots/catalog.json');
   const snapshotCatalog = existsSync(snapCatalogPath) ? JSON.parse(readFileSync(snapCatalogPath, 'utf8')) : null;
   const plans = collectRealPlans(uiRoot);

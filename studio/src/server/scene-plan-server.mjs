@@ -6,7 +6,7 @@ import { prepareLibraryImage } from '../audio/prepared-media.mjs';
 import { prepareCatalogSelections } from '../../../assets/src/assets/catalog-selection.mjs';
 import { buildScene } from '../scene-plan.mjs';
 import { createCutCache } from '../scene-compiler/incremental.mjs';
-import { createFastFrameCache, renderFastFrames } from '../../../story_workflow_ui/visual-editor/fast-preview.mjs';
+import { createFastFrameCache, renderFastFrames } from '../fast-preview.mjs';
 import { getProjectStore, mediaRoot } from '../../../projects/src/project-store.mjs';
 import { isLocalWrite, jsonResponse } from './http-policy.mjs';
 

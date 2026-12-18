@@ -5,7 +5,7 @@ import { computeAlphaOverlapRatio } from './alpha-mask.mjs';
 import { cameraJumpChecks } from '../pipeline/rule-guards.mjs';
 import { guardScene } from '../pipeline/stage4-direct.mjs';
 import { buildScene } from '../../../studio/src/scene-plan.mjs';
-import { fakeSelections } from '../../../story_workflow_ui/visual-editor/compiler-snapshot.mjs';
+import { fakeSelections } from '../compiler-snapshot.mjs';
 
 const makeCut = (overrides = {}) => ({
   beatId: 'b1',

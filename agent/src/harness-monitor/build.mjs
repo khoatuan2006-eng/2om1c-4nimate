@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { editorRoot } from '../../../workspace-paths.mjs';
 // Harness monitor: runs the evidence checks in modules.json against the repo and writes a self-contained
 // index.html (LLM core in the middle, one arc per harness module, click an arc for its items).
 //   node visual-editor/harness-monitor/build.mjs [--json]
@@ -6,9 +7,29 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const HERE = import.meta.dirname, BASE = resolve(HERE, '../../../story_workflow_ui/visual-editor'), PREPRODUCTION = resolve(BASE, '../preproduction');
-const seriesDirs = () => existsSync(PREPRODUCTION) ? readdirSync(PREPRODUCTION, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => join(PREPRODUCTION, d.name)) : [];
-const jsonl = f => existsSync(f) ? readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
+const HERE = import.meta.dirname,
+  BASE = resolve(editorRoot),
+  PREPRODUCTION = resolve(BASE, '../preproduction');
+const seriesDirs = () =>
+  existsSync(PREPRODUCTION)
+    ? readdirSync(PREPRODUCTION, { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => join(PREPRODUCTION, d.name))
+    : [];
+const jsonl = (f) =>
+  existsSync(f)
+    ? readFileSync(f, 'utf8')
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((l) => {
+          try {
+            return JSON.parse(l);
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean)
+    : [];
 const WEIGHT = { done: 1, partial: 0.5, todo: 0 };
 
 // Outcome measures from real runs (not from code presence): what a module is FOR, measured where it shows.
@@ -16,52 +37,99 @@ const OUTCOMES = {
   /** Guard runs that blocked before a scene's first clean guard, averaged over the 5 latest scenes (lower = better brief). */
   guardRoundsToClean() {
     const seq = new Map();
-    for (const dir of seriesDirs()) for (const r of jsonl(join(dir, 'metrics.jsonl'))) {
-      if (r.event !== 'stage4_guard') continue;
-      const k = `${r.series}/${r.episode}/${r.scene}`;
-      if (!seq.has(k)) seq.set(k, { at: r.ts, counts: [] });
-      seq.get(k).counts.push(r.errorsCount ?? 0);
-    }
-    const scenes = [...seq.entries()].filter(([k]) => !/\/ep99\//.test(k)).sort((a, b) => String(a[1].at).localeCompare(String(b[1].at))).slice(-5);
+    for (const dir of seriesDirs())
+      for (const r of jsonl(join(dir, 'metrics.jsonl'))) {
+        if (r.event !== 'stage4_guard') continue;
+        const k = `${r.series}/${r.episode}/${r.scene}`;
+        if (!seq.has(k)) seq.set(k, { at: r.ts, counts: [] });
+        seq.get(k).counts.push(r.errorsCount ?? 0);
+      }
+    const scenes = [...seq.entries()]
+      .filter(([k]) => !/\/ep99\//.test(k))
+      .sort((a, b) => String(a[1].at).localeCompare(String(b[1].at)))
+      .slice(-5);
     if (!scenes.length) return null;
-    const blocked = scenes.map(([k, v]) => { const i = v.counts.findIndex(c => c === 0); return { scene: k, n: (i < 0 ? v.counts : v.counts.slice(0, i)).filter(c => c > 0).length }; });
+    const blocked = scenes.map(([k, v]) => {
+      const i = v.counts.findIndex((c) => c === 0);
+      return { scene: k, n: (i < 0 ? v.counts : v.counts.slice(0, i)).filter((c) => c > 0).length };
+    });
     const avg = blocked.reduce((s, b) => s + b.n, 0) / blocked.length;
-    return { value: +avg.toFixed(1), label: `${avg.toFixed(1)} lần chặn / cảnh`, detail: blocked.map(b => `${b.scene.split('/').slice(1).join('/')}: ${b.n}`).join(' · '), better: 'lower', target: 1 };
+    return {
+      value: +avg.toFixed(1),
+      label: `${avg.toFixed(1)} lần chặn / cảnh`,
+      detail: blocked.map((b) => `${b.scene.split('/').slice(1).join('/')}: ${b.n}`).join(' · '),
+      better: 'lower',
+      target: 1,
+    };
   },
   /** Lessons in the M− memory (guard fixes + human corrections). */
   lessons() {
-    const all = seriesDirs().flatMap(d => jsonl(join(d, 'lessons.jsonl')));
-    const human = all.filter(l => l.source === 'human').length;
-    return { value: all.length, label: `${all.length} bài học (${human} từ người duyệt)`, better: 'higher', target: 30 };
+    const all = seriesDirs().flatMap((d) => jsonl(join(d, 'lessons.jsonl')));
+    const human = all.filter((l) => l.source === 'human').length;
+    return {
+      value: all.length,
+      label: `${all.length} bài học (${human} từ người duyệt)`,
+      better: 'higher',
+      target: 30,
+    };
   },
   /** Human-labeled scenes and how many passed on the first label. */
   humanFirstPass() {
     const dir = join(BASE, 'evals/labeled');
-    const snaps = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.json')).map(f => { try { return JSON.parse(readFileSync(join(dir, f), 'utf8')); } catch { return null; } }).filter(Boolean) : [];
+    const snaps = existsSync(dir)
+      ? readdirSync(dir)
+          .filter((f) => f.endsWith('.json'))
+          .map((f) => {
+            try {
+              return JSON.parse(readFileSync(join(dir, f), 'utf8'));
+            } catch {
+              return null;
+            }
+          })
+          .filter(Boolean)
+      : [];
     if (!snaps.length) return null;
-    const pass = snaps.filter(s => (s.labels?.verdict ?? s.verdict) === 'pass').length;
-    return { value: pass / snaps.length, label: `${pass}/${snaps.length} cảnh người duyệt cho đạt`, better: 'higher', target: 0.8 };
+    const pass = snaps.filter((s) => (s.labels?.verdict ?? s.verdict) === 'pass').length;
+    return {
+      value: pass / snaps.length,
+      label: `${pass}/${snaps.length} cảnh người duyệt cho đạt`,
+      better: 'higher',
+      target: 0.8,
+    };
   },
 };
 
 const METRICS = {
   rulesAutomated() {
     const { rules } = JSON.parse(readFileSync(join(BASE, 'ontology/rules.json'), 'utf8'));
-    const auto = new Set(['rule-guards', 'world-state', 'stage4-guard', 'pixel-checks', 'storyboard', 'stage1-verbatim', 'asset-request', 'process-gate']);
-    const n = rules.filter(r => (r.checks ?? []).some(c => auto.has(c))).length;
+    const auto = new Set([
+      'rule-guards',
+      'world-state',
+      'stage4-guard',
+      'pixel-checks',
+      'storyboard',
+      'stage1-verbatim',
+      'asset-request',
+      'process-gate',
+    ]);
+    const n = rules.filter((r) => (r.checks ?? []).some((c) => auto.has(c))).length;
     return { value: n, target: rules.length, label: `${n}/${rules.length} luật` };
   },
   labeledScenes() {
     const dir = join(BASE, 'evals/labeled');
-    const n = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.json')).length : 0;
+    const n = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')).length : 0;
     return { value: n, target: 20, label: `${n}/20 cảnh` };
   },
 };
 
 function runCheck(check) {
-  if (check.file) { const ok = existsSync(join(BASE, check.file)); return { ok, how: `file ${check.file}` }; }
+  if (check.file) {
+    const ok = existsSync(join(BASE, check.file));
+    return { ok, how: `file ${check.file}` };
+  }
   if (check.grep) {
-    const [file, needle] = check.grep, p = join(BASE, file);
+    const [file, needle] = check.grep,
+      p = join(BASE, file);
     const ok = existsSync(p) && readFileSync(p, 'utf8').includes(needle);
     return { ok, how: `"${needle}" trong ${file}` };
   }
@@ -74,25 +142,51 @@ function runCheck(check) {
 }
 
 export function evaluate(spec) {
-  const modules = spec.modules.map(m => {
-    const items = m.items.map(it => {
+  const modules = spec.modules.map((m) => {
+    const items = m.items.map((it) => {
       if (!it.check) return { ...it, status: it.state ?? 'todo', source: 'ghi tay' };
       const r = runCheck(it.check);
-      const status = r.metric ? (r.ok ? 'done' : r.partial ? 'partial' : 'todo') : r.ok ? (it.state === 'partial' ? 'partial' : 'done') : 'todo';
+      const status = r.metric
+        ? r.ok
+          ? 'done'
+          : r.partial
+            ? 'partial'
+            : 'todo'
+        : r.ok
+          ? it.state === 'partial'
+            ? 'partial'
+            : 'done'
+          : 'todo';
       return { ...it, status, source: 'tự kiểm', how: r.how, metric: r.metric ?? null };
     });
-    const pct = Math.round(100 * items.reduce((s, i) => s + WEIGHT[i.status], 0) / items.length);
-    const count = s => items.filter(i => i.status === s).length;
-    const criticalOpen = items.filter(i => i.critical && i.status !== 'done').map(i => i.title);
+    const pct = Math.round((100 * items.reduce((s, i) => s + WEIGHT[i.status], 0)) / items.length);
+    const count = (s) => items.filter((i) => i.status === s).length;
+    const criticalOpen = items.filter((i) => i.critical && i.status !== 'done').map((i) => i.title);
     let outcome = null;
-    if (m.outcome && OUTCOMES[m.outcome]) { try { outcome = OUTCOMES[m.outcome](); } catch { outcome = null; } }
-    return { ...m, items, pct, done: count('done'), partial: count('partial'), todo: count('todo'), criticalOpen, outcome };
+    if (m.outcome && OUTCOMES[m.outcome]) {
+      try {
+        outcome = OUTCOMES[m.outcome]();
+      } catch {
+        outcome = null;
+      }
+    }
+    return {
+      ...m,
+      items,
+      pct,
+      done: count('done'),
+      partial: count('partial'),
+      todo: count('todo'),
+      criticalOpen,
+      outcome,
+    };
   });
   const overall = Math.round(modules.reduce((s, m) => s + m.pct, 0) / modules.length);
   return { core: spec.core, modules, overall, builtAt: new Date().toISOString() };
 }
 
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) =>
+  String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export function renderHtml(data) {
   return `<!DOCTYPE html>
@@ -173,7 +267,10 @@ export function main(argv = process.argv.slice(2)) {
   writeFileSync(out, renderHtml(data));
   if (argv.includes('--json')) console.log(JSON.stringify(data, null, 2));
   console.log(`✓ Harness monitor: tổng ${data.overall}% → ${out}`);
-  for (const m of data.modules) console.log(`  ${m.name.padEnd(24)} ${String(m.pct).padStart(3)}%  ${m.health.padEnd(8)} (${m.done}/${m.partial}/${m.todo})${m.criticalOpen.length ? `  ⚑${m.criticalOpen.length}` : ''}${m.outcome ? `  · ${m.outcome.label}` : ''}`);
+  for (const m of data.modules)
+    console.log(
+      `  ${m.name.padEnd(24)} ${String(m.pct).padStart(3)}%  ${m.health.padEnd(8)} (${m.done}/${m.partial}/${m.todo})${m.criticalOpen.length ? `  ⚑${m.criticalOpen.length}` : ''}${m.outcome ? `  · ${m.outcome.label}` : ''}`,
+    );
   return data;
 }
 

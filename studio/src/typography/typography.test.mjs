@@ -21,9 +21,8 @@ import {
   wrapVietnamese,
 } from './index.mjs';
 import { compilePlan, resolvePlan } from '../scene-plan.mjs';
-import { fakeSelections, loadSnapshot, SNAPSHOT_DIR } from '../../../story_workflow_ui/visual-editor/compiler-snapshot.mjs';
+import { fakeSelections, loadSnapshot, SNAPSHOT_DIR, fakeAudioPreset } from '../../../agent/src/compiler-snapshot.mjs';
 import { buildAudioTracks } from '../scene-compiler/audio.mjs';
-import { fakeAudioPreset } from '../../../story_workflow_ui/visual-editor/compiler-snapshot.mjs';
 import { compileFrameIR } from '../canvas-renderer/frame-ir.mjs';
 import { captureCanvasFrames } from '../canvas-renderer/node-backend.mjs';
 import { applyLayoutToCompiled, extractScreenElements, measureRendererDrift } from '../layout/index.mjs';

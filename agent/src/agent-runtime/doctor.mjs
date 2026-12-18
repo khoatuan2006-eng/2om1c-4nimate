@@ -1,3 +1,4 @@
+import {editorRoot} from '../../../workspace-paths.mjs';
 // Read-only preflight diagnostics for Studio 3022 Agent Runtime.
 //   node visual-editor/agent-runtime/doctor.mjs [--studio=http://127.0.0.1:3022] [--json]
 import { execFileSync } from 'node:child_process';
@@ -7,7 +8,7 @@ import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { DEFAULT_STUDIO, runCli } from '../pipeline/common.mjs';
 
-export const VISUAL_EDITOR_ROOT = resolve(import.meta.dirname, '../../../story_workflow_ui/visual-editor');
+export const VISUAL_EDITOR_ROOT = resolve(editorRoot);
 
 function defaultCheckBin(cmd) {
   try {

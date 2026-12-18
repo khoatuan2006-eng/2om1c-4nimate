@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {useModal} from '../../../story_workflow_ui/visual-editor/useModal';
+import {useModal} from '../useModal';
 import {draftStore} from '../../../projects/src/storage/draft-store.mjs';
 import {valueAt} from '../model.mjs';
 export function DraftRecoveryDialog({open,projectId,scene,duration,onClose,onSelect}:any){

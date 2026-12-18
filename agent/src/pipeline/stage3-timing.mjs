@@ -216,7 +216,7 @@ export async function main({ flags }, { prepareAudio, log = console.log } = {}) 
     const spd = Number(config.speed ?? 1.25) || 1.25;
     audio = async text => ({ publicPath: 'audio/dry-run.mp3', sha256: '0'.repeat(64), durationSec: Math.max(0.7, text.length / (14 * spd)) });
   } else if (!audio) {
-    const { prepareNarration } = await import('../../../studio/src/audio/narration-cache.mjs'), { mediaRoot } = await import('../../../projects/src/project-store.mjs'), fs = await import('node:fs/promises'), path = await import('node:path');
+    const { prepareNarration } = await import('../../../studio/src/audio/narration-cache.mjs'), { mediaRoot } = await import('../../../projects/src/data-paths.mjs'), fs = await import('node:fs/promises'), path = await import('node:path');
     audio = prepareNarration;
     before = async () => {
       const dir = path.join(mediaRoot, 'narration-cache');
@@ -232,7 +232,7 @@ export async function main({ flags }, { prepareAudio, log = console.log } = {}) 
     };
   }
   let fileExists = () => true;
-  if (!flags['dry-run'] && !prepareAudio) { const { mediaRoot } = await import('../../../projects/src/project-store.mjs'); fileExists = p => existsSync(resolve(mediaRoot, p)); }
+  if (!flags['dry-run'] && !prepareAudio) { const { mediaRoot } = await import('../../../projects/src/data-paths.mjs'); fileExists = p => existsSync(resolve(mediaRoot, p)); }
   const concurrency = flags.concurrency !== undefined ? Number(flags.concurrency) : DEFAULT_TTS_CONCURRENCY;
   const { lock, stats } = await buildTimingLock({ storyBeats, previousLock: flags['dry-run'] ? undefined : previousLock, config, prepareAudio: audio, hints, only: flags.beat ? String(flags.beat).split(',') : undefined, force: Boolean(flags.force), concurrency, before, log, fileExists });
   const report = renderTimingReport(lock, storyBeats, stats);

@@ -1,3 +1,4 @@
+import {editorRoot} from '../../../workspace-paths.mjs';
 /**
  * Layout probe: where every character actually lands on screen, from the COMPILED document (no rendering).
  * Uses the same screen transform as the renderer (camera/parallax × hierarchy × keys), so it sees shot sizes.
@@ -21,7 +22,7 @@ import { screenTransform } from '../../../studio/src/composition/screen-transfor
 import { episodePaths, readJson, runCli } from './common.mjs';
 
 const W = 1920, H = 1080;
-export const DEFAULT_MEDIA = existsSync(join(import.meta.dirname, '../../../story_workflow_ui/visual-editor/data/media')) ? join(import.meta.dirname, '../../../story_workflow_ui/visual-editor/data/media') : null;
+export const DEFAULT_MEDIA = existsSync(join(editorRoot, 'data/media')) ? join(editorRoot, 'data/media') : null;
 const ACTOR_RE = /op-b(\d+)c(\d+)-([A-Za-z0-9_]+)$/;
 // A layer whose own x/y keys travel more than 100px is entering/leaving/passing: not a framing problem.
 const isMoving = layer => ['x', 'y'].some(k => { const v = (layer?.keys?.[k] ?? []).map(p => p.value); return v.length > 1 && Math.max(...v) - Math.min(...v) > 100; });
@@ -73,7 +74,7 @@ export function cutFrames(document) {
 async function alphaOf(asset, mediaDirectory, cache) {
   const key = 'alpha|' + asset.width + 'x' + asset.height + '|' + (asset.parts ?? []).map(p => p.src).join(';');
   if (cache.has(key)) return cache.get(key);
-  const [{ buildAssetBuffer }, sharp] = await Promise.all([import('../../../story_workflow_ui/visual-editor/fast-preview.mjs'), import('sharp').then(m => m.default)]);
+  const [{ buildAssetBuffer }, sharp] = await Promise.all([import('../../../studio/src/fast-preview.mjs'), import('sharp').then(m => m.default)]);
   const buf = await buildAssetBuffer(asset, mediaDirectory, cache);
   const { data, info } = await sharp(buf).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
   const mask = { data, w: info.width, h: info.height };

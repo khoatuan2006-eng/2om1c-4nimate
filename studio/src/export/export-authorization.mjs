@@ -1,5 +1,5 @@
 import {productionFingerprint} from '../../../projects/src/production/production-workflow.mjs';
-import {productionInputsDigest} from '../../../story_workflow_ui/visual-editor/production-inputs.mjs';
+import {productionInputsDigest} from '../../../projects/src/production-inputs.mjs';
 const fail=message=>{throw Object.assign(Error(message),{status:403,code:'EXPORT_AUTHORIZATION_REQUIRED'});};
 const key=id=>'export-authorization:'+id;
 // Trusted Studio host only. Deliberately has no HTTP or MCP grant operation.
