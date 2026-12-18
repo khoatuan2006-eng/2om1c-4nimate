@@ -4,10 +4,10 @@
 
 | Cần làm | Điểm vào |
 |---|---|
-| Sản xuất API tự động · EP09 | [V3-C](story_workflow_ui/visual-editor/DIRECTOR-V3C.md) · [agent:produce](story_workflow_ui/visual-editor/agent-runtime/production.mjs) |
-| Nhập truyện, duyệt beat, khóa casting và timing | [Các chặng pipeline](story_workflow_ui/visual-editor/pipeline/README.md) |
-| Giao việc cho agent trong IDE | [Studio MCP](story_workflow_ui/visual-editor/SCRIPT-PLANS.md) và [vòng xử lý theo cảnh](story_workflow_ui/visual-editor/agent-runtime/ide-workflow.mjs) |
-| Tìm bước tiếp theo và điều phối một cảnh | [orchestrator.mjs](story_workflow_ui/visual-editor/agent-runtime/orchestrator.mjs) |
+| Sản xuất API tự động · EP09 | [V3-C](story_workflow_ui/visual-editor/DIRECTOR-V3C.md) · [agent:produce](agent/src/agent-runtime/production.mjs) |
+| Nhập truyện, duyệt beat, khóa casting và timing | [Các chặng pipeline](agent/src/pipeline/README.md) |
+| Giao việc cho agent trong IDE | [Studio MCP](story_workflow_ui/visual-editor/SCRIPT-PLANS.md) và [vòng xử lý theo cảnh](agent/src/agent-runtime/ide-workflow.mjs) |
+| Tìm bước tiếp theo và điều phối một cảnh | [orchestrator.mjs](agent/src/agent-runtime/orchestrator.mjs) |
 | Tìm dữ liệu một tập trên máy | `story_workflow_ui/preproduction/<series>/<episode>/` chứa truyện, khóa, direction, board và review |
 | Kiểm tra Studio và trạng thái dự án trên máy sản xuất | [Trạng thái Studio](docs/production/studio.md) |
 | Tra lệnh theo chặng | [Sản xuất](docs/production/stages.md) · [Test pipeline](docs/development/pipeline-tools.md) |
@@ -16,22 +16,33 @@
 
 Trạng thái duyệt lấy từ hồ sơ cảnh và revision đang dùng. Ảnh trong scratch và báo cáo thử nghiệm không thay thế hồ sơ duyệt.
 
-## Cấu trúc Studio
+<a id="workspace"></a>
+## Bốn khối mã nguồn
 
 Mở [Doyin.code-workspace](Doyin.code-workspace) trong VS Code để tập trung vào sản phẩm. Cấu hình này chỉ ẩn các thư mục phụ khỏi Explorer. Mở thư mục gốc trực tiếp để xem tất cả.
 
-Trong `story_workflow_ui/visual-editor/`, tìm theo công việc.
+Sửa mã nguồn tại các thư mục dưới đây. Các đường dẫn cũ trong `story_workflow_ui/visual-editor` dùng chung mã nguồn qua liên kết thư mục hoặc file chuyển tiếp.
 
 | Công việc | Thư mục |
 |---|---|
-| Giao diện, hook và CSS | `ui/` |
-| Nhân vật, lớp hình và hiệu ứng | `composition/`, `overlays/`, `canvas-renderer/` |
-| Từ truyện đến bản dựng | `pipeline/`, `agent-runtime/`, `scene-compiler/` |
-| Tài nguyên, âm thanh và thao tác sửa cảnh | `assets/`, `audio/`, `authoring/` |
-| API, lưu trữ, kiểm tra sản xuất và xuất | `server/`, `storage/`, `production/`, `export/` |
-| Kiểm thử Studio | `tests/` và test riêng trong từng module |
+| Giao diện, API, hiệu ứng, compiler và xuất | [studio/src](studio/src/) |
+| Đạo diễn, pipeline, bộ nhớ và đánh giá | [agent/src](agent/src/) |
+| Thư viện, tìm kiếm và chỉ mục PSD | [assets/src](assets/src/) |
+| Lưu trữ, sao lưu và kiểm tra sản xuất | [projects/src](projects/src/) |
+| Khởi động, cấu hình và test tích hợp | [story_workflow_ui](story_workflow_ui/) |
 
-Trong `story_workflow_ui`, chạy `npm.cmd run video:edit:check` để kiểm tra Studio. Dùng `npm.cmd run check:services` để kiểm riêng giao diện TTS, giọng đọc và Gemini. Khi thiếu adapter cục bộ, test xác nhận lỗi thiếu dịch vụ rồi báo skip. [Ghi chú backend cục bộ](docs/development/studio.md).
+### Dữ liệu tại máy
+
+[workspace.mjs](story_workflow_ui/workspace.mjs) tạo các liên kết khi cài đặt. Trên Windows dùng junction, trên Linux và macOS dùng symlink. Có thể chạy lại sau khi đưa dữ liệu vào máy. Sao lưu thư mục gốc một lần, tránh duyệt cả liên kết và thư mục gốc. Tiếp tục sửa bản dựng qua API Studio.
+
+| Đường dẫn thuận tiện | Vị trí lưu hiện tại |
+|---|---|
+| `projects/preproduction` | `story_workflow_ui/preproduction` |
+| `projects/data` | `story_workflow_ui/visual-editor/data` |
+| `assets/audio-library` | `story_workflow_ui/audio-library` |
+| `assets/library` | `asset_browser/library` nếu có |
+
+Trong `story_workflow_ui`, chạy `npm.cmd run video:edit:check` để kiểm tra Studio. Dùng `npm.cmd run check:services` để kiểm tra riêng [dịch vụ Studio](studio/src/providers/) khi chặn import từ Asset Hub. Xem [cài đặt dịch vụ](docs/development/studio.md#studio-providers).
 
 ## Công cụ ngoài luồng sản xuất
 

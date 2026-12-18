@@ -101,11 +101,21 @@ Mỗi lần chạy giữ `tests.log`, `typescript.log`, `build-launcher.log`, re
 
 ---
 
+<a id="studio-providers"></a>
+## Dịch vụ độc lập của Studio
+
+Các module [providers](../../story_workflow_ui/visual-editor/providers/) nằm trong mã nguồn Studio. Từ `story_workflow_ui`, chạy `npm.cmd run check:services`. Test dùng âm thanh mẫu, yêu cầu Gemini giả lập và PSD giả trong thư mục tạm. Máy cần Node.js 22.19 và `ffprobe`. Không cần khóa hoặc dịch vụ mạng để kiểm tra.
+
+- **Âm thanh** · `FFPROBE_PATH` chọn chương trình đo thời lượng. `STUDIO_PYTHON` chọn Python cho adapter giọng đọc. Cài `requests` và SDK `capcut_tts_api` cho giọng CapCut, hoặc `edge-tts` cho Edge khi sử dụng nhà cung cấp đó. Cấu hình tài khoản SDK theo môi trường máy. Tạo giọng thật có thể phát sinh chi phí. Studio giữ đường dẫn media và khóa cache cũ.
+- **Gemini** · Dùng `GEMINI_API_KEY` nếu không có tệp khóa. Để tương thích với máy cũ, dòng khóa hợp lệ đầu tiên trong `KEYS_FILE_PATH` (mặc định HOME/.doyin/keys.txt) được ưu tiên. Không đưa khóa vào Git. Gemini phục vụ tìm kiếm có AI, tách biệt với gateway Anthropic của V3-C.
+- **PSD** · Khi không có adapter web riêng, Studio truy vấn trực tiếp chỉ mục `PSD_ARCHIVE_DIR`. Tách PSD cần bridge trên máy, quyết định duyệt tài nguyên và đường dẫn hợp lệ trong kho đã lập chỉ mục. Cấu hình tìm kiếm ngoài và dữ liệu kho cục bộ không nằm trong Git.
+- **Kiểm tra toàn bộ** · Chạy `npm.cmd run video:edit:check` cho Studio và TypeScript, `npm.cmd run video:edit:build` để build UI. Bộ Playwright cục bộ `npm.cmd run video:edit:e2e` cần Chromium và các tài nguyên mẫu trên máy sản xuất.
+
 ## Máy có hệ cũ
 
 - Backend cũ đọc `KEYS_FILE_PATH` nếu đã đặt, mặc định là `~/.doyin/keys.txt`. Đặt file trong hồ sơ cá nhân và giới hạn quyền đọc. Khởi động lại backend cũ nếu tiến trình đang giữ đường dẫn trước khi di chuyển. V3-C vẫn dùng biến môi trường Anthropic.
 - Các lệnh `npm.cmd --prefix legacy run` chạy từ `story_workflow_ui`. Các module backend riêng, server 3010, Asset Hub và thư mục `legacy-local/` chỉ có trên máy đã cài. Giữ `asset_browser/` cho PSD và thư viện, `services/` cho CapCut TTS.
 
 - Giao diện cũ ở `legacy/frontend/`. Khi khôi phục backend riêng từ bản sao trước khi chuyển, cập nhật các import `../../frontend/js/` thành `../../legacy/frontend/js/` và lấy `assetBrowserBase` từ `backend/config.local.mjs` trong `backend/routes/assets.routes.mjs`. Với simple-scene cũ, đổi tham chiếu `../frontend/js/` sang `../legacy/frontend/js/`. Giữ nguyên dữ liệu đã duyệt.
-- `npm.cmd run check:services` kiểm tra hàm mà Studio nhập từ dịch vụ riêng và hủy yêu cầu TTS bằng provider giả. Lệnh không thử khóa. Xem số test skip để biết khả năng kiểm tra trên bản clone.
+- Bộ test của Asset Hub chỉ áp dụng cho hệ cũ. Các dịch vụ Studio không cần khôi phục mã nguồn hoặc dữ liệu của backend này.
 - `npm.cmd --prefix legacy run backend:test` dành riêng cho máy có backend đầy đủ. Bộ này có test tích hợp dùng PSD, dữ liệu lịch sử, tài nguyên máy sản xuất và luồng xuất video. Xác nhận quyền và cô lập dữ liệu trước khi chạy. Không gộp vào kiểm tra Studio mặc định.

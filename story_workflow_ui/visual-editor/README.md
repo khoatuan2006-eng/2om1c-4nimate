@@ -1,6 +1,6 @@
 # Studio 3022
 
-Studio lưu và hiển thị bản dựng. Để làm một cảnh, bắt đầu ở [pipeline từng cảnh](pipeline/README.md). Để phát triển editor, chạy từ `story_workflow_ui`.
+Studio lưu và hiển thị bản dựng. Để làm một cảnh, bắt đầu ở [pipeline từng cảnh](../../agent/src/pipeline/README.md). Để phát triển editor, chạy từ `story_workflow_ui`.
 
 ```powershell
 npm.cmd run video:edit:dev

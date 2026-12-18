@@ -13,6 +13,7 @@
       "story_workflow_ui/legacy": true,
       "story_workflow_ui/renders": true,
       "story_workflow_ui/scratch": true,
+      "story_workflow_ui/visual-editor/{audio,authoring,canvas-renderer,composition,export,layout,overlays,providers,rhythm,scene-compiler,server,sound,typography,ui,agent-runtime,continuity,critic,evals,harness-monitor,memory,ontology,pipeline,staging-loop,assets,storage,production}": true,
       "**/node_modules": true
     }
   }
