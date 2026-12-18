@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { screenTransform } from '../screen-transform.mjs';
+import { screenTransform } from '../composition/screen-transform.mjs';
 import { valueAt } from '../model.mjs';
 import { cameraAt, toScreen, toStage } from './stage-space.mjs';
 import { loadSetMarks } from './set-marks.mjs';

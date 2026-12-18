@@ -1,9 +1,9 @@
 // Extended FrameIR compilers for the 29 additional FX kinds in ComicFxOverlays.tsx & CreatedScene.tsx.
 // Pure ESM with zero Remotion or Node imports.
 import { valueAt } from '../model.mjs';
-import { parallaxMatrix } from '../parallax.mjs';
-import { hierarchy, multiply, worldMatrix } from '../scene-graph.mjs';
-import { swarmPaths } from '../bug-swarm.mjs';
+import { parallaxMatrix } from '../composition/parallax.mjs';
+import { hierarchy, multiply, worldMatrix } from '../composition/scene-graph.mjs';
+import { swarmPaths } from '../composition/bug-swarm.mjs';
 import {
   AURA_PRESETS,
   CUT_TRANSITION_DEFAULTS,
@@ -26,7 +26,7 @@ import {
   gradeFilterString,
   reactionCornerProgress,
   steppedJitter,
-} from '../fx-presets.mjs';
+} from '../composition/fx-presets.mjs';
 
 function hash01(seed) {
   const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;

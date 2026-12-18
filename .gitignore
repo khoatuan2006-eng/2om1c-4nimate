@@ -83,11 +83,11 @@ story_workflow_ui/INVESTIGATE-*.md
 story_workflow_ui/P0-*.md
 story_workflow_ui/PRODUCTION-*.md
 story_workflow_ui/QA-*.md
-story_workflow_ui/frontend/*
-!story_workflow_ui/frontend/js/
-story_workflow_ui/frontend/js/*
-!story_workflow_ui/frontend/js/motion.js
-!story_workflow_ui/frontend/js/workflow-validation.js
+story_workflow_ui/legacy/frontend/*
+!story_workflow_ui/legacy/frontend/js/
+story_workflow_ui/legacy/frontend/js/*
+!story_workflow_ui/legacy/frontend/js/motion.js
+!story_workflow_ui/legacy/frontend/js/workflow-validation.js
 
 # --- materials, resource libraries, episode scripts & assets ---
 story_workflow_ui/preproduction/
@@ -113,8 +113,8 @@ story_workflow_ui/visual-editor/audit-film-library.py
 story_workflow_ui/visual-editor/rebuild-film-library.py
 story_workflow_ui/visual-editor/render_wall_hud.py
 story_workflow_ui/visual-editor/wall-aligner.html
-story_workflow_ui/visual-editor/composition-dependencies.test.mjs
-story_workflow_ui/visual-editor/composition-media.test.mjs
+story_workflow_ui/visual-editor/tests/composition-dependencies.test.mjs
+story_workflow_ui/visual-editor/tests/composition-media.test.mjs
 story_workflow_ui/visual-editor/source-preservation.test.mjs
 
 # --- retain only motion_intro dependency manifests needed by Remotion/Babel tools ---
@@ -165,3 +165,10 @@ asset_browser/exports/
 # --- OS ---
 .DS_Store
 Thumbs.db
+
+# Local tools and old UI outside the Studio runtime
+/legacy-local/
+/story_workflow_ui/legacy/standalone/
+/story_workflow_ui/legacy/server.mjs
+/story_workflow_ui/legacy/tsconfig.json
+/story_workflow_ui/legacy/vite.asset-hub.config.ts

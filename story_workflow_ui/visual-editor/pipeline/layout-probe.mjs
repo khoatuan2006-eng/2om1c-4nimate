@@ -15,9 +15,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { valueAt } from '../model.mjs';
-import { visibleInHierarchy } from '../scene-graph.mjs';
-import { effectiveZ } from '../layer-order.mjs';
-import { screenTransform } from '../screen-transform.mjs';
+import { visibleInHierarchy } from '../composition/scene-graph.mjs';
+import { effectiveZ } from '../authoring/layer-order.mjs';
+import { screenTransform } from '../composition/screen-transform.mjs';
 import { episodePaths, readJson, runCli } from './common.mjs';
 
 const W = 1920, H = 1080;

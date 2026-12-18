@@ -1,7 +1,7 @@
 // Props: explicit + carried set pieces of a cut, held props (child layers of the holder's pose pieces, at a calibrated
 // hand/head anchor), depth/z against the cast, entrances/motions/exits, and lower-body clipping of actors behind them.
 import { propMetaFor } from '../semantic-catalog.mjs';
-import { applyDepthAtmosphere, resolveAmbientGrade } from '../fx-presets.mjs';
+import { applyDepthAtmosphere, resolveAmbientGrade } from '../composition/fx-presets.mjs';
 import { Z } from './constants.mjs';
 import { spriteWidth } from './boxes.mjs';
 import { propsOverFeet, propOverFeetMessage } from './placement.mjs';

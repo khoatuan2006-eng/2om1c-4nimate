@@ -16,9 +16,9 @@ import { pathToFileURL } from 'node:url';
 import { compilePlan, resolvePlan } from './scene-plan.mjs';
 import { buildAudioTracks } from './scene-compiler/audio.mjs';
 import { migrateScenePlan } from './scene-compiler/migrations.mjs';
-import { prepareCatalogSelections } from './catalog-selection.mjs';
-import { atomicWriteBytes } from './atomic-write.mjs';
-import { PLAN_VERSION, STAGE_IR_VERSION, DOCUMENT_VERSION, FRAME_IR_VERSION } from './ir-versions.mjs';
+import { prepareCatalogSelections } from './assets/catalog-selection.mjs';
+import { atomicWriteBytes } from './storage/atomic-write.mjs';
+import { PLAN_VERSION, STAGE_IR_VERSION, DOCUMENT_VERSION, FRAME_IR_VERSION } from './composition/ir-versions.mjs';
 
 export const SNAPSHOT_DIR = join(import.meta.dirname, 'test-fixtures', 'compiler-snapshots');
 const PREPRODUCTION = resolve(import.meta.dirname, '../preproduction');
@@ -167,7 +167,7 @@ export async function prepareSnapshotScene({ dir = SNAPSHOT_DIR, preproduction =
   const episodeDir = join(preproduction, series, episode);
   const composed = join(episodeDir, 'scenes', '_composed');
   const castingLockFile = castingFileForScene(episodeDir, scene);
-  const { resolvePlanTiming } = await import('./timing-resolver.mjs');
+  const { resolvePlanTiming } = await import('./audio/timing-resolver.mjs');
   const timed = await readTimedPlan(join(preproduction, source), resolvePlanTiming);
   const fixture = { ...previous, source, planVersion: timed.plan.version, plan: timed.plan, cues: timed.cues, timingMode: timed.timingMode };
   for (const field of ['castingLock', 'casting-lock']) {
@@ -208,7 +208,7 @@ async function captureOne({ dir, only, preproduction, loadCatalog, log }) {
 export async function captureSnapshot({ dir = SNAPSHOT_DIR, log = console.log, only, preproduction, loadCatalog: scopedCatalog } = {}) {
   if (only !== undefined) return captureOne({ dir, only, preproduction, loadCatalog: scopedCatalog, log });
   const { catalog: loadCatalog } = await import('./library-server.mjs');
-  const { resolvePlanTiming } = await import('./timing-resolver.mjs');
+  const { resolvePlanTiming } = await import('./audio/timing-resolver.mjs');
   const fullCatalog = await loadCatalog();
   const scenes = {}, used = new Set(), fixtures = [], episodeInputs = new Map();
   for (const { name, file } of composedPlanFiles()) {

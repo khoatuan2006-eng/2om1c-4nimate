@@ -1,4 +1,4 @@
-import { createEmptyWorldState, isOffFrame, transitionWorldState } from '../world-state.mjs';
+import { createEmptyWorldState, isOffFrame, transitionWorldState } from '../production/world-state.mjs';
 import { expandBeatCuts } from '../scene-compiler/beats.mjs';
 import { createStageResolver } from '../scene-compiler/context.mjs';
 import { actorMotionSpec, applyPropMotion, leavesStage, motionEndX } from '../scene-compiler/motions.mjs';

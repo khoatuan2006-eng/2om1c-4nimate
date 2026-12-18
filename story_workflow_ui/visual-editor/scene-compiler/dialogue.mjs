@@ -2,7 +2,7 @@
 // (speaker anchor, free corridor, faces and other bubbles via bubble-solver) and the subtitle cues of the scene.
 import { bubbleBox, faceBox, solveBubble } from './bubble-solver.mjs';
 import { MANGA_PANEL_BOXES } from './constants.mjs';
-import { computeReadableSpeechSpans, extractQuotedDialogueSegments, locateQuoteSpan, splitSpeechChunks, splitSubtitleSegments } from '../fx-presets.mjs';
+import { computeReadableSpeechSpans, extractQuotedDialogueSegments, locateQuoteSpan, splitSpeechChunks, splitSubtitleSegments } from '../composition/fx-presets.mjs';
 import { detectCjk, getTypographyPreset, panelTypographyRole, splitSubtitleForV2, wrapVietnamese } from '../typography/index.mjs';
 import { readEpisodeSubtitleTimings, wordsForSubtitleCue } from '../typography/episode-timings.mjs';
 

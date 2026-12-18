@@ -1,9 +1,9 @@
 // Effects: authored overlays. Per actor (emote, action mark, aura, trail, silhouette, emote per face step) and per cut
 // (a registry of emitters run in a fixed order; the order of `effects` is part of the compiled result).
 // To add a cut effect: validate its field in validate.mjs, append an emitter to CUT_FX, draw it in ComicFxOverlays.tsx.
-import { CUT_TRANSITION_DEFAULTS, FOREGROUND_NAMES, SIGNATURE_FX_PRESETS } from '../fx-presets.mjs';
+import { CUT_TRANSITION_DEFAULTS, FOREGROUND_NAMES, SIGNATURE_FX_PRESETS } from '../composition/fx-presets.mjs';
 import { fxMetaFor } from '../semantic-catalog.mjs';
-import { SWARM_EXITS } from '../bug-swarm.mjs';
+import { SWARM_EXITS } from '../composition/bug-swarm.mjs';
 import { cameraGrammarOn } from './camera.mjs';
 import { fail } from './context.mjs';
 import { Z } from './constants.mjs';

@@ -10,7 +10,7 @@ import { compilePlan, resolvePlan } from '../scene-plan.mjs';
 import { buildAudioTracks } from '../scene-compiler/audio.mjs';
 import { migrateScenePlan } from '../scene-compiler/migrations.mjs';
 import { fakeAudioPreset, fakeSelections, loadSnapshot, SNAPSHOT_DIR } from '../compiler-snapshot.mjs';
-import { prepareCatalogSelections } from '../catalog-selection.mjs';
+import { prepareCatalogSelections } from '../assets/catalog-selection.mjs';
 import { captureCanvasFrames } from '../canvas-renderer/node-backend.mjs';
 import { captureCompositionFrames, closeCaptureBrowser } from '../preview-evidence.mjs';
 import { compareImageBuffers } from '../evals/renderer-parity.mjs';

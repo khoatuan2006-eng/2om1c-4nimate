@@ -3,9 +3,9 @@ import {randomUUID} from 'node:crypto';
 import {mkdir,readFile,readdir,stat,rm,writeFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {createRequire} from 'node:module';
-import {storyHash} from './story-chain.mjs';
-import {atomicWriteBytes} from './atomic-write.mjs';
-import {freezeExportMedia,verifyExportMedia} from './export-media.mjs';
+import {storyHash} from './production/story-chain.mjs';
+import {atomicWriteBytes} from './storage/atomic-write.mjs';
+import {freezeExportMedia,verifyExportMedia} from './export/export-media.mjs';
 import {inspectSceneCanvasSupport} from './canvas-renderer/frame-ir.mjs';
 import {captureCanvasFrames} from './canvas-renderer/node-backend.mjs';
 
@@ -18,8 +18,22 @@ export function sceneEvidenceFingerprint(scene){
 }
 /** Cheap fingerprint of every renderer source file (name+size+mtime): a work directory built from older code must not be reused. */
 export async function rendererSourceStamp(directory=import.meta.dirname){
- const parts=[];
- for(const name of (await readdir(directory)).filter(n=>/\.(tsx?|m?js|css|json)$/.test(n)&&!/\.test\./.test(n)).sort()){const st=await stat(resolve(directory,name));parts.push(name+':'+st.size+':'+Math.floor(st.mtimeMs));}
+ const parts = [];
+ const sourceDirs = new Set(['ui', 'overlays', 'composition', 'canvas-renderer', 'typography', 'audio', 'authoring', 'assets', 'storage', 'production', 'export', 'scene-compiler']);
+ async function visit(prefix = '') {
+  const entries = await readdir(resolve(directory, prefix), { withFileTypes: true });
+  for (const entry of entries) {
+   const name = prefix + entry.name;
+   if (entry.isDirectory() && (prefix || sourceDirs.has(name))) {
+    await visit(name + '/');
+   } else if (entry.isFile() && /\.(tsx?|m?js|css|json)$/.test(name) && !/\.test\./.test(name)) {
+    const st = await stat(resolve(directory, name));
+    parts.push(name + ':' + st.size + ':' + Math.floor(st.mtimeMs));
+   }
+  }
+ }
+ await visit();
+ parts.sort();
  return storyHash(parts.join('|'));
 }
 // Same entry/composition, media preparation and Remotion engine as the existing export path.

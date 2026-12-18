@@ -1,19 +1,19 @@
-import {createAuth} from './auth.mjs';
+import {createAuth} from './server/auth.mjs';
 import {createServer} from 'node:http';
 import {access} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
-import {middlewareStack} from './middleware-stack.mjs';
-import {sendFile} from './static-files.mjs';
-import {isLocalHost,jsonResponse} from './http-policy.mjs';
+import {middlewareStack} from './server/middleware-stack.mjs';
+import {sendFile} from './server/static-files.mjs';
+import {isLocalHost,jsonResponse} from './server/http-policy.mjs';
 import {installEditorApi} from './editor-api.mjs';
 import {getProjectStore,dataRoot} from './project-store.mjs';
-import {acquireDataLease} from './data-lease.mjs';
+import {acquireDataLease} from './storage/data-lease.mjs';
 import {runtimeIdentity,runtimeVersion} from './runtime-identity.mjs';
-import {grantExportAuthorization} from './export-authorization.mjs';
-import {attachExportOwnerConsole} from './export-owner-console.mjs';
-import {studioAgentProtocol} from './studio-protocol.mjs';
+import {grantExportAuthorization} from './export/export-authorization.mjs';
+import {attachExportOwnerConsole} from './export/export-owner-console.mjs';
+import {studioAgentProtocol} from './server/studio-protocol.mjs';
 
 export async function createEditorRuntime({frontendRoot=resolve(process.env.EDITOR_FRONTEND_DIR??resolve(import.meta.dirname,'dist')),log=record=>console.log(JSON.stringify(record)),audioGenerator,voices,shutdownTimeoutMs=5000,authOptions}={}){
  const auth=createAuth(authOptions);

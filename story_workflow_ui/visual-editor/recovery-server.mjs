@@ -3,10 +3,10 @@ import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID,createHash} from 'node:crypto';
-import {listBackups,verifyBackup,restoreBackup} from './backup-service.mjs';
-import {isLocalHost,isLocalWrite,jsonResponse} from './http-policy.mjs';
-import {atomicWriteJson} from './atomic-write.mjs';
-import {acquireDataLease,canonicalDataDirectory} from './data-lease.mjs';
+import {listBackups,verifyBackup,restoreBackup} from './storage/backup-service.mjs';
+import {isLocalHost,isLocalWrite,jsonResponse} from './server/http-policy.mjs';
+import {atomicWriteJson} from './storage/atomic-write.mjs';
+import {acquireDataLease,canonicalDataDirectory} from './storage/data-lease.mjs';
 const valid=id=>typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id);
 const signature=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export async function createRecoveryServer({dataDirectory=process.env.EDITOR_DATA_DIR??resolve(import.meta.dirname,'data'),verify=verifyBackup}={}){

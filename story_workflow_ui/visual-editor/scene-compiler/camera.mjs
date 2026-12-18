@@ -1,5 +1,5 @@
 // Camera framing, preset parsing, and camera keyframe span compilation.
-import { steppedJitter } from '../fx-presets.mjs';
+import { steppedJitter } from '../composition/fx-presets.mjs';
 import { valueAt } from '../model.mjs';
 import { CAMERA_PRESETS, Z } from './constants.mjs';
 import { characterMetaFor } from '../semantic-catalog.mjs';

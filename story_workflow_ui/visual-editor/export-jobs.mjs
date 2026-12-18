@@ -3,12 +3,12 @@ import {openSync,closeSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fork,execFile} from 'node:child_process';
 import {randomUUID,createHash} from 'node:crypto';
-import {atomicWriteJson} from './atomic-write.mjs';
-import {freezeExportMedia} from './export-media.mjs';
+import {atomicWriteJson} from './storage/atomic-write.mjs';
+import {freezeExportMedia} from './export/export-media.mjs';
 import {productionInputsDigest} from './production-inputs.mjs';
-import {exportProvenance} from './export-provenance.mjs';
+import {exportProvenance} from './export/export-provenance.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
-import {readProcessIdentity,recordedWorkerState,processAlive as alive} from './process-identity.mjs';
+import {readProcessIdentity,recordedWorkerState,processAlive as alive} from './storage/process-identity.mjs';
 
 const terminal=new Set(['complete','failed','cancelled']);
 const valid=id=>typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id);

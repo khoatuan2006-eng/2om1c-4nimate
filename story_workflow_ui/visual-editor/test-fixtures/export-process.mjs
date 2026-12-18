@@ -2,7 +2,7 @@
 import {readFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {spawn} from 'node:child_process';
-import {atomicWriteJsonSync} from '../atomic-write.mjs';
+import {atomicWriteJsonSync} from '../storage/atomic-write.mjs';
 const folder=process.argv[2],path=resolve(folder,'job.json'),job=JSON.parse(readFileSync(path,'utf8')),snapshot=JSON.parse(readFileSync(resolve(folder,'snapshot.json'),'utf8'));
 const stubborn=snapshot.project.title==='ignore-cancel';
 let grandchild;

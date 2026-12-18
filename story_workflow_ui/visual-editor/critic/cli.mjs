@@ -10,7 +10,7 @@ import { compilePlan, resolvePlan } from '../scene-plan.mjs';
 import { buildAudioTracks } from '../scene-compiler/audio.mjs';
 import { migrateScenePlan } from '../scene-compiler/migrations.mjs';
 import { fakeAudioPreset, fakeSelections, loadSnapshot, SNAPSHOT_DIR } from '../compiler-snapshot.mjs';
-import { prepareCatalogSelections } from '../catalog-selection.mjs';
+import { prepareCatalogSelections } from '../assets/catalog-selection.mjs';
 import { renderFastFrames } from '../fast-preview.mjs';
 import { catalog as loadRealCatalog } from '../library-server.mjs';
 import { mediaRoot } from '../project-store.mjs';

@@ -1,6 +1,6 @@
 import { valueAt } from '../model.mjs';
-import { parallaxMatrix } from '../parallax.mjs';
-import { multiply, worldMatrix } from '../scene-graph.mjs';
+import { parallaxMatrix } from '../composition/parallax.mjs';
+import { multiply, worldMatrix } from '../composition/scene-graph.mjs';
 import { boxArea, intersectionArea, stageBox } from '../scene-compiler/boxes.mjs';
 import { blockingCollisions, resolveBlocking, walkableRanges } from '../scene-compiler/placement.mjs';
 import { propId, stageX } from './world.mjs';

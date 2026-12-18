@@ -1,6 +1,6 @@
 // Polish: automatic, default-on layers kept apart from authored effects — ambient grade (+ atmospheric depth),
 // contact shadow, idle breathing and the pose-change pop.
-import { STRONG_MOTIONS, applyDepthAtmosphere, idleParamsFor, resolveAmbientGrade } from '../fx-presets.mjs';
+import { STRONG_MOTIONS, applyDepthAtmosphere, idleParamsFor, resolveAmbientGrade } from '../composition/fx-presets.mjs';
 import { Z } from './constants.mjs';
 
 export function emitActorPolish(ctx, b, c, { actor, use, effDepth }, L, P) {

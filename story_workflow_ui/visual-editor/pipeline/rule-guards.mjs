@@ -3,7 +3,7 @@
 import { ruleSeverity } from '../ontology/index.mjs';
 import { DEFAULT_STAGE, FRONT_PROP_Z } from '../scene-compiler/constants.mjs';
 import { CAMERA_DRIFT_SAME_SHOT_PX, CAMERA_JUMP_PX, cameraScreenX, eyeTraceJump, framedCamera, keepEyeTrace, lockedFraming } from '../scene-compiler/camera.mjs';
-import { extractQuotedDialogueSegments } from '../fx-presets.mjs';
+import { extractQuotedDialogueSegments } from '../composition/fx-presets.mjs';
 import { motionEndX } from '../scene-compiler/motions.mjs';
 import { fxBudgetChecks } from './fx-budget.mjs';
 import { cameraGrammarChecks } from './camera-grammar.mjs';

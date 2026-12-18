@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {mkdtemp,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {spawn} from 'node:child_process';
-import {requireStudioProtocol} from './studio-protocol.mjs';
+import {requireStudioProtocol} from './server/studio-protocol.mjs';
 
 // Pin tool surfaces as well as shell permissions. Ignoring user config alone
 // still leaves built-in app/browser/plugin defaults enabled in the installed CLI.

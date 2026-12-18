@@ -1,6 +1,6 @@
 import { valueAt } from '../model.mjs';
-import { parallaxMatrix } from '../parallax.mjs';
-import { multiply, worldMatrix } from '../scene-graph.mjs';
+import { parallaxMatrix } from '../composition/parallax.mjs';
+import { multiply, worldMatrix } from '../composition/scene-graph.mjs';
 import { expandBeatCuts } from './beats.mjs';
 import { CAMERA_DRIFT_SAME_SHOT_PX, CAMERA_JUMP_PX, cameraGrammarOn, facesInCamera } from './camera.mjs';
 import { LEGACY_FACE_EDGE_NUDGE } from './camera-face-solver.mjs';

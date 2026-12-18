@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { requireStudioProtocol } from './studio-protocol.mjs';
+import { requireStudioProtocol } from './server/studio-protocol.mjs';
 import { retrieveSceneContext, queryKnowledge, openMemoryDb } from './memory/knowledge-rag.mjs';
 import { episodePaths, loadSeriesBible } from './pipeline/common.mjs';
 import { sceneBrief, sceneGuardCheck, sceneReviewPacket } from './agent-runtime/scene-tools.mjs';

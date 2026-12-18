@@ -3,7 +3,7 @@ import {mkdirSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {validateDocument} from './model.mjs';
-import {productionFingerprint} from './production-workflow.mjs';
+import {productionFingerprint} from './production/production-workflow.mjs';
 import {productionInputsDigest} from './production-inputs.mjs';
 
 export const dataRoot=process.env.EDITOR_DATA_DIR?resolve(process.env.EDITOR_DATA_DIR):resolve(import.meta.dirname,'data');

@@ -5,8 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import sharp from 'sharp';
 import {ProjectStore} from '../project-store.mjs';
-import {storyHash} from '../story-chain.mjs';
-import {atomicWriteBytes} from '../atomic-write.mjs';
+import {storyHash} from '../production/story-chain.mjs';
+import {atomicWriteBytes} from '../storage/atomic-write.mjs';
 import {capturePreviewEvidence,verifyPreviewEvidence,closeCaptureBrowser} from '../preview-evidence.mjs';
 const folder=await mkdtemp(join(tmpdir(),'doyin-real-preview-')),mediaDirectory=join(folder,'media'),store=new ProjectStore(join(folder,'projects.sqlite'));
 try{

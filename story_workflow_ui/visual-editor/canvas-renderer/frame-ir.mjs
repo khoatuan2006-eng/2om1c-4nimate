@@ -1,11 +1,11 @@
 // Pure ESM FrameIR compiler: resolves (scene, frame) into flat deterministic draw commands
 // using the exact geometry/timing helpers shared with Remotion (ZERO remotion imports).
 import { valueAt } from '../model.mjs';
-import { FRAME_IR_VERSION } from '../ir-versions.mjs';
-import { parallaxMatrix } from '../parallax.mjs';
-import { hierarchy, inverse, multiply, visibleInHierarchy, worldMatrix } from '../scene-graph.mjs';
-import { effectiveZ } from '../layer-order.mjs';
-import { transitionOverlay } from '../transitions.mjs';
+import { FRAME_IR_VERSION } from '../composition/ir-versions.mjs';
+import { parallaxMatrix } from '../composition/parallax.mjs';
+import { hierarchy, inverse, multiply, visibleInHierarchy, worldMatrix } from '../composition/scene-graph.mjs';
+import { effectiveZ } from '../authoring/layer-order.mjs';
+import { transitionOverlay } from '../composition/transitions.mjs';
 import {
   FLASH_COLORS,
   LIGHTING_PRESETS,
@@ -17,7 +17,7 @@ import {
   splitSubtitleSegments,
   steppedJitter,
   weightedChunkAt,
-} from '../fx-presets.mjs';
+} from '../composition/fx-presets.mjs';
 import {
   collectIRImageSrcs,
   compileExtendedOverlays,

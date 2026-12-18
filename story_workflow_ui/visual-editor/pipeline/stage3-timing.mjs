@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PIPELINE_VERSION, episodePaths, fail, loadEpisodeConfig, nowIso, readJson, retryAsync, runCli, writeJson, writeText } from './common.mjs';
 import { requireApprovedBeats } from './stage1-beats.mjs';
-import { quoteDigest, TIMING_LOCK_VERSION, MAX_PAUSE_FRAMES } from '../timing-resolver.mjs';
+import { quoteDigest, TIMING_LOCK_VERSION, MAX_PAUSE_FRAMES } from '../audio/timing-resolver.mjs';
 
 export const LONG_BEAT_SECONDS = 15, MAX_CUT_SECONDS = 6.5, TARGET_CUT_SECONDS = 3.5, DEFAULT_TTS_CONCURRENCY = 3;
 const TRANSIENT = /ExceededQPSQuota|40200011|CapCut task|RemoteDisconnected|Connection aborted|SSLError|TLSV1_ALERT_INTERNAL_ERROR|Max retries exceeded|Prior narration request unresolved|timed? ?out|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up/i;
@@ -216,7 +216,7 @@ export async function main({ flags }, { prepareAudio, log = console.log } = {}) 
     const spd = Number(config.speed ?? 1.25) || 1.25;
     audio = async text => ({ publicPath: 'audio/dry-run.mp3', sha256: '0'.repeat(64), durationSec: Math.max(0.7, text.length / (14 * spd)) });
   } else if (!audio) {
-    const { prepareNarration } = await import('../narration-cache.mjs'), { mediaRoot } = await import('../project-store.mjs'), fs = await import('node:fs/promises'), path = await import('node:path');
+    const { prepareNarration } = await import('../audio/narration-cache.mjs'), { mediaRoot } = await import('../project-store.mjs'), fs = await import('node:fs/promises'), path = await import('node:path');
     audio = prepareNarration;
     before = async () => {
       const dir = path.join(mediaRoot, 'narration-cache');

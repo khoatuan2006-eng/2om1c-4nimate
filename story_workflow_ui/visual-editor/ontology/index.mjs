@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as K from '../scene-compiler/constants.mjs';
-import * as FX from '../fx-presets.mjs';
+import * as FX from '../composition/fx-presets.mjs';
 import { BGM_PRESET_FILES, SFX_PRESET_FILES } from '../audio-presets.mjs';
 import { loadSemanticRegistry, loadTranslations } from '../semantic-catalog.mjs';
 import { STORYBOARD_PATTERNS } from '../pipeline/storyboard.mjs';
@@ -229,7 +229,7 @@ export function checkOntology({ o = loadOntology({ fresh: true }), handbookFile 
     for (const c of hb) if (!codes.has(c)) errors.push(`STYLE-HANDBOOK có ${c} nhưng ontology/rules.json chưa có`);
     for (const c of codes) if (!hb.has(c)) errors.push(`ontology/rules.json có ${c} nhưng STYLE-HANDBOOK không còn`);
   } else warnings.push(`không tìm thấy ${handbookFile}`);
-  const sources = ['world-state.mjs', 'pipeline/rule-guards.mjs', 'pipeline/stage4-direct.mjs', 'pipeline/stage5-qa.mjs', 'pipeline/storyboard.mjs', 'pipeline/asset-request.mjs'];
+  const sources = ['production/world-state.mjs', 'pipeline/rule-guards.mjs', 'pipeline/stage4-direct.mjs', 'pipeline/direction-guard.mjs', 'pipeline/direction-plan.mjs', 'pipeline/direction-rules.mjs', 'pipeline/direction-motion.mjs', 'pipeline/stage5-qa.mjs', 'pipeline/storyboard.mjs', 'pipeline/asset-request.mjs'];
   for (const rel of sources) {
     const file = join(EDITOR, rel);
     if (!existsSync(file)) continue;
@@ -241,7 +241,7 @@ export function checkOntology({ o = loadOntology({ fresh: true }), handbookFile 
   const emitted = codesIn(guardSrc);
   for (const r of o.rulesDoc.rules ?? []) if ((r.checks ?? []).includes('rule-guards') && !emitted.has(r.code)) errors.push(`rules.json ${r.code} ghi checks rule-guards nhưng rule-guards.mjs không phát mã [${r.code}]`);
   // rules claimed by the world-state checker must be emitted there too
-  const worldFile = join(EDITOR, 'world-state.mjs');
+  const worldFile = join(EDITOR, 'production/world-state.mjs');
   const worldEmitted = existsSync(worldFile) ? codesIn(readFileSync(worldFile, 'utf8')) : new Set();
   for (const r of o.rulesDoc.rules ?? []) if ((r.checks ?? []).includes('world-state') && !worldEmitted.has(r.code)) errors.push(`rules.json ${r.code} ghi checks world-state nhưng world-state.mjs không phát mã [${r.code}]`);
   for (const c of emitted) if (!(rule(c, o)?.checks ?? []).includes('rule-guards')) warnings.push(`rule-guards.mjs phát [${c}] nhưng rules.json chưa ghi checks "rule-guards"`);

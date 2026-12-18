@@ -1,4 +1,4 @@
-import { PLAN_VERSION } from '../ir-versions.mjs';
+import { PLAN_VERSION } from '../composition/ir-versions.mjs';
 import { fail } from './context.mjs';
 
 function moveCaptionSettings(plan) {

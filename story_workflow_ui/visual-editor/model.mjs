@@ -1,8 +1,8 @@
-import {validateHierarchy} from './scene-graph.mjs';
-import {validateStoryboard} from './storyboard-model.mjs';
-import {validateBeats} from './beats.mjs';
-import {validateTransitions} from './transitions.mjs';
-import {DOCUMENT_VERSION} from './ir-versions.mjs';
+import {validateHierarchy} from './composition/scene-graph.mjs';
+import {validateStoryboard} from './production/storyboard-model.mjs';
+import {validateBeats} from './production/beats.mjs';
+import {validateTransitions} from './composition/transitions.mjs';
+import {DOCUMENT_VERSION} from './composition/ir-versions.mjs';
 export const defaults = {x:0,y:0,z:0,scale:1,rotation:0,opacity:1,flipX:false,flipY:false};
 export const easings = Object.freeze(['linear','smooth','hold','ease-in','ease-out']);
 export const fields = Object.keys(defaults);

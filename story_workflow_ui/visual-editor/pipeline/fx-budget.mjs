@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CUT_FX } from '../scene-compiler/fx.mjs';
 import { cutLabelOf, flattenCuts } from '../scene-compiler/context.mjs';
-import { CUT_TRANSITION_DEFAULTS, SIGNATURE_FX_PRESETS } from '../fx-presets.mjs';
+import { CUT_TRANSITION_DEFAULTS, SIGNATURE_FX_PRESETS } from '../composition/fx-presets.mjs';
 import { foregroundPresetFor, fxMetaFor } from '../semantic-catalog.mjs';
 import { ruleSeverity } from '../ontology/index.mjs';
 

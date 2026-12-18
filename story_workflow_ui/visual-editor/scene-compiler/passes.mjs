@@ -2,7 +2,7 @@ import { actCut } from './acting.mjs';
 import { angleFraming, cutCamera, viewTransform } from './camera.mjs';
 import { cutLabelOf, fail } from './context.mjs';
 import { cutSpeech, emitCutDialogue } from './dialogue.mjs';
-import { ambientGradeError } from '../fx-presets.mjs';
+import { ambientGradeError } from '../composition/fx-presets.mjs';
 import { emitCutFx, emitEffectLayers } from './fx.mjs';
 import { emitCutPolish } from './polish.mjs';
 import { stageProps, clipBehindProps } from './props.mjs';

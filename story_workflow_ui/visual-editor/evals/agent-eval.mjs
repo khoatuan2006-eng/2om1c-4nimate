@@ -21,7 +21,7 @@ import {
   indexCapabilities,
   retrieveSceneContext,
 } from '../memory/knowledge-rag.mjs';
-import { quoteDigest } from '../timing-resolver.mjs';
+import { quoteDigest } from '../audio/timing-resolver.mjs';
 import { runCli, readJson, writeJson, nowIso } from '../pipeline/common.mjs';
 import {
   EVAL_CATALOG,

@@ -28,7 +28,7 @@ import { compileFrameIR } from '../canvas-renderer/frame-ir.mjs';
 import { captureCanvasFrames } from '../canvas-renderer/node-backend.mjs';
 import { applyLayoutToCompiled, extractScreenElements, measureRendererDrift } from '../layout/index.mjs';
 import { subtitleCues } from '../scene-compiler/dialogue.mjs';
-import { splitSubtitleSegments } from '../fx-presets.mjs';
+import { splitSubtitleSegments } from '../composition/fx-presets.mjs';
 
 test('scaleFontSize & getTypographyPreset scale cleanly by resolution height', () => {
   assert.equal(scaleFontSize(42, 1080), 42);

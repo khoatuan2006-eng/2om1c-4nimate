@@ -42,7 +42,7 @@ Mốc 117.223 token mỗi lần chạy là dự toán trước lượt gọi. Đ
 ## Test không cần khóa
 
 ```powershell
-node --test visual-editor/director-v3c.test.mjs visual-editor/phase3.test.mjs
+node --test visual-editor/tests/director-v3c.test.mjs visual-editor/tests/phase3.test.mjs
 ```
 
 Bài test dùng Studio giả lập và ảnh mẫu. Chạy thử với model thật và duyệt board vẫn cần thiết trước khi dùng cho cả tập.

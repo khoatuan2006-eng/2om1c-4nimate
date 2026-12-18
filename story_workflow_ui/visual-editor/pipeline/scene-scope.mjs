@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fail, readJson } from './common.mjs';
-import { quoteDigest } from '../timing-resolver.mjs';
+import { quoteDigest } from '../audio/timing-resolver.mjs';
 import { firstUnapproved } from './scene-cursor.mjs';
 
 export function selectScene(paths, story, requested) {

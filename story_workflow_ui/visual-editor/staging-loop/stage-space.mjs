@@ -2,7 +2,7 @@
 // Stage space = the background layer's own pixels (1920×1080 plate). Every actor and prop of a created scene is a child
 // of that layer, so its base x/y are stage coordinates, and the camera is the background layer's transform. The screen
 // position is what screenTransform computes, the same matrix CreatedScene.tsx renders, so this adapter never guesses.
-import { screenTransform } from '../screen-transform.mjs';
+import { screenTransform } from '../composition/screen-transform.mjs';
 
 /** The camera at one frame: stage point (u, v) → screen (ox + u·s, oy + v·s). */
 export function cameraAt(document, backgroundLayerId, frame) {

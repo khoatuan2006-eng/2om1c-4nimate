@@ -1,4 +1,4 @@
-import {inspectProduction} from './production-contract.mjs';
+import {inspectProduction} from './production/production-contract.mjs';
 import {createHash} from 'node:crypto';
 import {validateDocument} from './model.mjs';
 const fail=message=>{throw Error(message);};

@@ -1,4 +1,4 @@
-import { extractQuotedDialogueSegments } from '../fx-presets.mjs';
+import { extractQuotedDialogueSegments } from '../composition/fx-presets.mjs';
 import { loadSemanticRegistry, locationStageFor, propMetaFor } from '../semantic-catalog.mjs';
 import { DEFAULT_STAGE, MOTION_PRESETS, PROP_MOTION_PRESETS, Z } from '../scene-compiler/constants.mjs';
 import { nearestStageX, resolveBlocking, walkableRanges } from '../scene-compiler/placement.mjs';

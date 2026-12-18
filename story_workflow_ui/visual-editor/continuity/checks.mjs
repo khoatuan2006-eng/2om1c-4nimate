@@ -1,4 +1,4 @@
-import { isOffFrame } from '../world-state.mjs';
+import { isOffFrame } from '../production/world-state.mjs';
 import { actorEnd, actorStart, departures, enters, isFlashback, isWound, openingReadings, recordLocations, sceneCuts, stageView } from './world.mjs';
 import { authoredProps, propIdentity, sameProp, substitutesProp } from './props.mjs';
 

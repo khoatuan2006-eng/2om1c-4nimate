@@ -1,11 +1,11 @@
-import {createAuth} from './auth.mjs';
+import {createAuth} from './server/auth.mjs';
 import {installEditorApi} from './editor-api.mjs';
 import {defineConfig} from 'vite';
 import {createRequire} from 'node:module';
 import {resolve,dirname} from 'node:path';
 const require=createRequire(resolve(import.meta.dirname,'../../motion_intro/package.json'));
 import {mediaRoot,dataRoot} from './project-store.mjs';
-import {acquireDataLease} from './data-lease.mjs';
+import {acquireDataLease} from './storage/data-lease.mjs';
 export default defineConfig({root:import.meta.dirname,publicDir:mediaRoot,
  build:{copyPublicDir:false},
  resolve:{alias:{react:dirname(require.resolve('react/package.json')),'react-dom':dirname(require.resolve('react-dom/package.json')),remotion:dirname(require.resolve('remotion/package.json')),'@remotion/player':dirname(require.resolve('@remotion/player/package.json'))}},

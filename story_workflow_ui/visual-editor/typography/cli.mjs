@@ -14,12 +14,12 @@ import {
   wrapVietnamese,
 } from './index.mjs';
 import { readEpisodeSubtitleTimings, wordsForSubtitleCue } from './episode-timings.mjs';
-import { splitSubtitleSegments } from '../fx-presets.mjs';
+import { splitSubtitleSegments } from '../composition/fx-presets.mjs';
 import { compilePlan, resolvePlan } from '../scene-plan.mjs';
 import { buildAudioTracks } from '../scene-compiler/audio.mjs';
 import { migrateScenePlan } from '../scene-compiler/migrations.mjs';
 import { fakeAudioPreset, fakeSelections, loadSnapshot, SNAPSHOT_DIR } from '../compiler-snapshot.mjs';
-import { prepareCatalogSelections } from '../catalog-selection.mjs';
+import { prepareCatalogSelections } from '../assets/catalog-selection.mjs';
 import { compileContinuityEpisode } from '../continuity/index.mjs';
 import { captureCanvasFrames } from '../canvas-renderer/node-backend.mjs';
 import { compileFrameIR } from '../canvas-renderer/frame-ir.mjs';

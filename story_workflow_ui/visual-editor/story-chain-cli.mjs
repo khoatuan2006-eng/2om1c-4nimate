@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {validateStoryChain,chainFingerprint} from './story-chain.mjs';
-import {productionApi,readProductionSnapshot} from './production-api-client.mjs';
+import {validateStoryChain,chainFingerprint} from './production/story-chain.mjs';
+import {productionApi,readProductionSnapshot} from './production/production-api-client.mjs';
 
 export async function runStoryChain(api,{mode,projectId,sceneId,chainId,input}){
  if(!['save','check','review'].includes(mode))throw Error('Unsupported story-chain mode');

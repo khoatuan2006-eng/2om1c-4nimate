@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,7 +19,7 @@ export const assetSourceRoots = [
   ...(ossRoot ? [ossRoot] : []),
   ...(process.env.EXTRA_ASSET_SOURCE_ROOT ? [resolve(process.env.EXTRA_ASSET_SOURCE_ROOT)] : []),
 ];
-export const keysFilePath = resolve(process.env.KEYS_FILE_PATH ?? join(appRoot, '..', 'keys.txt'));
+export const keysFilePath = resolve(process.env.KEYS_FILE_PATH ?? join(homedir(), '.doyin', 'keys.txt'));
 export const publicRoot = resolve(process.env.ORBIT_PUBLIC_ROOT ?? join(appRoot, '..', 'public'));
 
 export const port = Number(process.env.ORCHESTRATOR_PORT ?? 4788);

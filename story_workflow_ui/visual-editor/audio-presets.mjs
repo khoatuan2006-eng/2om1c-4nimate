@@ -6,7 +6,7 @@ import {resolve,dirname} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {mediaRoot} from './project-store.mjs';
-import {atomicWriteBytes,atomicWriteJson} from './atomic-write.mjs';
+import {atomicWriteBytes,atomicWriteJson} from './storage/atomic-write.mjs';
 import {ensureGeneratedAudio,isGeneratedAudio} from './sfx-generator.mjs';
 
 const AUDIO_LIBRARY_DIR=resolve(import.meta.dirname,'../audio-library');

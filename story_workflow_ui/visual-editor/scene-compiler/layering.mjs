@@ -1,7 +1,7 @@
 // Layering: after the authoring operations built the document — tilts, hidden helper layers, actor motion keys,
 // attachment parenting, prop enters/motions, and per background segment the camera keys, depth and actor parenting.
-import { validateParallax, parallaxMatrix } from '../parallax.mjs';
-import { inverse, multiply, worldMatrix } from '../scene-graph.mjs';
+import { validateParallax, parallaxMatrix } from '../composition/parallax.mjs';
+import { inverse, multiply, worldMatrix } from '../composition/scene-graph.mjs';
 import { parentAttachments } from './attachment.mjs';
 import { applyActorMotion, applyPropEnter, applyPropMotion } from './motions.mjs';
 import { segmentCameraKeys } from './camera.mjs';

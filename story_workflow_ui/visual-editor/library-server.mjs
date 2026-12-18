@@ -1,10 +1,10 @@
 import {AssetIndex,defaultIndexPath} from './asset-index.mjs';
-import {buildSheet,composeParts,pickFromGroup,SHEET_LIMIT} from './asset-sheet.mjs';
-import {supplementalCatalog} from './supplemental-catalog.mjs';
+import {buildSheet,composeParts,pickFromGroup,SHEET_LIMIT} from './assets/asset-sheet.mjs';
+import {supplementalCatalog} from './assets/supplemental-catalog.mjs';
 import {getPsdArchive,getPsdThumbnail,extractPsdAsset} from './psd-archive.mjs';
-import {isLocalWrite} from './http-policy.mjs';
+import {isLocalWrite} from './server/http-policy.mjs';
 import { readdir, readFile, stat } from "node:fs/promises";
-import {prepareLibraryImage,readLibraryImage} from './prepared-media.mjs';
+import {prepareLibraryImage,readLibraryImage} from './audio/prepared-media.mjs';
 import { resolve, relative, isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
 import {mediaRoot} from "./project-store.mjs";

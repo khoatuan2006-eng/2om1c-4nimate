@@ -7,10 +7,10 @@ import {createHash} from 'node:crypto';
 import {stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {valueAt} from './model.mjs';
-import {visibleInHierarchy} from './scene-graph.mjs';
-import {screenTransform} from './screen-transform.mjs';
+import {visibleInHierarchy} from './composition/scene-graph.mjs';
+import {screenTransform} from './composition/screen-transform.mjs';
 export {screenTransform};
-import {effectiveZ} from './layer-order.mjs';
+import {effectiveZ} from './authoring/layer-order.mjs';
 
 const CANVAS_W=1920,CANVAS_H=1080;
 

@@ -1,5 +1,5 @@
 import { spriteWidth } from './boxes.mjs';
-import { STAGE_IR_VERSION } from '../ir-versions.mjs';
+import { STAGE_IR_VERSION } from '../composition/ir-versions.mjs';
 import { ANCHOR_POINTS } from '../pose-anchors.mjs';
 import { PROP_ANCHOR_POINTS } from './attachment.mjs';
 

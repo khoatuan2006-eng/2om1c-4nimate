@@ -1,6 +1,6 @@
 // Pure Canvas2D FrameIR renderer (no Node/Remotion/DOM dependencies).
 // Runs identically on @napi-rs/canvas in Node and HTML5 <canvas>/OffscreenCanvas in browsers.
-import { sketchyRectPaths } from '../fx-presets.mjs';
+import { sketchyRectPaths } from '../composition/fx-presets.mjs';
 import { getTypographyPreset, panelTypographyRole, wrapVietnamese } from '../typography/index.mjs';
 import { drawExtendedOverlay } from './fx-draw.mjs';
 

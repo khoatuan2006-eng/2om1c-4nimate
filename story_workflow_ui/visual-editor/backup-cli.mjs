@@ -1,7 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {resolve} from 'node:path';
 import {dataRoot} from './project-store.mjs';
-import {createBackup,listBackups,verifyBackup,restoreBackup} from './backup-service.mjs';
+import {createBackup,listBackups,verifyBackup,restoreBackup} from './storage/backup-service.mjs';
 const args=process.argv.slice(2),command=args[0],option=name=>args.find(arg=>arg.startsWith('--'+name+'='))?.slice(name.length+3);
 const root=resolve(option('data-root')??dataRoot),id=option('id');
 try{

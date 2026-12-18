@@ -32,6 +32,8 @@
   },
   "include": [
     "*.tsx",
+    "ui/**/*.tsx",
+    "overlays/**/*.tsx",
     "*.d.ts"
   ],
   "exclude": [

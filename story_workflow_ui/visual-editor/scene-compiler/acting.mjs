@@ -2,7 +2,7 @@
 // (faceSteps), body motion or talking, entrances/exits/shake, and what the next cut inherits from this one.
 // Per-actor overlays (emotes, auras…) and default polish are emitted from fx.mjs / polish.mjs in the same per-actor order.
 import { characterMetaFor, resolveActorFlip } from '../semantic-catalog.mjs';
-import { STRONG_MOTIONS } from '../fx-presets.mjs';
+import { STRONG_MOTIONS } from '../composition/fx-presets.mjs';
 import { PLACEMENT_DEPTH, Z } from './constants.mjs';
 import { actorMotionSpec, applyActorMotion, leavesStage, motionEndX } from './motions.mjs';
 import { depthBand, depthGeometry, depthPlacementOn, depthRoute, resolveDepthPlacements } from './placement.mjs';

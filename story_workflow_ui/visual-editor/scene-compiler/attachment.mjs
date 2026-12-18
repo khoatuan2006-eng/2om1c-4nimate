@@ -1,7 +1,7 @@
 // Each attachment follows a character's pose socket(s) or a point on its parent prop. Emit one child per parent piece
 // so the attachment inherits motion and is visible over that piece's frame range.
 import { ANCHOR_POINTS, resolveAnchor } from '../pose-anchors.mjs';
-import { inverse, worldMatrix } from '../scene-graph.mjs';
+import { inverse, worldMatrix } from '../composition/scene-graph.mjs';
 import { Z } from './constants.mjs';
 import { spriteWidth } from './boxes.mjs';
 import { fail } from './context.mjs';

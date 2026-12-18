@@ -16,9 +16,26 @@
 
 Trạng thái duyệt lấy từ hồ sơ cảnh và revision đang dùng. Ảnh trong scratch và báo cáo thử nghiệm không thay thế hồ sơ duyệt.
 
-## Công cụ ngoài luồng v1
+## Cấu trúc Studio
+
+Mở [Doyin.code-workspace](Doyin.code-workspace) trong VS Code để tập trung vào sản phẩm. Cấu hình này chỉ ẩn các thư mục phụ khỏi Explorer. Mở thư mục gốc trực tiếp để xem tất cả.
+
+Trong `story_workflow_ui/visual-editor/`, tìm theo công việc.
+
+| Công việc | Thư mục |
+|---|---|
+| Giao diện, hook và CSS | `ui/` |
+| Nhân vật, lớp hình và hiệu ứng | `composition/`, `overlays/`, `canvas-renderer/` |
+| Từ truyện đến bản dựng | `pipeline/`, `agent-runtime/`, `scene-compiler/` |
+| Tài nguyên, âm thanh và thao tác sửa cảnh | `assets/`, `audio/`, `authoring/` |
+| API, lưu trữ, kiểm tra sản xuất và xuất | `server/`, `storage/`, `production/`, `export/` |
+| Kiểm thử Studio | `tests/` và test riêng trong từng module |
+
+Trong `story_workflow_ui`, chạy `npm.cmd run video:edit:check` để kiểm tra Studio. Dùng `npm.cmd run check:services` để kiểm riêng giao diện TTS, giọng đọc và Gemini. Khi thiếu adapter cục bộ, test xác nhận lỗi thiếu dịch vụ rồi báo skip. [Ghi chú backend cục bộ](docs/development/studio.md).
+
+## Công cụ ngoài luồng sản xuất
 
 - **Thử nghiệm model** · Các lệnh `agent:bench`, `agent:director-bench` và `agent:eval` phục vụ đánh giá. Không cần chạy chúng để tiếp tục một cảnh trong IDE.
 - **Phụ thuộc** · Giữ `motion_intro/node_modules` cho Remotion và `asset_browser/psd_bridge.py` cho trích xuất PSD cục bộ. Một số test dùng dữ liệu EP02 trong `script-analysis`.
-- **Hệ cũ trên máy** · `simple-scene`, Asset Hub, Film Studio 3010, `orchestrator_ui`, `dressing_room` và `audio_audition` có dữ liệu hoặc cách vận hành riêng. Xem lệnh cũ bằng `npm.cmd --prefix legacy run`. Dùng `npm.cmd --prefix legacy start` để chạy server 3010 trước đây. Các lệnh này cần mã nguồn cục bộ tương ứng.
+- **Hệ cũ trên máy** · `legacy-local/` chứa `orchestrator_ui`, `dressing_room` và `audio_audition`. Trong `story_workflow_ui/`, `legacy/` chứa launcher, giao diện cũ và server 3010. `legacy/frontend/js/` vẫn cung cấp kiểm tra dữ liệu cho TTS. `simple-scene/` và `renders/` giữ đường dẫn dữ liệu cũ. Xem lệnh cũ bằng `npm.cmd --prefix legacy run`. Dùng `npm.cmd --prefix legacy start` để chạy server 3010 trước đây. Các lệnh này cần mã nguồn cục bộ tương ứng.
 - **Lưu trữ** · [Báo cáo hệ thống](docs/archive/) và [tài liệu cũ](story_workflow_ui/docs/archive/) và `story_workflow_ui/scratch/_archive/` giữ báo cáo, bản thử và snapshot lịch sử. Các board đang được đối chiếu vẫn ở đường dẫn ban đầu.

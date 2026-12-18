@@ -4,7 +4,7 @@ Chạy trong `story_workflow_ui`. Các bước phục hồi, xuất và kiểm t
 
 ## Kiểm tra
 
-`npm.cmd run video:edit:check` chạy model, bảo toàn source, persistence, project store, phục hồi nháp và TypeScript. Các test bổ sung: `node --test visual-editor/created-scenes.test.mjs visual-editor/layer-order.test.mjs visual-editor/agent-search.test.mjs visual-editor/discovery.test.mjs`.
+`npm.cmd run video:edit:check` chạy model, bảo toàn source, persistence, project store, phục hồi nháp và TypeScript. Các test bổ sung: `node --test visual-editor/tests/created-scenes.test.mjs visual-editor/tests/layer-order.test.mjs visual-editor/tests/agent-search.test.mjs visual-editor/tests/discovery.test.mjs`.
 
 Build frontend: `npm.cmd run video:edit:build`. Chạy bản đã build: `npm.cmd run video:edit:start`. Backend HTTP độc lập Vite, mặc định chỉ nghe 127.0.0.1:3022, health tại `/api/health`. Dev/HMR riêng: `npm.cmd run video:edit:dev`. Không chạy dev và runtime cùng thư mục dữ liệu; khóa PID bảo vệ một chủ sở hữu. `EDITOR_DATA_DIR` cho dữ liệu riêng, `EDITOR_PORT` đổi cổng.
 
@@ -100,3 +100,12 @@ Mỗi lần chạy giữ `tests.log`, `typescript.log`, `build-launcher.log`, re
 </details>
 
 ---
+
+## Máy có hệ cũ
+
+- Backend cũ đọc `KEYS_FILE_PATH` nếu đã đặt, mặc định là `~/.doyin/keys.txt`. Đặt file trong hồ sơ cá nhân và giới hạn quyền đọc. Khởi động lại backend cũ nếu tiến trình đang giữ đường dẫn trước khi di chuyển. V3-C vẫn dùng biến môi trường Anthropic.
+- Các lệnh `npm.cmd --prefix legacy run` chạy từ `story_workflow_ui`. Các module backend riêng, server 3010, Asset Hub và thư mục `legacy-local/` chỉ có trên máy đã cài. Giữ `asset_browser/` cho PSD và thư viện, `services/` cho CapCut TTS.
+
+- Giao diện cũ ở `legacy/frontend/`. Khi khôi phục backend riêng từ bản sao trước khi chuyển, cập nhật các import `../../frontend/js/` thành `../../legacy/frontend/js/` và lấy `assetBrowserBase` từ `backend/config.local.mjs` trong `backend/routes/assets.routes.mjs`. Với simple-scene cũ, đổi tham chiếu `../frontend/js/` sang `../legacy/frontend/js/`. Giữ nguyên dữ liệu đã duyệt.
+- `npm.cmd run check:services` kiểm tra hàm mà Studio nhập từ dịch vụ riêng và hủy yêu cầu TTS bằng provider giả. Lệnh không thử khóa. Xem số test skip để biết khả năng kiểm tra trên bản clone.
+- `npm.cmd --prefix legacy run backend:test` dành riêng cho máy có backend đầy đủ. Bộ này có test tích hợp dùng PSD, dữ liệu lịch sử, tài nguyên máy sản xuất và luồng xuất video. Xác nhận quyền và cô lập dữ liệu trước khi chạy. Không gộp vào kiểm tra Studio mặc định.

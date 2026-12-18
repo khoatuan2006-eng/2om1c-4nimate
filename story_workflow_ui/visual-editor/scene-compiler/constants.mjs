@@ -1,5 +1,5 @@
 // Declarative scene-plan constants and stage geometry defaults.
-export { PLAN_VERSION } from '../ir-versions.mjs';
+export { PLAN_VERSION } from '../composition/ir-versions.mjs';
 export const CAMERA_PRESETS = Object.freeze(['off', 'push-in', 'pull-out', 'pan-left', 'pan-right', 'drift', 'zoom-punch', 'whip-left', 'whip-right', 'push-snap', 'handheld']);
 export const MOTION_PRESETS = Object.freeze(['none', 'dash-left', 'dash-right', 'step-in', 'recoil', 'run-left', 'run-right', 'slide-in-left', 'slide-in-right', 'leap-out-left', 'leap-out-right', 'drop-in', 'walk-in-left', 'walk-in-right', 'bob', 'breathe', 'float', 'talk', 'talk-excited', 'nod', 'shake', 'tremble', 'sigh', 'jump-shock', 'lean-in', 'slump']);
 export const PROP_MOTION_PRESETS = Object.freeze(['none', 'throw-right', 'throw-left', 'arc', 'float', 'spin']);

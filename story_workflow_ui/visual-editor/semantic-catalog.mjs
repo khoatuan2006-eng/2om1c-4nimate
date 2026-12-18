@@ -3,7 +3,7 @@
 import {readFileSync,statSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fold} from './asset-index.mjs';
-import {ambientGradeError,FOREGROUND_NAMES} from './fx-presets.mjs';
+import {ambientGradeError,FOREGROUND_NAMES} from './composition/fx-presets.mjs';
 
 const DEFAULT_TRANSLATIONS_FILE=resolve(import.meta.dirname,'asset-name-translations.txt');
 const DEFAULT_REGISTRY_FILE=resolve(import.meta.dirname,'semantic-registry.json');

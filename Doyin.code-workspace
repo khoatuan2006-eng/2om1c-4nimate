@@ -1,0 +1,19 @@
+{
+  "folders": [
+    {
+      "path": "."
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "asset_browser": true,
+      "services": true,
+      "legacy-local": true,
+      "story_workflow_ui/simple-scene": true,
+      "story_workflow_ui/legacy": true,
+      "story_workflow_ui/renders": true,
+      "story_workflow_ui/scratch": true,
+      "**/node_modules": true
+    }
+  }
+}

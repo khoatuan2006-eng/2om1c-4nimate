@@ -6,9 +6,9 @@
 import sharp from 'sharp';
 import { resolve } from 'node:path';
 import { valueAt } from '../model.mjs';
-import { visibleInHierarchy } from '../scene-graph.mjs';
-import { screenTransform } from '../screen-transform.mjs';
-import { effectiveZ } from '../layer-order.mjs';
+import { visibleInHierarchy } from '../composition/scene-graph.mjs';
+import { screenTransform } from '../composition/screen-transform.mjs';
+import { effectiveZ } from '../authoring/layer-order.mjs';
 import { bubbleBox } from '../scene-compiler/bubble-solver.mjs';
 import { inPolygon, overlapArea, boxArea, arrBox, personHeightAt } from './set-marks.mjs';
 import { cameraAt, boxToStage, polyToScreen } from './stage-space.mjs';

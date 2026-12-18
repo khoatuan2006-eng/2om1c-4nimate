@@ -10,10 +10,10 @@
 //            actors:[{who:'hero',pose:'逃跑',face:'惊吓',at:'left',enter:'pop-in'}],
 //            fx:[{effect:'Hiệu ứng va chạm',at:50,frames:10}],shake:true}]}
 import { createHash } from 'node:crypto';
-import { applyAuthoringOperations } from './authoring-operations.mjs';
+import { applyAuthoringOperations } from './authoring/authoring-operations.mjs';
 import { validateDocument } from './model.mjs';
 import { matchCatalogItem, characterMetaFor, loadSemanticRegistry, loadTranslations, poseBlacklistFor } from './semantic-catalog.mjs';
-import { resolvePlanTiming } from './timing-resolver.mjs';
+import { resolvePlanTiming } from './audio/timing-resolver.mjs';
 import { PLAN_VERSION, CAMERA_PRESETS, MOTION_PRESETS, PROP_MOTION_PRESETS, BACKDROP_NAMES, ACTION_MARK_NAMES, MANGA_PANEL_SIDES, MANGA_PANEL_ENTERS, POP_TEXT_COLORS, LOTTIE_FX_NAMES, FRONT_PROP_Z, DEFAULT_STAGE } from './scene-compiler/constants.mjs';
 import { propsOverFeet, propOverFeetMessage } from './scene-compiler/placement.mjs';
 import { parseCamera, lockedFraming, cameraGrammarOn } from './scene-compiler/camera.mjs';
@@ -31,7 +31,7 @@ import { finishStageIR } from './scene-compiler/stage-ir.mjs';
 import { createCutRun } from './scene-compiler/incremental.mjs';
 import { compileCut, createCutInspection, inspectCutIndex } from './scene-compiler/passes.mjs';
 import { migrateScenePlan } from './scene-compiler/migrations.mjs';
-import { DOCUMENT_VERSION } from './ir-versions.mjs';
+import { DOCUMENT_VERSION } from './composition/ir-versions.mjs';
 import { loadPoseAnchors } from './pose-anchors.mjs';
 
 export {
