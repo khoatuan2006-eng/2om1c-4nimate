@@ -1,7 +1,7 @@
 import {readFileSync,readdirSync,realpathSync,existsSync} from 'node:fs';
 import {resolve,dirname,relative,isAbsolute} from 'node:path';
-import {storyHash} from './story-chain.mjs';
-import {audioReference} from './audio-reference.mjs';
+import {storyHash} from './production/story-chain.mjs';
+import {audioReference} from './audio/audio-reference.mjs';
 import {scopedCompositionDependencies,staticCompositionImports} from './composition-dependencies.mjs';
 const scopedVersions=new Map();
 export function compositionInputGraph(){
@@ -21,7 +21,7 @@ export function compositionInputGraph(){
 export function compositionScopeSync(project){
  const graph=compositionInputGraph(),all=[...graph].map(([file,bytes])=>[file,storyHash(bytes)]).sort(([a],[b])=>a.localeCompare(b));
  if(!project)return {version:storyHash(all),mediaReferences:null};
- const ids=[...new Set(project.scenes.map(s=>s.id))].sort(),algorithm=storyHash(['production-inputs.mjs','composition-dependencies.mjs','static-media-values.mjs'].map(file=>readFileSync(resolve(import.meta.dirname,file),'utf8'))),key=storyHash({all,ids,algorithm});
+ const ids=[...new Set(project.scenes.map(s=>s.id))].sort(),algorithm=storyHash(['production-inputs.mjs','composition-dependencies.mjs','export/static-media-values.mjs'].map(file=>readFileSync(resolve(import.meta.dirname,file),'utf8'))),key=storyHash({all,ids,algorithm});
  if(scopedVersions.has(key))return scopedVersions.get(key);
  let unsupported;const mediaReferences=[];const scoped=scopedCompositionDependencies(graph,ids,{onUnsupported:reason=>{unsupported=reason;},onMediaReference:reference=>mediaReferences.push(reference)}),locks=all.filter(([file])=>file.endsWith('package-lock.json'));
  if(unsupported?.includes('Dynamic module'))throw Error('Cannot establish current composition dependencies: '+unsupported);

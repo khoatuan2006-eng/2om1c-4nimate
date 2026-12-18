@@ -69,6 +69,7 @@ story_workflow_ui/backend/server.mjs
 story_workflow_ui/backend/package.json
 story_workflow_ui/docs/asset-hub/
 story_workflow_ui/docs/architecture/
+story_workflow_ui/docs/archive/local/
 story_workflow_ui/scripts/
 story_workflow_ui/server.mjs
 story_workflow_ui/app.js
@@ -82,11 +83,11 @@ story_workflow_ui/INVESTIGATE-*.md
 story_workflow_ui/P0-*.md
 story_workflow_ui/PRODUCTION-*.md
 story_workflow_ui/QA-*.md
-story_workflow_ui/frontend/*
-!story_workflow_ui/frontend/js/
-story_workflow_ui/frontend/js/*
-!story_workflow_ui/frontend/js/motion.js
-!story_workflow_ui/frontend/js/workflow-validation.js
+story_workflow_ui/legacy/frontend/*
+!story_workflow_ui/legacy/frontend/js/
+story_workflow_ui/legacy/frontend/js/*
+!story_workflow_ui/legacy/frontend/js/motion.js
+!story_workflow_ui/legacy/frontend/js/workflow-validation.js
 
 # --- materials, resource libraries, episode scripts & assets ---
 story_workflow_ui/preproduction/
@@ -112,8 +113,8 @@ story_workflow_ui/visual-editor/audit-film-library.py
 story_workflow_ui/visual-editor/rebuild-film-library.py
 story_workflow_ui/visual-editor/render_wall_hud.py
 story_workflow_ui/visual-editor/wall-aligner.html
-story_workflow_ui/visual-editor/composition-dependencies.test.mjs
-story_workflow_ui/visual-editor/composition-media.test.mjs
+story_workflow_ui/visual-editor/tests/composition-dependencies.test.mjs
+story_workflow_ui/visual-editor/tests/composition-media.test.mjs
 story_workflow_ui/visual-editor/source-preservation.test.mjs
 
 # --- retain only motion_intro dependency manifests needed by Remotion/Babel tools ---
@@ -164,3 +165,42 @@ asset_browser/exports/
 # --- OS ---
 .DS_Store
 Thumbs.db
+
+# Local tools and old UI outside the Studio runtime
+/legacy-local/
+/story_workflow_ui/legacy/standalone/
+/story_workflow_ui/legacy/server.mjs
+/story_workflow_ui/legacy/tsconfig.json
+/story_workflow_ui/legacy/vite.asset-hub.config.ts
+# Local workspace links, created by npm install
+/story_workflow_ui/visual-editor/audio
+/story_workflow_ui/visual-editor/authoring
+/story_workflow_ui/visual-editor/canvas-renderer
+/story_workflow_ui/visual-editor/composition
+/story_workflow_ui/visual-editor/export
+/story_workflow_ui/visual-editor/layout
+/story_workflow_ui/visual-editor/overlays
+/story_workflow_ui/visual-editor/providers
+/story_workflow_ui/visual-editor/rhythm
+/story_workflow_ui/visual-editor/scene-compiler
+/story_workflow_ui/visual-editor/server
+/story_workflow_ui/visual-editor/sound
+/story_workflow_ui/visual-editor/typography
+/story_workflow_ui/visual-editor/ui
+/story_workflow_ui/visual-editor/agent-runtime
+/story_workflow_ui/visual-editor/continuity
+/story_workflow_ui/visual-editor/critic
+/story_workflow_ui/visual-editor/evals
+/story_workflow_ui/visual-editor/harness-monitor
+/story_workflow_ui/visual-editor/memory
+/story_workflow_ui/visual-editor/ontology
+/story_workflow_ui/visual-editor/pipeline
+/story_workflow_ui/visual-editor/staging-loop
+/story_workflow_ui/visual-editor/assets
+/story_workflow_ui/visual-editor/storage
+/story_workflow_ui/visual-editor/production
+*/node_modules
+/projects/data
+/projects/preproduction
+/assets/audio-library
+/assets/library

@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';
 import {resolve} from 'node:path';
-import {readProcessIdentity} from './process-identity.mjs';
+import {readProcessIdentity} from './storage/process-identity.mjs';
 
 export async function containRenderProcess({timeoutMs=10000}={}){
  if(process.platform!=='win32')return null;

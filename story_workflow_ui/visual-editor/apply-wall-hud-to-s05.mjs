@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { getProjectStore } from './project-store.mjs';
-import { upsertStoryScene, renderSceneCV } from './story-scene-builder.mjs';
+import { upsertStoryScene, renderSceneCV } from './production/story-scene-builder.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = __dirname;

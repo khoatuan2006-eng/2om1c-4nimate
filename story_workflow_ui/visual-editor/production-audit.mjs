@@ -1,9 +1,9 @@
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {writeFile} from 'node:fs/promises';
-import {inspectProduction,performanceRecipes} from './production-contract.mjs';
-import {chainFingerprint,storyHash} from './story-chain.mjs';
-import {productionApi,readProductionSnapshot} from './production-api-client.mjs';
+import {inspectProduction,performanceRecipes} from './production/production-contract.mjs';
+import {chainFingerprint,storyHash} from './production/story-chain.mjs';
+import {productionApi,readProductionSnapshot} from './production/production-api-client.mjs';
 
 export async function auditProduction(api,{projectId,sceneId,legacyReviewFile}){
  const {project,gate}=await readProductionSnapshot(api,projectId),scene=project.scenes.find(s=>s.id===sceneId);

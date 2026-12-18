@@ -6,8 +6,8 @@
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {catalog,catalogFilePath} from './library-server.mjs';
-import {prepareLibraryImage} from './prepared-media.mjs';
-import {prepareCatalogSelections} from './catalog-selection.mjs';
+import {prepareLibraryImage} from './audio/prepared-media.mjs';
+import {prepareCatalogSelections} from './assets/catalog-selection.mjs';
 import {buildScene} from './scene-plan.mjs';
 
 const [,,planFile,...rest]=process.argv;

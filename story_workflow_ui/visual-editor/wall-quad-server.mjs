@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { jsonResponse } from './http-policy.mjs';
+import { jsonResponse } from './server/http-policy.mjs';
 import { applyWallHudToScene } from './apply-wall-hud-to-s05.mjs';
 
 const __dirname = resolve(fileURLToPath(import.meta.url), '..');

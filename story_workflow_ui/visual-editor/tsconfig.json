@@ -27,14 +27,13 @@
       ],
       "@remotion/player": [
         "../../motion_intro/node_modules/@remotion/player"
-      ],
-      "@legacy-scenes": [
-        "./legacy-scenes.ts"
       ]
     }
   },
   "include": [
     "*.tsx",
+    "ui/**/*.tsx",
+    "overlays/**/*.tsx",
     "*.d.ts"
   ],
   "exclude": [

@@ -11,13 +11,17 @@ export async function runtimeIdentity({dataDirectory,frontendDirectory,editorDir
 // Hash application inputs, never mutable projects, media, credentials or QA output.
 const excluded=new Set(['node_modules','data','dist','evidence','test-fixtures','tests','fixtures','history','created-scenes','renders','backup','backups','.git']);
 const sourceExtensions=new Set(['.mjs','.js','.ts','.tsx','.jsx','.css','.html','.py','.ps1']);
-export async function runtimeVersion({editorDirectory=import.meta.dirname,frontendDirectory=resolve(editorDirectory,'dist'),sourceDirectories=[editorDirectory,resolve(editorDirectory,'../backend'),resolve(editorDirectory,'../preproduction/nhat-thanh/EP01')],dependencyFiles=[resolve(editorDirectory,'../package.json'),resolve(editorDirectory,'../package-lock.json'),resolve(editorDirectory,'../../motion_intro/package.json'),resolve(editorDirectory,'../../motion_intro/package-lock.json'),resolve(process.env.ASSET_ROOT??resolve(process.env.WORKSPACE_ROOT??resolve(editorDirectory,'../..'),'asset_browser'),'psd_bridge.py')]}={}){
+export async function runtimeVersion({editorDirectory=import.meta.dirname,frontendDirectory=resolve(editorDirectory,'dist'),sourceDirectories=[editorDirectory,resolve(editorDirectory,'../backend')],dependencyFiles=[resolve(editorDirectory,'../package.json'),resolve(editorDirectory,'../package-lock.json'),resolve(editorDirectory,'../../motion_intro/package.json'),resolve(editorDirectory,'../../motion_intro/package-lock.json'),resolve(process.env.ASSET_ROOT??resolve(process.env.WORKSPACE_ROOT??resolve(editorDirectory,'../..'),'asset_browser'),'psd_bridge.py')]}={}){
  const hash=createHash('sha256');
  async function file(label,path,imports=false){
   const content=await readFile(path);hash.update(JSON.stringify([label,content.length]));hash.update(content);
   // Composition JSON imported into a bundle is an application input, unlike
   // saved-edits.json, catalogs or job records read from mutable storage.
-  if(imports)for(const match of content.toString('utf8').matchAll(/^[ \t]*import[ \t]+(?:[^;\r\n]*?\bfrom[ \t]*)?['"](\.[^'"\r\n]+\.json)['"]/gm))await file(label+'::'+match[1],resolve(dirname(path),match[1]));
+  // A missing imported JSON changes the version like a missing directory does, instead of stopping startup.
+  if(imports)for(const match of content.toString('utf8').matchAll(/^[ \t]*import[ \t]+(?:[^;\r\n]*?\bfrom[ \t]*)?['"](\.[^'"\r\n]+\.json)['"]/gm)){
+   const key=label+'::'+match[1];
+   try{await file(key,resolve(dirname(path),match[1]));}catch(error){if(error.code!=='ENOENT')throw error;hash.update(JSON.stringify([key,'missing']));}
+  }
  }
  async function tree(root,label,compiled=false){
   let entries;try{entries=await readdir(root,{withFileTypes:true});}catch(error){if(error.code!=='ENOENT')throw error;hash.update(JSON.stringify([label,'missing']));return;}

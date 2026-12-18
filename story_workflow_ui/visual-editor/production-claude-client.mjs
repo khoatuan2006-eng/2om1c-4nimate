@@ -4,7 +4,7 @@ import {mkdtemp,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {spawn} from 'node:child_process';
 import {productionTarget,productionStudioTools} from './production-client.mjs';
-import {requireStudioProtocol} from './studio-protocol.mjs';
+import {requireStudioProtocol} from './server/studio-protocol.mjs';
 
 // Capability restriction, not a claim that native Windows has a shell sandbox.
 // The model gets no built-in file/command/browser tools; only the bound Studio MCP.

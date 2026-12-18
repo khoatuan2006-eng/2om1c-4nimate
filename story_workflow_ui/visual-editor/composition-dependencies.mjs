@@ -1,7 +1,7 @@
 import {createRequire} from 'node:module';
 import {resolve,dirname} from 'node:path';
-import {storyHash} from './story-chain.mjs';
-import {createStaticMediaValues,UNKNOWN_MEDIA_VALUE} from './static-media-values.mjs';
+import {storyHash} from './production/story-chain.mjs';
+import {createStaticMediaValues,UNKNOWN_MEDIA_VALUE} from './export/static-media-values.mjs';
 const require=createRequire(resolve(import.meta.dirname,'../../motion_intro/package.json'));
 // Recovery/launcher validation imports ProjectStore too. Do not make those
 // paths load the compiler until a fingerprint actually needs source analysis.
@@ -16,9 +16,9 @@ const traverse=(...args)=>(visitAst??=require('@babel/traverse').default)(...arg
 // Re-reviewed 2026-11-26: Editable gained MicroMotionContext (display-only idle/pose-pop scale about the feet, never written to
 // keyframes); scenes.tsx initialises its scene-local withScene cache lazily (same Map, same keys). Routing, metadata and EditorContext unchanged.
 const adapters={
- 'ProjectComposition.tsx':'98ec654164c52e00a4f24dec7d28f699afff9703d557c79f84f420ccb4647a84',
+ 'ui/ProjectComposition.tsx':'98ec654164c52e00a4f24dec7d28f699afff9703d557c79f84f420ccb4647a84',
  'scenes.tsx':'26827beb98f8e7a825bc2be0657260b7e6a99f7309cc0dc739c1b50ba7d07d0d',
- 'Editable.tsx':'887bbdd050195705f9dc36078f2e666d0865118c3a9b0a492836301abfd7637f',
+ 'ui/Editable.tsx':'887bbdd050195705f9dc36078f2e666d0865118c3a9b0a492836301abfd7637f',
 };
 const ignored=new Set(['start','end','loc','extra','leadingComments','trailingComments','innerComments','comments','tokens']);
 const importLists=new Map();
@@ -85,7 +85,7 @@ export function scopedCompositionDependencies(graph,sceneIds,{directory=import.m
   // even when no imported binding is used by the selected component.
   put(file+'#module-imports',ast.program.body.filter(n=>n.type==='ImportDeclaration').map(n=>({source:n.source.value,kind:n.importKind,attributes:n.attributes??n.assertions})));
   // Specialize only the pinned dispatch adapter. Keep all shared function code.
-  if(file===at('ProjectComposition.tsx')){
+  if(file===at('ui/ProjectComposition.tsx')){
    let props=[];
    for(const statement of ast.program.body)if(statement.type==='VariableDeclaration')for(const d of statement.declarations)if(d.id.name==='components'){
     props=Array.isArray(d.init?.properties)?d.init.properties:[];
@@ -140,7 +140,7 @@ export function scopedCompositionDependencies(graph,sceneIds,{directory=import.m
  }
  function references(file,path){
   const m=modules.get(file);
-  const ownedDocumentMedia=file===at('Editable.tsx')||file===at('CreatedScene.tsx')&&storyHash(graph.get(file))==='605c5d5a9c94b5578320703c3e625244213335680a51c547fb6259c98c131d86';
+  const ownedDocumentMedia=file===at('ui/Editable.tsx')||file===at('ui/CreatedScene.tsx')&&storyHash(graph.get(file))==='4b9ab3249ce1620bb906e798f78999f373c83768ec6b4f7adb70312ed5988175';
   const use=p=>{
    activeReferences.add(p.node);
    const b=p.scope.getBinding(p.node.name);
@@ -157,7 +157,7 @@ export function scopedCompositionDependencies(graph,sceneIds,{directory=import.m
    const owner=p.parentPath,id=p.node.id?.name??(owner.isVariableDeclarator()&&owner.node.id.type==='Identifier'?owner.node.id.name:null),binding=id?(owner.isVariableDeclarator()?owner.scope.getBinding(id):p.scope.getBinding(id)):null;
    if(binding&&!binding.referencePaths.length&&p.node.type!=='ObjectMethod'&&p.node.type!=='ClassMethod')p.skip();
   },ReferencedIdentifier:use,JSXAttribute(p){
-   if(ownedDocumentMedia||p.node.name.name!=='src')return;const opening=p.parentPath.node,name=opening.name?.name,b=p.scope.getBinding(name),media=['img','audio','video'].includes(name)||b?.path.isImportSpecifier()&&(b.path.parent.source.value==='remotion'&&['Img','Audio','Html5Audio','Video','Html5Video','OffthreadVideo'].includes(b.path.node.imported.name)||b.path.parent.source.value.startsWith('.')&&modulePath(file,b.path.parent.source.value)===at('Editable.tsx')&&b.path.node.imported.name==='EditImg');
+   if(ownedDocumentMedia||p.node.name.name!=='src')return;const opening=p.parentPath.node,name=opening.name?.name,b=p.scope.getBinding(name),media=['img','audio','video'].includes(name)||b?.path.isImportSpecifier()&&(b.path.parent.source.value==='remotion'&&['Img','Audio','Html5Audio','Video','Html5Video','OffthreadVideo'].includes(b.path.node.imported.name)||b.path.parent.source.value.startsWith('.')&&modulePath(file,b.path.parent.source.value)===at('ui/Editable.tsx')&&b.path.node.imported.name==='EditImg');
    if(!media)return;const value=p.get('value'),expr=value.isJSXExpressionContainer()?value.get('expression'):value,callee=expr.node?.callee,fn=callee?.type==='Identifier'?expr.scope.getBinding(callee.name):null;
    if(!(expr.isCallExpression()&&fn?.path.isImportSpecifier()&&fn.path.parent.source.value==='remotion'&&fn.path.node.imported.name==='staticFile'))mediaPaths.push({file,path:expr});
   },ImportExpression(){throw Error('Dynamic module in scoped graph');},CallExpression(p){if(p.node.callee.type==='Import'||p.node.callee.name==='require')throw Error('Dynamic module in scoped graph');}});
@@ -185,11 +185,11 @@ export function scopedCompositionDependencies(graph,sceneIds,{directory=import.m
   if(typeof target==='string')includeBinding(file,target);else includeNode(file,target,'default');
  }
  function validateRegistry(){
-  const m=modules.get(at('ProjectComposition.tsx'));
+  const m=modules.get(at('ui/ProjectComposition.tsx'));
   for(const property of m.registry??[]){
    const id=property.key.name??property.key.value,component=property.value.arguments?.[1],binding=component?.type==='Identifier'?m.program.scope.getBinding(component.name):null;
    if(!binding?.path.isImportSpecifier())throw Error('Unknown registry component');
-   const path=binding.path,target=modulePath(at('ProjectComposition.tsx'),path.parent.source.value),source=load(target),name=source.exports.get(path.node.imported.name);
+   const path=binding.path,target=modulePath(at('ui/ProjectComposition.tsx'),path.parent.source.value),source=load(target),name=source.exports.get(path.node.imported.name);
    const declaration=typeof name==='string'?source.program.scope.getBinding(name)?.path:null,init=declaration?.node.init;
    if(declaration?.isFunctionDeclaration()||['ArrowFunctionExpression','FunctionExpression'].includes(init?.type))continue;
    const callee=init?.callee,wrapper=callee?.type==='Identifier'?source.program.scope.getBinding(callee.name):null,arg=init?.arguments?.[1],fn=arg?.type==='Identifier'?source.program.scope.getBinding(arg.name)?.path:null;

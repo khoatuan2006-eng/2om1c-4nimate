@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "scene": "naruto-hac-hoa ep08 S01",
+  "plan": "evals/labeled/naruto-hac-hoa__ep08__S01.json",
+  "setMarks": "tanzaku-tavern",
+  "source": "Quan hệ từng beat do Claude đọc từ câu truyện của beat (không phải model đạo diễn). Vị trí 'before' đo bằng mắt trên các khung toàn cảnh trong ảnh tổng hợp Khoa gửi (b1.1 F0, b2.1 F348, b5.3 F1196, b8.1 F1907): mọi khung toàn cảnh có cùng chỗ đứng.",
+  "cast": {
+    "tsunade": { "sprite": "tsunade", "heightScale": 1 },
+    "narutoCoat": { "sprite": "narutoCoat", "heightScale": 0.98 },
+    "tavernKeeper": { "sprite": "tavernKeeper", "heightScale": 1 }
+  },
+  "props": {
+    "sakeBottle": { "sprite": "sakeBottle", "scaleKey": "sakeBottle", "support": "table:tableL", "castingAlias": "sakeCup (Bộ bình và chén sake)" },
+    "sakeCup1": { "sprite": "sakeCup", "scaleKey": "sakeCup", "support": "table:tableL", "castingAlias": "sakeCup" },
+    "sakeCup2": { "sprite": "sakeCup", "scaleKey": "sakeCup", "support": "table:tableL", "castingAlias": "sakeCup" },
+    "rainCape": { "sprite": "rainCape", "scaleKey": "rainCape", "support": "floor", "castingAlias": "rainCape" }
+  },
+  "order": ["tsunade", "narutoCoat"],
+  "beats": [
+    {
+      "id": "b1",
+      "read": "Ông chủ mang khăn tới, Naruto cởi áo tơi, Tsunade giận nhìn Naruto.",
+      "relations": [
+        { "type": "faces", "a": "tsunade", "b": "narutoCoat" },
+        { "type": "near", "a": "tavernKeeper", "b": "narutoCoat", "dist": [0.35, 0.9] },
+        { "type": "faces", "a": "tavernKeeper", "b": "narutoCoat" },
+        { "type": "nearProp", "a": "narutoCoat", "prop": "rainCape", "max": 0.6 },
+        { "type": "apart", "a": "tsunade", "b": "narutoCoat", "min": 0.7 }
+      ],
+      "moves": ["tsunade", "narutoCoat", "tavernKeeper", "sakeBottle", "sakeCup1", "sakeCup2", "rainCape"],
+      "bubble": null
+    },
+    {
+      "id": "b2",
+      "read": "Tsunade bước tới sát trước mặt Naruto, túm chặt cổ áo cậu.",
+      "relations": [
+        { "type": "contact", "a": "tsunade", "b": "narutoCoat", "gap": [0.28, 0.45], "maxDy": 25 },
+        { "type": "apart", "a": "tavernKeeper", "b": "tsunade", "min": 0.6 },
+        { "type": "apart", "a": "tavernKeeper", "b": "narutoCoat", "min": 0.6 }
+      ],
+      "moves": ["tsunade", "tavernKeeper"],
+      "bubble": { "speaker": "tsunade", "text": "Naruto, bộ quần áo này của nhóc lấy từ đâu ra?", "width": 531 }
+    },
+    {
+      "id": "b5",
+      "read": "Tsunade buông cổ áo, quay trở lại bàn ngồi xuống.",
+      "relations": [
+        { "type": "besideTable", "a": "tsunade", "table": "tableL", "maxGap": 60 },
+        { "type": "apart", "a": "tsunade", "b": "narutoCoat", "min": 0.8 },
+        { "type": "faces", "a": "tsunade", "b": "narutoCoat" }
+      ],
+      "moves": ["tsunade"],
+      "bubble": null,
+      "notDone": "Không có tư thế ngồi trong ảnh cắt của bản thử, nên Tsunade đứng cạnh bàn."
+    },
+    {
+      "id": "b8",
+      "read": "Tsunade (ở bàn) nói ăn xong sẽ dẫn đi mua quần áo mới.",
+      "relations": [
+        { "type": "besideTable", "a": "tsunade", "table": "tableL", "maxGap": 60 },
+        { "type": "faces", "a": "tsunade", "b": "narutoCoat" },
+        { "type": "faces", "a": "narutoCoat", "b": "tsunade" },
+        { "type": "near", "a": "tsunade", "b": "narutoCoat", "dist": [0.6, 1.4] }
+      ],
+      "moves": ["narutoCoat"],
+      "bubble": { "speaker": "tsunade", "text": "chiếc áo này tuyệt đối không được mặc nữa!", "width": 504 }
+    }
+  ],
+  "before": {
+    "frames": { "b1": "b1.1_F0", "b2": "b2.1_F348", "b5": "b5.3_F1196", "b8": "b8.1_F1907" },
+    "layers": {
+      "tsunade": { "x": 570, "y": 855, "h": 450, "flip": false },
+      "narutoCoat": { "x": 1398, "y": 852, "h": 441, "flip": false },
+      "tavernKeeper": { "x": 963, "y": 732, "h": 255, "flip": false },
+      "sakeBottle": { "x": 811, "y": 969, "h": 282 },
+      "sakeCup1": { "x": 969, "y": 963, "h": 72 },
+      "sakeCup2": { "x": 1305, "y": 963, "h": 72 },
+      "rainCape": { "x": 700, "y": 900, "h": 309 }
+    },
+    "bubbles": {
+      "b2": [204, 30, 735, 171],
+      "b8": [126, 39, 630, 180]
+    },
+    "note": "b5.3 F1196 dùng cú máy rộng hơn một chút; vị trí lấy theo F0 vì người và đồ không đổi chỗ trong cảnh. Áo tơi trong bản cũ là hai đống, bản thử chỉ dựng một."
+  }
+}

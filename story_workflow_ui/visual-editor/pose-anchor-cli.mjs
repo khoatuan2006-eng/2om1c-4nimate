@@ -7,7 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { ANCHOR_POINTS, resetPoseAnchors } from './pose-anchors.mjs';
-import { renderAnchorOverlaySvg, suggestAnchorsFromPng } from './pose-anchor-suggest.mjs';
+import { renderAnchorOverlaySvg, suggestAnchorsFromPng } from './assets/pose-anchor-suggest.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? true] : [a, true]; }));
 const die = m => { console.error('✗ ' + m); process.exit(1); };
